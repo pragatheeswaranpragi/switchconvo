@@ -1,13 +1,19 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": "vite",
+  "installCommand": "npm install --include=dev",
   "buildCommand": "npm run build",
   "outputDirectory": "dist",
+  "functions": {
+    "api/index.js": {
+      "includeFiles": "dist/**"
+    }
+  },
   "rewrites": [
     { "source": "/mcp", "destination": "/api/index.js" },
-    { "source": "/mcp/(.*)", "destination": "/api/index.js" },
-    { "source": "/oauth/(.*)", "destination": "/api/index.js" },
-    { "source": "/.well-known/(.*)", "destination": "/api/index.js" },
-    { "source": "/api/health", "destination": "/api/index.js" },
-    { "source": "/(.*)", "destination": "/index.html" }
+    { "source": "/mcp/:path*", "destination": "/api/index.js" },
+    { "source": "/oauth/:path*", "destination": "/api/index.js" },
+    { "source": "/.well-known/:path*", "destination": "/api/index.js" },
+    { "source": "/api/health", "destination": "/api/index.js" }
   ]
 }

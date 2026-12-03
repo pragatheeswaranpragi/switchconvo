@@ -20,21 +20,23 @@ function SequoiaToggle({ checked, onChange, label, sublabel }) {
     <button
       type="button"
       onClick={() => onChange(!checked)}
-      className="flex w-full items-center justify-between gap-3 rounded-2xl bg-white/[0.04] hover:bg-white/[0.07] border border-white/10 px-3.5 py-2.5 text-left transition-colors"
+      className="flex w-full items-center justify-between gap-3 rounded-2xl bg-black/[0.03] hover:bg-black/[0.055] border border-black/[0.06] px-3.5 py-2.5 text-left transition-colors"
     >
       <div>
-        <div className="text-xs font-medium text-[#F5F5F7]">{label}</div>
-        <div className="text-[11px] text-[#86868B]">{sublabel}</div>
+        <div className="text-xs font-medium text-[#1D1D1F]">{label}</div>
+        <div className="text-[11px] text-[#6E6E73]">{sublabel}</div>
       </div>
       <div
         className={`relative h-6 w-11 shrink-0 rounded-full p-0.5 transition-colors ${
-          checked ? 'bg-[#30D158]' : 'bg-white/15'
+          checked ? 'bg-[#34C759]' : 'bg-black/[0.14]'
         }`}
       >
         <motion.div
           layout
           transition={SPRING_PHYSICS}
-          className={`h-5 w-5 rounded-full bg-white shadow-md ${checked ? 'ml-auto' : 'ml-0'}`}
+          className={`h-5 w-5 rounded-full bg-white shadow-[0_2px_5px_rgba(0,0,0,0.2)] ${
+            checked ? 'ml-auto' : 'ml-0'
+          }`}
         />
       </div>
     </button>
@@ -113,9 +115,9 @@ export default function BentoGrid() {
 
   return (
     <section id="features" className="relative py-20 sm:py-28">
-      {/* Subtle cool-indigo ambient glow */}
+      {/* Subtle cool-indigo daylight ambient glow */}
       <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-10 -z-10 flex justify-center">
-        <div className="h-[340px] w-[720px] rounded-full bg-[#5E5CE6]/12 blur-[140px]" />
+        <div className="h-[340px] w-[720px] rounded-full bg-[#5856D6]/[0.09] blur-[140px]" />
       </div>
 
       <div className="mx-auto max-w-5xl px-4 sm:px-6">
@@ -126,14 +128,14 @@ export default function BentoGrid() {
           transition={SPRING_PHYSICS}
           className="mb-12 max-w-2xl"
         >
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-[#0A84FF]/15 border border-[#0A84FF]/30 px-3 py-1 text-xs font-medium text-[#64D2FF]">
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-[#007AFF]/10 border border-[#007AFF]/22 px-3 py-1 text-xs font-medium text-[#0066CC]">
             <Layers className="h-3.5 w-3.5" />
             <span>Control Center Architecture</span>
           </span>
-          <h2 className="mt-4 text-3xl font-semibold tracking-[-0.03em] text-[#F5F5F7] sm:text-4xl">
+          <h2 className="mt-4 text-3xl font-semibold tracking-[-0.03em] text-[#1D1D1F] sm:text-4xl">
             Engineered like native infrastructure.
           </h2>
-          <p className="mt-3 text-base text-[#86868B]">
+          <p className="mt-3 text-base text-[#6E6E73]">
             Every layer of SwitchConvo — from HKDF-derived encryption keys to stateless OAuth 2.1
             client registration — is built for zero-dependency serverless scale.
           </p>
@@ -149,22 +151,22 @@ export default function BentoGrid() {
             transition={SPRING_PHYSICS}
             className="md:col-span-2"
           >
-            <SpotlightCard spotlightColor="rgba(10, 132, 255, 0.18)" className="p-6 h-full">
+            <SpotlightCard spotlightColor="rgba(0, 122, 255, 0.11)" className="p-6 h-full">
               <div className="flex items-start justify-between gap-4">
                 <div className="flex items-center gap-3">
-                  <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-[#0A84FF]/20 border border-[#0A84FF]/35 text-[#64D2FF]">
+                  <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-[#007AFF]/12 border border-[#007AFF]/22 text-[#007AFF]">
                     <Lock className="h-5 w-5" />
                   </div>
                   <div>
-                    <h3 className="text-base font-semibold tracking-[-0.02em] text-[#F5F5F7]">
+                    <h3 className="text-base font-semibold tracking-[-0.02em] text-[#1D1D1F]">
                       Encrypted Vault & Strict Thread Isolation
                     </h3>
-                    <p className="text-xs text-[#86868B]">
+                    <p className="text-xs text-[#6E6E73]">
                       Toggle protections to inspect the live storage envelope
                     </p>
                   </div>
                 </div>
-                <span className="hidden sm:inline-flex rounded-full bg-[#30D158]/15 border border-[#30D158]/30 px-2.5 py-1 text-[11px] font-medium text-[#30D158]">
+                <span className="hidden sm:inline-flex rounded-full bg-[#34C759]/12 border border-[#34C759]/30 px-2.5 py-1 text-[11px] font-medium text-[#1E7E34]">
                   {aesEnabled ? 'AES-256-GCM' : 'Dev Plaintext'}
                 </span>
               </div>
@@ -192,32 +194,32 @@ export default function BentoGrid() {
                 </div>
 
                 {/* Live Envelope Output */}
-                <div className="flex flex-col justify-between rounded-2xl bg-[#090A0F]/80 border border-white/10 p-4 font-mono text-[11.5px]">
-                  <div className="flex items-center justify-between text-[10px] uppercase tracking-wider text-[#86868B] mb-2">
+                <div className="flex flex-col justify-between rounded-2xl bg-[#FBFBFD] border border-black/[0.08] p-4 font-mono text-[11.5px]">
+                  <div className="flex items-center justify-between text-[10px] uppercase tracking-wider text-[#6E6E73] mb-2">
                     <span>Upstash Redis Payload</span>
-                    <span className={aesEnabled ? 'text-[#30D158]' : 'text-[#FF9F0A]'}>
+                    <span className={aesEnabled ? 'font-semibold text-[#1E7E34]' : 'font-semibold text-[#C2410C]'}>
                       {aesEnabled ? 'CIPHERTEXT' : 'RAW JSON'}
                     </span>
                   </div>
-                  <div className="space-y-1.5 text-[#E5E5EA] break-all leading-relaxed">
+                  <div className="space-y-1.5 text-[#1D1D1F] break-all leading-relaxed">
                     {aesEnabled ? (
                       <>
-                        <div className="text-[#64D2FF]">"alg": "aes-256-gcm-v1",</div>
-                        <div className="text-[#A5A3FF]">
+                        <div className="text-[#0066CC]">"alg": "aes-256-gcm-v1",</div>
+                        <div className="text-[#5856D6]">
                           "key": "{hkdfEnabled ? 'hkdf(secret, acct_9f4b)' : 'shared_master_key'}",
                         </div>
-                        <div className="text-[#86868B]">"data": "7f3a91c8e4b02d6a81f9..."</div>
+                        <div className="text-[#6E6E73]">"data": "7f3a91c8e4b02d6a81f9..."</div>
                       </>
                     ) : (
                       <>
-                        <div className="text-[#FF9F0A]">"title": "JWT Refresh Flow",</div>
-                        <div className="text-[#86868B]">"messages": [2 turns]</div>
+                        <div className="text-[#C2410C]">"title": "JWT Refresh Flow",</div>
+                        <div className="text-[#6E6E73]">"messages": [2 turns]</div>
                       </>
                     )}
                   </div>
-                  <div className="mt-3 border-t border-white/10 pt-2.5 text-[11px] text-[#86868B]">
+                  <div className="mt-3 border-t border-black/[0.07] pt-2.5 text-[11px] font-sans text-[#6E6E73]">
                     Isolation:{' '}
-                    <span className="text-[#F5F5F7]">
+                    <span className="font-medium text-[#1D1D1F]">
                       {isolationEnabled ? 'Strict (current chat only)' : 'Standard'}
                     </span>
                   </div>
@@ -233,35 +235,35 @@ export default function BentoGrid() {
             viewport={VIEWPORT_CONFIG}
             transition={{ ...SPRING_PHYSICS, delay: 0.05 }}
           >
-            <SpotlightCard spotlightColor="rgba(94, 92, 230, 0.22)" className="p-6 h-full flex flex-col justify-between">
+            <SpotlightCard spotlightColor="rgba(88, 86, 214, 0.12)" className="p-6 h-full flex flex-col justify-between">
               <div>
-                <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-[#5E5CE6]/20 border border-[#5E5CE6]/35 text-[#A5A3FF]">
+                <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-[#5856D6]/12 border border-[#5856D6]/22 text-[#5856D6]">
                   <GitBranch className="h-5 w-5" />
                 </div>
-                <h3 className="mt-4 text-base font-semibold tracking-[-0.02em] text-[#F5F5F7]">
+                <h3 className="mt-4 text-base font-semibold tracking-[-0.02em] text-[#1D1D1F]">
                   Multi-Hop Lineage
                 </h3>
-                <p className="mt-1 text-xs leading-relaxed text-[#86868B]">
-                  Pass <code className="text-[#F5F5F7]">mode: "append"</code> to bounce between
-                  Claude, Gemini, and your IDE with revision history.
+                <p className="mt-1 text-xs leading-relaxed text-[#6E6E73]">
+                  Pass <code className="font-medium text-[#1D1D1F]">mode: "append"</code> to bounce
+                  between Claude, Gemini, and your IDE with revision history.
                 </p>
 
                 {/* Interactive Segmented Control */}
-                <div className="mt-4 grid grid-cols-3 gap-1 rounded-full bg-black/35 p-1 border border-white/10">
+                <div className="mt-4 grid grid-cols-3 gap-1 rounded-full bg-black/[0.05] p-1 border border-black/[0.05]">
                   {LINEAGE_STEPS.map((step, i) => (
                     <button
                       key={step.id}
                       type="button"
                       onClick={() => setLineageIdx(i)}
                       className={`relative rounded-full py-1 text-[11px] font-medium transition-colors ${
-                        lineageIdx === i ? 'text-white' : 'text-[#86868B] hover:text-white'
+                        lineageIdx === i ? 'text-white' : 'text-[#6E6E73] hover:text-[#1D1D1F]'
                       }`}
                     >
                       {lineageIdx === i && (
                         <motion.span
                           layoutId="lineage-pill"
                           transition={SPRING_PHYSICS}
-                          className="absolute inset-0 rounded-full bg-[#5E5CE6]/60 border border-white/20"
+                          className="absolute inset-0 rounded-full bg-[#5856D6] shadow-[0_3px_10px_rgba(88,86,214,0.3)]"
                         />
                       )}
                       <span className="relative z-10">{step.rev}</span>
@@ -270,18 +272,18 @@ export default function BentoGrid() {
                 </div>
               </div>
 
-              <div className="mt-4 rounded-2xl bg-[#090A0F]/75 border border-white/10 p-3.5">
+              <div className="mt-4 rounded-2xl bg-[#FBFBFD] border border-black/[0.07] p-3.5">
                 <div className="flex items-center justify-between text-[11px]">
-                  <span className="font-semibold text-[#F5F5F7]">
+                  <span className="font-semibold text-[#1D1D1F]">
                     {LINEAGE_STEPS[lineageIdx].ai}
                   </span>
-                  <span className="font-mono text-[#A5A3FF]">
+                  <span className="font-mono font-medium text-[#5856D6]">
                     {LINEAGE_STEPS.slice(0, lineageIdx + 1)
                       .map((s) => s.ai[0])
                       .join(' → ')}
                   </span>
                 </div>
-                <p className="mt-1.5 text-[11.5px] leading-relaxed text-[#86868B]">
+                <p className="mt-1.5 text-[11.5px] leading-relaxed text-[#6E6E73]">
                   {LINEAGE_STEPS[lineageIdx].note}
                 </p>
               </div>
@@ -295,27 +297,27 @@ export default function BentoGrid() {
             viewport={VIEWPORT_CONFIG}
             transition={{ ...SPRING_PHYSICS, delay: 0.08 }}
           >
-            <SpotlightCard spotlightColor="rgba(255, 159, 10, 0.18)" className="p-6 h-full flex flex-col justify-between">
+            <SpotlightCard spotlightColor="rgba(255, 149, 0, 0.12)" className="p-6 h-full flex flex-col justify-between">
               <div>
                 <div className="flex items-center justify-between">
-                  <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-[#FF9F0A]/20 border border-[#FF9F0A]/35 text-[#FF9F0A]">
+                  <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-[#FF9500]/14 border border-[#FF9500]/25 text-[#D97706]">
                     <Clock className="h-5 w-5" />
                   </div>
-                  <div className="flex items-center gap-1 rounded-full bg-black/35 p-1 border border-white/10">
+                  <div className="flex items-center gap-1 rounded-full bg-black/[0.05] p-1 border border-black/[0.05]">
                     {Object.keys(TTL_DATA).map((k) => (
                       <button
                         key={k}
                         type="button"
                         onClick={() => setTtlKey(k)}
                         className={`relative rounded-full px-2.5 py-0.5 text-[11px] font-medium ${
-                          ttlKey === k ? 'text-white' : 'text-[#86868B] hover:text-white'
+                          ttlKey === k ? 'text-white' : 'text-[#6E6E73] hover:text-[#1D1D1F]'
                         }`}
                       >
                         {ttlKey === k && (
                           <motion.span
                             layoutId="ttl-pill"
                             transition={SPRING_PHYSICS}
-                            className="absolute inset-0 rounded-full bg-[#FF9F0A]/50 border border-white/20"
+                            className="absolute inset-0 rounded-full bg-[#FF9500] shadow-[0_3px_10px_rgba(255,149,0,0.3)]"
                           />
                         )}
                         <span className="relative z-10">{k}</span>
@@ -324,31 +326,31 @@ export default function BentoGrid() {
                   </div>
                 </div>
 
-                <h3 className="mt-4 text-base font-semibold tracking-[-0.02em] text-[#F5F5F7]">
+                <h3 className="mt-4 text-base font-semibold tracking-[-0.02em] text-[#1D1D1F]">
                   Custom TTL & Quotas
                 </h3>
-                <p className="mt-1 text-xs text-[#86868B]">{ttlInfo.label}</p>
+                <p className="mt-1 text-xs text-[#6E6E73]">{ttlInfo.label}</p>
               </div>
 
               {/* Animated Live Mini Bar Chart */}
               <div className="mt-5">
-                <div className="flex h-20 items-end justify-between gap-2 rounded-2xl bg-[#090A0F]/75 border border-white/10 px-3.5 py-3">
+                <div className="flex h-20 items-end justify-between gap-2 rounded-2xl bg-[#FBFBFD] border border-black/[0.07] px-3.5 py-3">
                   {ttlInfo.bars.map((val, idx) => (
                     <motion.div
                       key={idx}
                       initial={false}
                       animate={{ height: `${val}%` }}
                       transition={SPRING_PHYSICS}
-                      className="w-full rounded-full bg-gradient-to-t from-[#FF9F0A]/60 to-[#64D2FF]"
+                      className="w-full rounded-full bg-gradient-to-t from-[#FF9500] to-[#007AFF]"
                     />
                   ))}
                 </div>
-                <div className="mt-3 flex items-center justify-between text-[11px] text-[#86868B]">
+                <div className="mt-3 flex items-center justify-between text-[11px] text-[#6E6E73]">
                   <span>
-                    Active: <strong className="text-[#F5F5F7]">{ttlInfo.activeSlots}/50</strong>
+                    Active: <strong className="text-[#1D1D1F]">{ttlInfo.activeSlots}/50</strong>
                   </span>
                   <span>
-                    Edge KV: <strong className="text-[#30D158]">{ttlInfo.latency}</strong>
+                    Edge KV: <strong className="text-[#1E7E34]">{ttlInfo.latency}</strong>
                   </span>
                 </div>
               </div>
@@ -363,18 +365,18 @@ export default function BentoGrid() {
             transition={{ ...SPRING_PHYSICS, delay: 0.1 }}
             className="md:col-span-2"
           >
-            <SpotlightCard spotlightColor="rgba(48, 209, 88, 0.16)" className="p-6 h-full flex flex-col justify-between">
+            <SpotlightCard spotlightColor="rgba(52, 199, 89, 0.11)" className="p-6 h-full flex flex-col justify-between">
               <div>
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div className="flex items-center gap-3">
-                    <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-[#30D158]/20 border border-[#30D158]/35 text-[#30D158]">
+                    <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-[#34C759]/14 border border-[#34C759]/25 text-[#1E7E34]">
                       <Fingerprint className="h-5 w-5" />
                     </div>
                     <div>
-                      <h3 className="text-base font-semibold tracking-[-0.02em] text-[#F5F5F7]">
+                      <h3 className="text-base font-semibold tracking-[-0.02em] text-[#1D1D1F]">
                         Full OAuth 2.1 + Social SSO & Stateless DCR
                       </h3>
-                      <p className="text-xs text-[#86868B]">
+                      <p className="text-xs text-[#6E6E73]">
                         Works across cold-starting serverless instances with zero shared memory
                       </p>
                     </div>
@@ -382,21 +384,21 @@ export default function BentoGrid() {
                 </div>
 
                 {/* Auth Mode Segmented Switcher */}
-                <div className="mt-5 flex flex-wrap gap-1.5 rounded-2xl bg-black/35 p-1.5 border border-white/10">
+                <div className="mt-5 flex flex-wrap gap-1.5 rounded-2xl bg-black/[0.045] p-1.5 border border-black/[0.05]">
                   {Object.entries(AUTH_MODES).map(([key, item]) => (
                     <button
                       key={key}
                       type="button"
                       onClick={() => setAuthKey(key)}
                       className={`relative flex-1 min-w-[100px] rounded-xl py-1.5 px-3 text-xs font-medium transition-colors ${
-                        authKey === key ? 'text-white' : 'text-[#86868B] hover:text-white'
+                        authKey === key ? 'text-[#1D1D1F]' : 'text-[#6E6E73] hover:text-[#1D1D1F]'
                       }`}
                     >
                       {authKey === key && (
                         <motion.span
                           layoutId="auth-mode-pill"
                           transition={SPRING_PHYSICS}
-                          className="absolute inset-0 rounded-xl bg-white/[0.14] border border-white/15"
+                          className="absolute inset-0 rounded-xl bg-white border border-black/[0.06] shadow-[0_2px_8px_rgba(15,23,42,0.08)]"
                         />
                       )}
                       <span className="relative z-10">{item.label}</span>
@@ -405,21 +407,21 @@ export default function BentoGrid() {
                 </div>
               </div>
 
-              <div className="mt-4 rounded-2xl bg-[#090A0F]/75 border border-white/10 p-4">
+              <div className="mt-4 rounded-2xl bg-[#FBFBFD] border border-black/[0.07] p-4">
                 <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                  <span className="inline-flex items-center gap-1.5 text-[#86868B]">
-                    <KeyRound className="h-3.5 w-3.5 text-[#30D158]" />
+                  <span className="inline-flex items-center gap-1.5 text-[#6E6E73]">
+                    <KeyRound className="h-3.5 w-3.5 text-[#1E7E34]" />
                     <span>Derived Vault:</span>
                   </span>
-                  <code className="font-mono text-[#64D2FF]">{authInfo.vault}</code>
+                  <code className="font-mono font-medium text-[#0066CC]">{authInfo.vault}</code>
                 </div>
                 <div className="mt-3 flex flex-wrap gap-2">
                   {authInfo.badges.map((badge) => (
                     <span
                       key={badge}
-                      className="inline-flex items-center gap-1 rounded-full bg-white/[0.06] border border-white/10 px-2.5 py-1 text-[11px] font-medium text-[#E5E5EA]"
+                      className="inline-flex items-center gap-1 rounded-full bg-black/[0.04] border border-black/[0.06] px-2.5 py-1 text-[11px] font-medium text-[#1D1D1F]"
                     >
-                      <Shield className="h-3 w-3 text-[#0A84FF]" />
+                      <Shield className="h-3 w-3 text-[#007AFF]" />
                       {badge}
                     </span>
                   ))}
@@ -436,17 +438,17 @@ export default function BentoGrid() {
             transition={{ ...SPRING_PHYSICS, delay: 0.12 }}
             className="md:col-span-3"
           >
-            <SpotlightCard spotlightColor="rgba(100, 210, 255, 0.16)" className="p-5 sm:p-6">
+            <SpotlightCard spotlightColor="rgba(0, 122, 255, 0.10)" className="p-5 sm:p-6">
               <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
                 <div className="flex items-center gap-3">
-                  <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-[#64D2FF]/15 border border-[#64D2FF]/35 text-[#64D2FF]">
+                  <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-[#0071A4]/12 border border-[#0071A4]/22 text-[#0071A4]">
                     <TerminalSquare className="h-5 w-5" />
                   </div>
                   <div>
-                    <h3 className="text-base font-semibold tracking-[-0.02em] text-[#F5F5F7]">
+                    <h3 className="text-base font-semibold tracking-[-0.02em] text-[#1D1D1F]">
                       5 Tools · 3 Slash Prompts · Native MCP Resources
                     </h3>
-                    <p className="text-xs text-[#86868B]">{activeCap.preview}</p>
+                    <p className="text-xs text-[#6E6E73]">{activeCap.preview}</p>
                   </div>
                 </div>
 
@@ -460,14 +462,14 @@ export default function BentoGrid() {
                         onClick={() => setCapId(pill.id)}
                         className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 font-mono text-xs transition-all border ${
                           selected
-                            ? 'bg-[#0A84FF]/20 border-[#0A84FF]/50 text-white'
-                            : 'bg-white/[0.04] border-white/10 text-[#86868B] hover:text-white'
+                            ? 'bg-[#007AFF] border-white/25 text-white shadow-[0_6px_16px_rgba(0,122,255,0.28)]'
+                            : 'bg-black/[0.04] border-black/[0.07] text-[#6E6E73] hover:text-[#1D1D1F]'
                         }`}
                       >
                         {pill.id === 'search' ? (
-                          <Search className="h-3 w-3 text-[#64D2FF]" />
+                          <Search className={`h-3 w-3 ${selected ? 'text-white' : 'text-[#007AFF]'}`} />
                         ) : (
-                          <Sparkles className="h-3 w-3 text-[#64D2FF]" />
+                          <Sparkles className={`h-3 w-3 ${selected ? 'text-white' : 'text-[#007AFF]'}`} />
                         )}
                         <span>{pill.label}</span>
                       </button>

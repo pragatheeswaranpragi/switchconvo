@@ -59,11 +59,15 @@ flowchart LR
 3. **Authorization Code + PKCE (`S256`) + CSRF Defense**:
    * Consent forms embed an HMAC-signed `csrf_token` bound to `(client_id, redirect_uri, state)` and check `Sec-Fetch-Site`.
    * Authorization codes (`bcode_<jwt>`) have a 5-minute TTL and atomic replay protection (`consumeOnce` via Redis `SET ... NX EX`).
-4. **Refresh Token Rotation & RFC 7009 Revocation**:
-   * `POST /oauth/token` supports both `grant_type=authorization_code` and `grant_type=refresh_token`.
-   * Every refresh exchange immediately revokes the prior refresh token `jti` and issues a new token pair.
+4. **Long-Lived Tokens, Refresh Rotation & RFC 7009 Revocation**:
+   * Access tokens live for **30 days** (`BRAINER_ACCESS_TOKEN_TTL_SEC`) and refresh tokens for **180 days** (`BRAINER_REFRESH_TOKEN_TTL_SEC`), preventing frequent re-authentication prompts in Claude and Gemini.
+   * `POST /oauth/token` supports both `grant_type=authorization_code` and `grant_type=refresh_token` with strict refresh-token rotation.
    * `POST /oauth/revoke` revokes access or refresh tokens across instances via Redis.
-5. **Upstream Google & GitHub OAuth 2.0 SSO**:
+   * `GET /oauth/userinfo` returns the authenticated user's `{ sub, name, email, provider, scope }`.
+5. **30-Day Browser SSO Session (`brainer_session`) & 0-Click Re-Auth**:
+   * Signing in once (via Google, GitHub, or Email/Workspace + PIN) sets a signed `HttpOnly; SameSite=Lax; Secure` 30-day browser session cookie (`brainer_session`).
+   * Connecting a second AI app (e.g., Gemini after Claude) automatically approves and redirects (`302`) with **0 clicks and no repeated login** (`GET /oauth/session` checks status; `POST /oauth/logout` signs out).
+6. **Upstream Google & GitHub OAuth 2.0 SSO & Per-User Isolation**:
    * `/oauth/login/google` & `/oauth/callback/google` (OIDC `userinfo` verified email)
    * `/oauth/login/github` & `/oauth/callback/github` (`/user` + `/user/emails` primary verified email)
    * Derives `acct_<sha256(verified_email)>` so signing in with the same email across Claude and Gemini maps to the exact same encrypted user vault while isolating different users.

@@ -55,18 +55,18 @@ export default function Navbar() {
         initial={{ y: -16, opacity: 0 }}
         animate={{ y: 0, opacity: 1 }}
         transition={SPRING_PHYSICS}
-        className="flex items-center justify-between gap-3 rounded-full bg-neutral-900/60 backdrop-blur-xl border border-white/15 border-t-white/25 px-3 py-2 shadow-[0_16px_40px_rgba(0,0,0,0.48)]"
+        className="flex items-center justify-between gap-3 rounded-full bg-white/75 backdrop-blur-xl border border-black/[0.08] border-t-white px-3 py-2 shadow-[0_12px_36px_rgba(15,23,42,0.08),0_1px_3px_rgba(15,23,42,0.04)]"
       >
         {/* Brand mark */}
         <a href="#overview" className="flex items-center gap-2.5 pl-1.5 group">
-          <div className="flex h-8 w-8 items-center justify-center rounded-[10px] bg-gradient-to-br from-[#0A84FF] via-[#5E5CE6] to-[#30D158]/80 shadow-[inset_0_1px_1px_rgba(255,255,255,0.45),0_6px_16px_rgba(10,132,255,0.35)]">
+          <div className="flex h-8 w-8 items-center justify-center rounded-[10px] bg-gradient-to-br from-[#007AFF] via-[#5856D6] to-[#34C759] shadow-[inset_0_1px_1px_rgba(255,255,255,0.5),0_6px_14px_rgba(0,122,255,0.28)]">
             <ArrowLeftRight className="h-4 w-4 text-white" strokeWidth={2.2} />
           </div>
           <div className="flex items-center gap-2">
-            <span className="text-sm font-semibold tracking-[-0.02em] text-[#F5F5F7]">
+            <span className="text-sm font-semibold tracking-[-0.02em] text-[#1D1D1F]">
               SwitchConvo
             </span>
-            <span className="hidden sm:inline-flex items-center rounded-full bg-white/[0.08] border border-white/10 px-2 py-0.5 text-[10px] font-medium text-[#86868B]">
+            <span className="hidden sm:inline-flex items-center rounded-full bg-black/[0.05] border border-black/[0.06] px-2 py-0.5 text-[10px] font-medium text-[#6E6E73]">
               v2.1
             </span>
           </div>
@@ -74,7 +74,7 @@ export default function Navbar() {
 
         {/* Desktop links with shared Framer Motion layoutId pill */}
         <div
-          className="hidden md:flex items-center gap-0.5 rounded-full bg-white/[0.04] p-1 border border-white/[0.06]"
+          className="hidden md:flex items-center gap-0.5 rounded-full bg-black/[0.045] p-1 border border-black/[0.05]"
           onMouseLeave={() => setHoveredId(null)}
         >
           {NAV_ITEMS.map((item) => {
@@ -86,14 +86,14 @@ export default function Navbar() {
                 onMouseEnter={() => setHoveredId(item.id)}
                 onClick={() => setActiveId(item.id)}
                 className={`relative rounded-full px-3.5 py-1.5 text-xs font-medium transition-colors ${
-                  isHighlighted ? 'text-white' : 'text-[#86868B] hover:text-[#F5F5F7]'
+                  isHighlighted ? 'text-[#1D1D1F]' : 'text-[#6E6E73] hover:text-[#1D1D1F]'
                 }`}
               >
                 {isHighlighted && (
                   <motion.span
                     layoutId="navbar-active-pill"
                     transition={SPRING_PHYSICS}
-                    className="absolute inset-0 rounded-full bg-white/[0.12] border border-white/15 shadow-[inset_0_1px_0_rgba(255,255,255,0.2)]"
+                    className="absolute inset-0 rounded-full bg-white border border-black/[0.06] shadow-[0_2px_8px_rgba(15,23,42,0.08)]"
                   />
                 )}
                 <span className="relative z-10">{item.label}</span>
@@ -110,7 +110,7 @@ export default function Navbar() {
             whileHover={{ scale: 1.02 }}
             whileTap={{ scale: 0.97 }}
             transition={SPRING_PHYSICS}
-            className="inline-flex items-center gap-1.5 rounded-full bg-[#0A84FF] hover:bg-[#1E90FF] px-4 py-1.5 text-xs font-semibold text-white shadow-[0_8px_24px_rgba(10,132,255,0.42)] border border-white/20 transition-colors"
+            className="inline-flex items-center gap-1.5 rounded-full bg-[#007AFF] hover:bg-[#0066D6] px-4 py-1.5 text-xs font-semibold text-white shadow-[0_6px_18px_rgba(0,122,255,0.32)] border border-white/25 transition-colors"
           >
             {copied ? (
               <>
@@ -129,7 +129,7 @@ export default function Navbar() {
             type="button"
             aria-label="Toggle Menu"
             onClick={() => setMobileOpen((v) => !v)}
-            className="flex md:hidden h-8 w-8 items-center justify-center rounded-full bg-white/[0.08] border border-white/15 text-[#F5F5F7]"
+            className="flex md:hidden h-8 w-8 items-center justify-center rounded-full bg-black/[0.05] border border-black/[0.08] text-[#1D1D1F]"
           >
             {mobileOpen ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}
           </button>
@@ -144,7 +144,7 @@ export default function Navbar() {
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: -10, scale: 0.98 }}
             transition={SPRING_PHYSICS}
-            className="mt-2 rounded-3xl bg-neutral-900/90 backdrop-blur-2xl border border-white/15 border-t-white/25 p-3 shadow-[0_20px_50px_rgba(0,0,0,0.6)] md:hidden"
+            className="mt-2 rounded-3xl bg-white/92 backdrop-blur-2xl border border-black/[0.08] border-t-white p-3 shadow-[0_20px_50px_rgba(15,23,42,0.12)] md:hidden"
           >
             <div className="flex flex-col gap-1">
               {NAV_ITEMS.map((item) => (
@@ -157,8 +157,8 @@ export default function Navbar() {
                   }}
                   className={`rounded-2xl px-4 py-2.5 text-sm font-medium transition-colors ${
                     activeId === item.id
-                      ? 'bg-[#0A84FF]/20 text-white border border-[#0A84FF]/30'
-                      : 'text-[#86868B] hover:bg-white/[0.06] hover:text-white'
+                      ? 'bg-[#007AFF]/10 text-[#007AFF] border border-[#007AFF]/20'
+                      : 'text-[#6E6E73] hover:bg-black/[0.04] hover:text-[#1D1D1F]'
                   }`}
                 >
                   {item.label}

@@ -25,21 +25,22 @@ module.exports = {
       },
       colors: {
         sequoia: {
-          canvas: '#0D0E12',
-          heading: '#F5F5F7',
-          secondary: '#86868B',
-          blue: '#0A84FF',
-          indigo: '#5E5CE6',
-          teal: '#64D2FF',
-          green: '#30D158',
-          orange: '#FF9F0A',
-          coral: '#FF6B57'
+          canvas: '#F5F5F7',
+          heading: '#1D1D1F',
+          secondary: '#6E6E73',
+          tertiary: '#86868B',
+          blue: '#007AFF',
+          indigo: '#5856D6',
+          teal: '#0071A4',
+          green: '#34C759',
+          orange: '#FF9500',
+          coral: '#FF3B30'
         }
       },
       boxShadow: {
-        glass: '0 20px 50px rgba(0, 0, 0, 0.5)',
-        'glass-sm': '0 12px 32px rgba(0, 0, 0, 0.38)',
-        'blue-glow': '0 8px 28px rgba(10, 132, 255, 0.38)'
+        glass: '0 20px 50px rgba(15, 23, 42, 0.08), 0 2px 8px rgba(15, 23, 42, 0.04)',
+        'glass-sm': '0 10px 28px rgba(15, 23, 42, 0.06), 0 1px 4px rgba(15, 23, 42, 0.04)',
+        'blue-glow': '0 8px 24px rgba(0, 122, 255, 0.28)'
       }
     }
   },

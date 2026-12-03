@@ -3,8 +3,10 @@ const { URL, URLSearchParams } = require('url');
 
 const CODE_TTL_SEC = 5 * 60; // 5 minutes
 const UPSTREAM_STATE_TTL_SEC = 10 * 60; // 10 minutes
-const DEFAULT_ACCESS_TOKEN_TTL_SEC = 24 * 60 * 60; // 24 hours
-const DEFAULT_REFRESH_TOKEN_TTL_SEC = 90 * 24 * 60 * 60; // 90 days
+const DEFAULT_ACCESS_TOKEN_TTL_SEC = 30 * 24 * 60 * 60; // 30 days (avoids frequent MCP re-auth prompts)
+const DEFAULT_REFRESH_TOKEN_TTL_SEC = 180 * 24 * 60 * 60; // 180 days
+const SESSION_COOKIE_TTL_SEC = 30 * 24 * 60 * 60; // 30 days browser SSO session
+const SESSION_COOKIE_NAME = 'brainer_session';
 const PERSONAL_TOKEN_TTL_SEC = 90 * 24 * 60 * 60; // 90 days
 const SUPPORTED_SCOPES = ['mcp:tools', 'mcp:prompts', 'mcp:resources', 'offline_access'];
 
@@ -81,6 +83,58 @@ function sanitizeWorkspaceUserId(rawWorkspace) {
     .replace(/^-+|-+$/g, '')
     .slice(0, 32);
   return cleaned ? `ws_${cleaned}` : 'default';
+}
+
+function resolveUserIdentity(rawInput) {
+  const trimmed = String(rawInput || '').trim();
+  if (!trimmed) {
+    return { userId: 'default', displayName: 'Default Vault', email: '', provider: 'pin' };
+  }
+  if (trimmed.includes('@') && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmed)) {
+    const email = trimmed.toLowerCase();
+    return {
+      userId: deriveAccountUserId('email', email, email),
+      displayName: email,
+      email,
+      provider: 'email-pin'
+    };
+  }
+  const userId = sanitizeWorkspaceUserId(trimmed);
+  return {
+    userId,
+    displayName: trimmed.slice(0, 48),
+    email: '',
+    provider: 'workspace-pin'
+  };
+}
+
+function parseCookies(req) {
+  const map = new Map();
+  const header = String((req && req.headers && req.headers.cookie) || '');
+  if (!header) return map;
+  for (const part of header.split(';')) {
+    const idx = part.indexOf('=');
+    if (idx === -1) continue;
+    const key = part.slice(0, idx).trim();
+    const val = part.slice(idx + 1).trim();
+    if (key) {
+      try {
+        map.set(key, decodeURIComponent(val));
+      } catch (_err) {
+        map.set(key, val);
+      }
+    }
+  }
+  return map;
+}
+
+function extractRedirectHost(redirectUri) {
+  try {
+    const parsed = new URL(redirectUri);
+    return parsed.hostname || parsed.protocol.replace(/:$/, '');
+  } catch (_err) {
+    return '';
+  }
 }
 
 class SlidingWindowRateLimiter {
@@ -169,6 +223,8 @@ class AuthManager {
       pkce: 'S256',
       refreshTokens: true,
       revocation: true,
+      browserSsoSession: true,
+      accessTokenTtlDays: Math.round(this.accessTokenTtlSec / 86400),
       dynamicClientRegistration: 'stateless-hmac',
       socialProviders: this.getEnabledSocialProviders(),
       pinProtected: Boolean(this.pin),
@@ -284,13 +340,16 @@ class AuthManager {
     }
 
     const claims = this.verifySignedToken(token);
-    if (claims && claims.sub && claims.kind !== 'auth_code' && claims.kind !== 'refresh_token') {
+    if (claims && claims.sub && claims.kind !== 'auth_code' && claims.kind !== 'refresh_token' && claims.kind !== 'browser_session') {
       if (claims.jti && this._isLocallyRevoked(claims.jti)) {
         return { ok: false, error: 'TOKEN_REVOKED' };
       }
       return {
         ok: true,
         userId: claims.sub,
+        displayName: claims.name || '',
+        email: claims.email || '',
+        provider: claims.provider || 'oauth',
         jti: claims.jti || null,
         method: claims.kind === 'personal_token' ? 'personal-bearer' : 'oauth-bearer',
         scope: claims.scope || 'mcp:tools mcp:prompts mcp:resources'
@@ -298,6 +357,72 @@ class AuthManager {
     }
 
     return { ok: false, error: 'INVALID_TOKEN' };
+  }
+
+  getBrowserSession(req) {
+    const cookies = parseCookies(req);
+    const raw = cookies.get(SESSION_COOKIE_NAME);
+    if (!raw) return null;
+    const claims = this.verifySignedToken(raw);
+    if (!claims || claims.kind !== 'browser_session' || !claims.sub) return null;
+    return {
+      userId: claims.sub,
+      displayName: claims.name || claims.email || claims.sub,
+      email: claims.email || '',
+      provider: claims.provider || 'pin',
+      autoApprove: Boolean(claims.auto),
+      trustedHosts: Array.isArray(claims.hosts) ? claims.hosts : [],
+      exp: claims.exp
+    };
+  }
+
+  buildSessionCookieHeader(req, { userId, displayName = '', email = '', provider = 'pin', autoApprove = true, trustedHosts = [] }) {
+    const nowSec = Math.floor(Date.now() / 1000);
+    const uniqueHosts = Array.from(new Set(trustedHosts.filter(Boolean))).slice(-15);
+    const signed = this.signToken({
+      kind: 'browser_session',
+      sub: String(userId || 'default'),
+      name: String(displayName || '').slice(0, 80),
+      email: String(email || '').slice(0, 120),
+      provider: String(provider || 'pin').slice(0, 24),
+      auto: Boolean(autoApprove),
+      hosts: uniqueHosts,
+      iat: nowSec,
+      exp: nowSec + SESSION_COOKIE_TTL_SEC
+    });
+    const isHttps = this.getBaseUrl(req).startsWith('https://');
+    const attrs = [
+      `${SESSION_COOKIE_NAME}=${signed}`,
+      'Path=/',
+      'HttpOnly',
+      'SameSite=Lax',
+      `Max-Age=${SESSION_COOKIE_TTL_SEC}`
+    ];
+    if (isHttps) attrs.push('Secure');
+    return attrs.join('; ');
+  }
+
+  buildClearSessionCookieHeader(req) {
+    const isHttps = this.getBaseUrl(req).startsWith('https://');
+    const attrs = [
+      `${SESSION_COOKIE_NAME}=`,
+      'Path=/',
+      'HttpOnly',
+      'SameSite=Lax',
+      'Max-Age=0'
+    ];
+    if (isHttps) attrs.push('Secure');
+    return attrs.join('; ');
+  }
+
+  handleUserInfo(authResult) {
+    return {
+      sub: authResult.userId,
+      name: authResult.displayName || authResult.email || authResult.userId,
+      email: authResult.email || undefined,
+      provider: authResult.provider || authResult.method,
+      scope: authResult.scope || SUPPORTED_SCOPES.join(' ')
+    };
   }
 
   async authenticateRequestAsync(req, urlToken) {
@@ -352,6 +477,7 @@ class AuthManager {
         issuer: baseUrl,
         authorization_endpoint: `${baseUrl}/oauth/authorize`,
         token_endpoint: `${baseUrl}/oauth/token`,
+        userinfo_endpoint: `${baseUrl}/oauth/userinfo`,
         registration_endpoint: `${baseUrl}/oauth/register`,
         revocation_endpoint: `${baseUrl}/oauth/revoke`,
         response_types_supported: ['code'],
@@ -447,7 +573,64 @@ class AuthManager {
     );
   }
 
-  renderAuthorizePage(query, errorMsg) {
+  tryAutoAuthorize(query, req) {
+    const q = query instanceof URLSearchParams ? query : new URLSearchParams(query || {});
+    if (q.get('prompt') === 'login' || q.get('prompt') === 'consent') {
+      return { auto: false, session: this.getBrowserSession(req) };
+    }
+    const session = this.getBrowserSession(req);
+    if (!session) return { auto: false, session: null };
+
+    const clientId = q.get('client_id') || '';
+    const redirectUri = q.get('redirect_uri') || '';
+    if (!redirectUri) return { auto: false, session };
+
+    const redirectCheck = this.validateClientRedirect(clientId, redirectUri);
+    if (!redirectCheck.ok) return { auto: false, session };
+
+    const redirectHost = extractRedirectHost(redirectUri);
+    const isTrusted = session.autoApprove || (redirectHost && session.trustedHosts.includes(redirectHost));
+    if (!isTrusted) {
+      return { auto: false, session };
+    }
+
+    const scope = q.get('scope') || 'mcp:tools mcp:prompts mcp:resources';
+    const state = q.get('state') || '';
+    const codeChallenge = q.get('code_challenge') || '';
+    const codeChallengeMethod = q.get('code_challenge_method') || 'S256';
+    const resource = q.get('resource') || '';
+
+    if (codeChallenge && codeChallengeMethod && codeChallengeMethod !== 'S256') {
+      return { auto: false, session };
+    }
+
+    const issued = this._issueAuthorizationRedirect({
+      clientId,
+      redirectUri,
+      state,
+      scope,
+      codeChallenge,
+      codeChallengeMethod,
+      resource,
+      userId: session.userId,
+      displayName: session.displayName,
+      email: session.email,
+      provider: session.provider
+    });
+
+    const setCookie = this.buildSessionCookieHeader(req, {
+      userId: session.userId,
+      displayName: session.displayName,
+      email: session.email,
+      provider: session.provider,
+      autoApprove: session.autoApprove,
+      trustedHosts: [...session.trustedHosts, redirectHost]
+    });
+
+    return { auto: true, redirectTo: issued.redirectTo, setCookie, session };
+  }
+
+  renderAuthorizePage(query, errorMsg, session = null) {
     const q = query instanceof URLSearchParams ? query : new URLSearchParams(query || {});
     const clientId = q.get('client_id') || '';
     const redirectUri = q.get('redirect_uri') || '';
@@ -481,6 +664,30 @@ class AuthManager {
       resource
     }).toString();
 
+    const hiddenFields = `
+      <input type="hidden" name="csrf_token" value="${escapeHtml(csrfToken)}" />
+      <input type="hidden" name="client_id" value="${escapeHtml(clientId)}" />
+      <input type="hidden" name="redirect_uri" value="${escapeHtml(redirectUri)}" />
+      <input type="hidden" name="state" value="${escapeHtml(state)}" />
+      <input type="hidden" name="scope" value="${escapeHtml(scope)}" />
+      <input type="hidden" name="code_challenge" value="${escapeHtml(codeChallenge)}" />
+      <input type="hidden" name="code_challenge_method" value="${escapeHtml(codeChallengeMethod)}" />
+      <input type="hidden" name="resource" value="${escapeHtml(resource)}" />`;
+
+    const quickSessionBlock = session
+      ? `<div class="session-box">
+          <div class="session-title">Signed in as <strong>${escapeHtml(session.displayName)}</strong></div>
+          <div class="session-sub">Vault ID: <code>${escapeHtml(session.userId)}</code> · No re-login needed</div>
+          <form method="POST" action="/oauth/authorize">
+            ${hiddenFields}
+            <input type="hidden" name="use_session" value="1" />
+            <label class="check-row"><input type="checkbox" name="auto_approve" value="1" checked /> Auto-approve my AI connectors for 30 days (0-click connect)</label>
+            <button type="submit">Continue as ${escapeHtml(session.displayName)}</button>
+          </form>
+          <a class="switch-link" href="/oauth/authorize?${escapeHtml(socialParams)}&amp;prompt=login">Switch account or sign out</a>
+        </div>`
+      : '';
+
     const googleBtn = socialProviders.includes('google')
       ? `<a class="oauth-btn google" href="/oauth/login/google?${escapeHtml(socialParams)}">Continue with Google</a>`
       : '';
@@ -488,8 +695,26 @@ class AuthManager {
       ? `<a class="oauth-btn github" href="/oauth/login/github?${escapeHtml(socialParams)}">Continue with GitHub</a>`
       : '';
     const divider = socialProviders.length > 0
-      ? `<div class="divider"><span>or authorize with workspace key</span></div>`
+      ? `<div class="divider"><span>or sign in with email / workspace key</span></div>`
       : '';
+
+    const fullLoginBlock = session && q.get('prompt') !== 'login'
+      ? ''
+      : `${googleBtn}
+    ${githubBtn}
+    ${divider}
+    <form method="POST" action="/oauth/authorize">
+      ${hiddenFields}
+      <label for="workspace">Your Email or Workspace Handle (keeps your vault private &amp; synced across Claude &amp; Gemini)</label>
+      <input id="workspace" name="workspace" type="text" maxlength="120" value="${escapeHtml(workspace)}" placeholder="e.g. you@gmail.com or personal" />
+      ${
+        requiresPin
+          ? '<label for="pin">Personal Access PIN</label><input id="pin" name="pin" type="password" placeholder="Enter your BRAINER_PIN" required autofocus />'
+          : ''
+      }
+      <label class="check-row"><input type="checkbox" name="auto_approve" value="1" checked /> Keep me signed in &amp; auto-approve AI connectors for 30 days</label>
+      <button type="submit">Authorize Connector</button>
+    </form>`;
 
     return `<!DOCTYPE html>
 <html lang="en">
@@ -499,49 +724,36 @@ class AuthManager {
   <title>Authorize SwitchConvo (Brainer MCP)</title>
   <style>
     body { margin:0; font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; background:#090d16; color:#eef2f8; display:flex; align-items:center; justify-content:center; min-height:100vh; padding:16px; }
-    .card { width:100%; max-width:430px; background:#121927; border:1px solid #24324a; border-radius:18px; padding:26px; box-shadow:0 20px 50px rgba(0,0,0,.55); }
+    .card { width:100%; max-width:440px; background:#121927; border:1px solid #24324a; border-radius:18px; padding:26px; box-shadow:0 20px 50px rgba(0,0,0,.55); }
     .badge { display:inline-block; font-size:11px; font-weight:600; color:#93c5fd; background:rgba(59,130,246,.14); border:1px solid rgba(59,130,246,.3); padding:3px 9px; border-radius:999px; margin-bottom:10px; }
     h1 { margin:0 0 6px; font-size:20px; }
     p { margin:0 0 16px; font-size:13px; color:#94a3b8; line-height:1.5; }
     .err { background:rgba(239,68,68,.15); border:1px solid rgba(239,68,68,.4); color:#fca5a5; padding:10px 12px; border-radius:10px; font-size:13px; margin-bottom:14px; }
+    .session-box { background:#0d1422; border:1px solid #273754; border-radius:14px; padding:16px; margin-bottom:12px; }
+    .session-title { font-size:14px; color:#f8fafc; margin-bottom:4px; }
+    .session-sub { font-size:12px; color:#94a3b8; margin-bottom:12px; }
+    .switch-link { display:block; text-align:center; margin-top:10px; font-size:12px; color:#93c5fd; text-decoration:none; }
     .oauth-btn { display:flex; align-items:center; justify-content:center; width:100%; box-sizing:border-box; padding:11px 14px; border-radius:10px; font-size:14px; font-weight:600; text-decoration:none; margin-bottom:10px; border:1px solid #2e3d59; color:#f8fafc; background:#1a2436; }
     .oauth-btn:hover { background:#223049; }
     .divider { display:flex; align-items:center; text-align:center; color:#64748b; font-size:12px; margin:14px 0; }
     .divider::before, .divider::after { content:''; flex:1; border-bottom:1px solid #233047; }
     .divider span { padding:0 10px; }
     label { display:block; font-size:12px; color:#cbd5e1; margin-bottom:5px; font-weight:500; }
+    .check-row { display:flex; align-items:center; gap:8px; font-size:12px; color:#94a3b8; margin:4px 0 12px; cursor:pointer; }
     input[type=password], input[type=text] { width:100%; box-sizing:border-box; padding:10px 12px; border-radius:9px; border:1px solid #2b3850; background:#0a0f18; color:#fff; font-size:14px; margin-bottom:12px; }
     button { width:100%; border:0; border-radius:10px; padding:12px 14px; font-size:14px; font-weight:600; cursor:pointer; background:linear-gradient(135deg,#2563eb,#7c3aed); color:#fff; margin-top:4px; }
+    code { background:#0a0f18; padding:2px 6px; border-radius:5px; color:#93c5fd; font-size:11px; }
     .meta { font-size:11px; color:#64748b; margin-top:14px; padding-top:12px; border-top:1px solid #1e293b; word-break:break-all; line-height:1.5; }
   </style>
 </head>
 <body>
   <div class="card">
-    <span class="badge">OAuth 2.1 + PKCE · Encrypted Vault</span>
+    <span class="badge">OAuth 2.1 + PKCE · 30-Day Seamless SSO</span>
     <h1>Connect SwitchConvo MCP</h1>
     <p>Allow <strong>${escapeHtml(redirectCheck.clientName)}</strong> to grab and continue individual conversations without importing unrelated chat memory.</p>
     ${errorMsg ? `<div class="err">${escapeHtml(errorMsg)}</div>` : ''}
-    ${googleBtn}
-    ${githubBtn}
-    ${divider}
-    <form method="POST" action="/oauth/authorize">
-      <input type="hidden" name="csrf_token" value="${escapeHtml(csrfToken)}" />
-      <input type="hidden" name="client_id" value="${escapeHtml(clientId)}" />
-      <input type="hidden" name="redirect_uri" value="${escapeHtml(redirectUri)}" />
-      <input type="hidden" name="state" value="${escapeHtml(state)}" />
-      <input type="hidden" name="scope" value="${escapeHtml(scope)}" />
-      <input type="hidden" name="code_challenge" value="${escapeHtml(codeChallenge)}" />
-      <input type="hidden" name="code_challenge_method" value="${escapeHtml(codeChallengeMethod)}" />
-      <input type="hidden" name="resource" value="${escapeHtml(resource)}" />
-      <label for="workspace">Workspace / Sync Namespace (optional — use same name on Claude &amp; Gemini)</label>
-      <input id="workspace" name="workspace" type="text" maxlength="32" value="${escapeHtml(workspace)}" placeholder="default (e.g. personal or work)" />
-      ${
-        requiresPin
-          ? '<label for="pin">Personal Access PIN</label><input id="pin" name="pin" type="password" placeholder="Enter your BRAINER_PIN" required autofocus />'
-          : ''
-      }
-      <button type="submit">Authorize Connector</button>
-    </form>
+    ${quickSessionBlock}
+    ${fullLoginBlock}
     <div class="meta">
       Redirect: ${escapeHtml(redirectUri)}<br/>
       Scopes: ${escapeHtml(scope)}
@@ -559,7 +771,10 @@ class AuthManager {
     codeChallenge,
     codeChallengeMethod,
     resource,
-    userId
+    userId,
+    displayName = '',
+    email = '',
+    provider = 'pin'
   }) {
     const nowSec = Math.floor(Date.now() / 1000);
     const code =
@@ -573,6 +788,9 @@ class AuthManager {
         codeChallengeMethod: String(codeChallengeMethod || 'S256'),
         resource: String(resource || ''),
         userId: String(userId || 'default'),
+        name: String(displayName || '').slice(0, 80),
+        email: String(email || '').slice(0, 120),
+        provider: String(provider || 'pin').slice(0, 24),
         scope: String(scope || 'mcp:tools mcp:prompts mcp:resources'),
         iat: nowSec,
         exp: nowSec + CODE_TTL_SEC
@@ -596,6 +814,8 @@ class AuthManager {
     const submittedPin = params.get('pin') || '';
     const csrfToken = params.get('csrf_token') || '';
     const workspace = params.get('workspace') || '';
+    const useSession = params.get('use_session') === '1';
+    const autoApprove = params.get('auto_approve') !== '0';
 
     if (!redirectUri) {
       return { ok: false, status: 400, error: 'Missing redirect_uri' };
@@ -618,12 +838,28 @@ class AuthManager {
       return { ok: false, status: 400, error: 'Only S256 PKCE code_challenge_method is supported.' };
     }
 
-    if (this.pin && !timingSafeEqualStr(submittedPin, this.pin)) {
-      return { ok: false, status: 403, error: 'Invalid PIN. Please try again.' };
+    let identity;
+    let existingTrustedHosts = [];
+    if (useSession) {
+      const existingSession = this.getBrowserSession(req);
+      if (!existingSession) {
+        return { ok: false, status: 401, error: 'Browser session expired. Please sign in again.' };
+      }
+      identity = {
+        userId: existingSession.userId,
+        displayName: existingSession.displayName,
+        email: existingSession.email,
+        provider: existingSession.provider
+      };
+      existingTrustedHosts = existingSession.trustedHosts || [];
+    } else {
+      if (this.pin && !timingSafeEqualStr(submittedPin, this.pin)) {
+        return { ok: false, status: 403, error: 'Invalid PIN. Please try again.' };
+      }
+      identity = resolveUserIdentity(workspace);
     }
 
-    const userId = workspace ? sanitizeWorkspaceUserId(workspace) : 'default';
-    return this._issueAuthorizationRedirect({
+    const issued = this._issueAuthorizationRedirect({
       clientId,
       redirectUri,
       state,
@@ -631,8 +867,25 @@ class AuthManager {
       codeChallenge,
       codeChallengeMethod,
       resource,
-      userId
+      userId: identity.userId,
+      displayName: identity.displayName,
+      email: identity.email,
+      provider: identity.provider
     });
+
+    const redirectHost = extractRedirectHost(redirectUri);
+    const setCookie = req
+      ? this.buildSessionCookieHeader(req, {
+          userId: identity.userId,
+          displayName: identity.displayName,
+          email: identity.email,
+          provider: identity.provider,
+          autoApprove,
+          trustedHosts: [...existingTrustedHosts, redirectHost]
+        })
+      : null;
+
+    return { ...issued, setCookie };
   }
 
   /**
@@ -733,6 +986,7 @@ class AuthManager {
     const baseUrl = this.getBaseUrl(req);
     let verifiedEmail = '';
     let providerSub = '';
+    let displayName = '';
 
     if (provider === 'google') {
       const tokenRes = await fetch('https://oauth2.googleapis.com/token', {
@@ -758,6 +1012,7 @@ class AuthManager {
       }
       const profile = await userRes.json();
       providerSub = String(profile.sub || '');
+      displayName = String(profile.name || profile.email || '').trim();
       if (profile.email && profile.email_verified) {
         verifiedEmail = String(profile.email).toLowerCase();
       }
@@ -793,6 +1048,7 @@ class AuthManager {
       }
       const profile = await userRes.json();
       providerSub = String(profile.id || '');
+      displayName = String(profile.name || profile.login || '').trim();
 
       const emailsRes = await fetch('https://api.github.com/user/emails', { headers: ghHeaders });
       if (emailsRes.ok) {
@@ -815,7 +1071,8 @@ class AuthManager {
     }
 
     const userId = deriveAccountUserId(provider, providerSub, verifiedEmail);
-    return this._issueAuthorizationRedirect({
+    const resolvedName = displayName || verifiedEmail || `${provider}:${providerSub}`;
+    const issued = this._issueAuthorizationRedirect({
       clientId: pending.clientId,
       redirectUri: pending.redirectUri,
       state: pending.state,
@@ -823,11 +1080,28 @@ class AuthManager {
       codeChallenge: pending.codeChallenge,
       codeChallengeMethod: pending.codeChallengeMethod,
       resource: pending.resource,
-      userId
+      userId,
+      displayName: resolvedName,
+      email: verifiedEmail,
+      provider
     });
+
+    const redirectHost = extractRedirectHost(pending.redirectUri);
+    const setCookie = req
+      ? this.buildSessionCookieHeader(req, {
+          userId,
+          displayName: resolvedName,
+          email: verifiedEmail,
+          provider,
+          autoApprove: true,
+          trustedHosts: [redirectHost]
+        })
+      : null;
+
+    return { ...issued, setCookie };
   }
 
-  _mintTokenPair({ userId, scope, clientId, resource }) {
+  _mintTokenPair({ userId, scope, clientId, resource, displayName = '', email = '', provider = 'oauth' }) {
     const nowSec = Math.floor(Date.now() / 1000);
     const accessJti = base64UrlEncode(crypto.randomBytes(12));
     const refreshJti = base64UrlEncode(crypto.randomBytes(12));
@@ -836,6 +1110,9 @@ class AuthManager {
       kind: 'access_token',
       jti: accessJti,
       sub: userId,
+      name: displayName || undefined,
+      email: email || undefined,
+      provider: provider || undefined,
       scope: scope || 'mcp:tools mcp:prompts mcp:resources',
       cid: clientId || '',
       iat: nowSec,
@@ -847,6 +1124,9 @@ class AuthManager {
       kind: 'refresh_token',
       jti: refreshJti,
       sub: userId,
+      name: displayName || undefined,
+      email: email || undefined,
+      provider: provider || undefined,
       scope: scope || 'mcp:tools mcp:prompts mcp:resources',
       cid: clientId || '',
       aud: resource || '',
@@ -915,6 +1195,9 @@ class AuthManager {
 
       const body = this._mintTokenPair({
         userId: record.userId,
+        displayName: record.name || '',
+        email: record.email || '',
+        provider: record.provider || 'oauth',
         scope: record.scope,
         clientId: record.clientId || clientId,
         resource: requestedResource || record.resource || ''
@@ -944,6 +1227,9 @@ class AuthManager {
 
       const body = this._mintTokenPair({
         userId: record.sub,
+        displayName: record.name || '',
+        email: record.email || '',
+        provider: record.provider || 'oauth',
         scope: params.get('scope') || record.scope,
         clientId: record.cid || clientId,
         resource: params.get('resource') || record.aud || ''
@@ -1022,11 +1308,14 @@ class AuthManager {
       return { status: 403, body: { error: 'invalid_pin', message: 'Invalid BRAINER_PIN.' } };
     }
     const nowSec = Math.floor(Date.now() / 1000);
-    const userId = workspace ? sanitizeWorkspaceUserId(workspace) : 'default';
+    const identity = resolveUserIdentity(workspace);
     const token = this.signToken({
       kind: 'personal_token',
       jti: base64UrlEncode(crypto.randomBytes(12)),
-      sub: userId,
+      sub: identity.userId,
+      name: identity.displayName || undefined,
+      email: identity.email || undefined,
+      provider: identity.provider,
       scope: SUPPORTED_SCOPES.join(' '),
       iat: nowSec,
       exp: nowSec + PERSONAL_TOKEN_TTL_SEC
@@ -1037,7 +1326,7 @@ class AuthManager {
         access_token: token,
         token_type: 'Bearer',
         expires_in: PERSONAL_TOKEN_TTL_SEC,
-        workspace: userId
+        workspace: identity.userId
       }
     };
   }
@@ -1049,5 +1338,7 @@ module.exports = {
   base64UrlEncode,
   isSafeRedirectUri,
   deriveAccountUserId,
-  sanitizeWorkspaceUserId
+  sanitizeWorkspaceUserId,
+  resolveUserIdentity,
+  SESSION_COOKIE_NAME
 };

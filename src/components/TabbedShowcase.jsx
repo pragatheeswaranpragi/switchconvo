@@ -30,7 +30,7 @@ const SHOWCASE_VIEWS = [
     visual: {
       header: 'handoff-core.js · Isolation Envelope',
       badge: 'Zero Bleed',
-      badgeColor: 'text-[#64D2FF] bg-[#0A84FF]/15 border-[#0A84FF]/35',
+      badgeColor: 'text-[#0066CC] bg-[#007AFF]/10 border-[#007AFF]/25',
       blocks: [
         { label: 'INCLUDED', tone: 'good', items: ['Ordered thread turns (6 messages)', 'Pinned artifact: server/auth.js (verbatim)', 'Decisions: Rotate refresh tokens on exchange', 'Open question: Add RFC 7009 revocation'] },
         { label: 'STRICTLY EXCLUDED', tone: 'blocked', items: ['Unrelated past chat threads', 'Global user profile & bio memory', 'Other workspaces & external prompt history'] }
@@ -53,7 +53,7 @@ const SHOWCASE_VIEWS = [
     visual: {
       header: 'Slot Revision Chain · auth-flow',
       badge: 'Revision v3',
-      badgeColor: 'text-[#A5A3FF] bg-[#5E5CE6]/20 border-[#5E5CE6]/40',
+      badgeColor: 'text-[#5856D6] bg-[#5856D6]/10 border-[#5856D6]/25',
       chain: [
         { rev: 'v1', platform: 'Claude Web', detail: 'Created initial JWT refresh architecture + token.js' },
         { rev: 'v2', platform: 'Gemini Mobile', detail: 'Appended RFC 7009 revocation endpoint + security tags' },
@@ -77,7 +77,7 @@ const SHOWCASE_VIEWS = [
     visual: {
       header: 'Security Verification Pipeline',
       badge: 'RFC Compliant',
-      badgeColor: 'text-[#30D158] bg-[#30D158]/15 border-[#30D158]/35',
+      badgeColor: 'text-[#1E7E34] bg-[#34C759]/12 border-[#34C759]/30',
       checks: [
         { step: '1. Discovery & DCR', detail: 'HMAC-signed client_id binds redirect_uris statelessly' },
         { step: '2. Auth & PKCE S256', detail: 'Google/GitHub SSO or PIN + CSRF token verification' },
@@ -94,10 +94,10 @@ export default function TabbedShowcase() {
 
   return (
     <section id="showcase" className="relative py-20 sm:py-28">
-      {/* Subtle warm coral/amber + royal blue ambient glow */}
+      {/* Subtle warm coral/amber + sky blue daylight ambient glow */}
       <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-1/2 -z-10 -translate-y-1/2 flex justify-center">
-        <div className="h-[320px] w-[420px] rounded-full bg-[#FF6B57]/12 blur-[135px] -mr-20" />
-        <div className="h-[340px] w-[460px] rounded-full bg-[#0A84FF]/15 blur-[135px]" />
+        <div className="h-[320px] w-[420px] rounded-full bg-[#FF6B57]/[0.11] blur-[135px] -mr-20" />
+        <div className="h-[340px] w-[460px] rounded-full bg-[#007AFF]/[0.10] blur-[135px]" />
       </div>
 
       <div className="mx-auto max-w-5xl px-4 sm:px-6">
@@ -108,19 +108,19 @@ export default function TabbedShowcase() {
           transition={SPRING_PHYSICS}
           className="text-center max-w-2xl mx-auto"
         >
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-white/[0.06] border border-white/15 px-3 py-1 text-xs font-medium text-[#F5F5F7]">
-            <Layers className="h-3.5 w-3.5 text-[#FF9F0A]" />
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-white/80 border border-black/[0.08] px-3 py-1 text-xs font-medium text-[#1D1D1F] shadow-[0_4px_12px_rgba(15,23,42,0.04)]">
+            <Layers className="h-3.5 w-3.5 text-[#D97706]" />
             <span>Interactive Workflow Explorer</span>
           </span>
-          <h2 className="mt-4 text-3xl font-semibold tracking-[-0.03em] text-[#F5F5F7] sm:text-4xl">
+          <h2 className="mt-4 text-3xl font-semibold tracking-[-0.03em] text-[#1D1D1F] sm:text-4xl">
             How every handoff stays crisp.
           </h2>
-          <p className="mt-3 text-base text-[#86868B]">
+          <p className="mt-3 text-base text-[#6E6E73]">
             Explore the three core mechanisms that make SwitchConvo reliable across web, mobile, and IDE clients.
           </p>
 
           {/* macOS Segmented-Control Switcher with Framer Motion layoutId sliding pill */}
-          <div className="mt-8 inline-flex flex-wrap items-center justify-center gap-1 rounded-full bg-white/[0.06] backdrop-blur-xl p-1.5 border border-white/15 border-t-white/25 shadow-[0_12px_32px_rgba(0,0,0,0.4)]">
+          <div className="mt-8 inline-flex flex-wrap items-center justify-center gap-1 rounded-full bg-white/80 backdrop-blur-xl p-1.5 border border-black/[0.08] border-t-white shadow-[0_10px_28px_rgba(15,23,42,0.07)]">
             {SHOWCASE_VIEWS.map((view) => {
               const Icon = view.icon;
               const isActive = activeTab === view.id;
@@ -130,14 +130,14 @@ export default function TabbedShowcase() {
                   type="button"
                   onClick={() => setActiveTab(view.id)}
                   className={`relative inline-flex items-center gap-2 rounded-full px-4 py-2 text-xs sm:text-sm font-medium transition-colors ${
-                    isActive ? 'text-white' : 'text-[#86868B] hover:text-[#F5F5F7]'
+                    isActive ? 'text-white' : 'text-[#6E6E73] hover:text-[#1D1D1F]'
                   }`}
                 >
                   {isActive && (
                     <motion.span
                       layoutId="showcase-segmented-pill"
                       transition={SPRING_PHYSICS}
-                      className="absolute inset-0 rounded-full bg-[#0A84FF] shadow-[0_6px_20px_rgba(10,132,255,0.45)] border border-white/20"
+                      className="absolute inset-0 rounded-full bg-[#007AFF] shadow-[0_6px_18px_rgba(0,122,255,0.34)] border border-white/25"
                     />
                   )}
                   <Icon className="relative z-10 h-4 w-4" />
@@ -168,19 +168,19 @@ export default function TabbedShowcase() {
               >
                 {/* Left Narrative */}
                 <div className="lg:col-span-6 space-y-5">
-                  <div className="text-xs font-semibold uppercase tracking-wider text-[#64D2FF]">
+                  <div className="text-xs font-semibold uppercase tracking-wider text-[#0066CC]">
                     {current.eyebrow}
                   </div>
-                  <h3 className="text-2xl font-semibold tracking-[-0.03em] text-[#F5F5F7] sm:text-3xl leading-tight">
+                  <h3 className="text-2xl font-semibold tracking-[-0.03em] text-[#1D1D1F] sm:text-3xl leading-tight">
                     {current.title}
                   </h3>
-                  <p className="text-sm leading-relaxed text-[#86868B] sm:text-base">
+                  <p className="text-sm leading-relaxed text-[#6E6E73] sm:text-base">
                     {current.description}
                   </p>
                   <ul className="space-y-2.5 pt-1">
                     {current.highlights.map((item) => (
-                      <li key={item} className="flex items-start gap-2.5 text-sm text-[#E5E5EA]">
-                        <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-[#30D158]" />
+                      <li key={item} className="flex items-start gap-2.5 text-sm text-[#1D1D1F]">
+                        <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-[#248A3D]" />
                         <span>{item}</span>
                       </li>
                     ))}
@@ -189,9 +189,9 @@ export default function TabbedShowcase() {
 
                 {/* Right Interactive Visual Panel */}
                 <div className="lg:col-span-6">
-                  <div className="rounded-2xl bg-[#090A0F]/85 border border-white/12 border-t-white/20 p-5 shadow-[0_16px_40px_rgba(0,0,0,0.45)]">
-                    <div className="flex items-center justify-between gap-2 border-b border-white/10 pb-3 mb-4">
-                      <span className="font-mono text-xs text-[#F5F5F7]/90">
+                  <div className="rounded-2xl bg-[#FBFBFD] border border-black/[0.08] p-5 shadow-[0_12px_32px_rgba(15,23,42,0.05),inset_0_1px_0_rgba(255,255,255,0.9)]">
+                    <div className="flex items-center justify-between gap-2 border-b border-black/[0.07] pb-3 mb-4">
+                      <span className="font-mono text-xs font-medium text-[#1D1D1F]">
                         {current.visual.header}
                       </span>
                       <span
@@ -208,21 +208,21 @@ export default function TabbedShowcase() {
                             key={blk.label}
                             className={`rounded-xl border p-3.5 ${
                               blk.tone === 'good'
-                                ? 'bg-[#30D158]/[0.07] border-[#30D158]/25'
-                                : 'bg-[#FF6B57]/[0.07] border-[#FF6B57]/25'
+                                ? 'bg-[#34C759]/[0.07] border-[#34C759]/25'
+                                : 'bg-[#FF3B30]/[0.06] border-[#FF3B30]/22'
                             }`}
                           >
                             <div className="flex items-center gap-1.5 text-[11px] font-semibold tracking-wider uppercase mb-2">
                               {blk.tone === 'good' ? (
-                                <FileCode2 className="h-3.5 w-3.5 text-[#30D158]" />
+                                <FileCode2 className="h-3.5 w-3.5 text-[#1E7E34]" />
                               ) : (
-                                <ShieldAlert className="h-3.5 w-3.5 text-[#FF6B57]" />
+                                <ShieldAlert className="h-3.5 w-3.5 text-[#D92D20]" />
                               )}
-                              <span className={blk.tone === 'good' ? 'text-[#30D158]' : 'text-[#FF6B57]'}>
+                              <span className={blk.tone === 'good' ? 'text-[#1E7E34]' : 'text-[#D92D20]'}>
                                 {blk.label}
                               </span>
                             </div>
-                            <ul className="space-y-1 text-xs text-[#E5E5EA]/90">
+                            <ul className="space-y-1 text-xs text-[#1D1D1F]/90">
                               {blk.items.map((line) => (
                                 <li key={line}>• {line}</li>
                               ))}
@@ -237,19 +237,19 @@ export default function TabbedShowcase() {
                         {current.visual.chain.map((node, i) => (
                           <div key={node.rev} className="relative flex items-start gap-3">
                             <div className="flex flex-col items-center">
-                              <span className="flex h-7 w-7 items-center justify-center rounded-full bg-[#5E5CE6]/25 border border-[#5E5CE6]/50 font-mono text-[11px] font-semibold text-[#A5A3FF]">
+                              <span className="flex h-7 w-7 items-center justify-center rounded-full bg-[#5856D6]/12 border border-[#5856D6]/30 font-mono text-[11px] font-semibold text-[#5856D6]">
                                 {node.rev}
                               </span>
                               {i < current.visual.chain.length - 1 && (
-                                <span className="my-1 h-6 w-px bg-white/15" />
+                                <span className="my-1 h-6 w-px bg-black/[0.12]" />
                               )}
                             </div>
-                            <div className="flex-1 rounded-xl bg-white/[0.04] border border-white/10 px-3.5 py-2.5">
-                              <div className="flex items-center justify-between text-xs font-semibold text-[#F5F5F7]">
+                            <div className="flex-1 rounded-xl bg-black/[0.025] border border-black/[0.06] px-3.5 py-2.5">
+                              <div className="flex items-center justify-between text-xs font-semibold text-[#1D1D1F]">
                                 <span>{node.platform}</span>
-                                <ArrowRight className="h-3.5 w-3.5 text-[#86868B]" />
+                                <ArrowRight className="h-3.5 w-3.5 text-[#6E6E73]" />
                               </div>
-                              <p className="mt-1 text-xs text-[#86868B]">{node.detail}</p>
+                              <p className="mt-1 text-xs text-[#6E6E73]">{node.detail}</p>
                             </div>
                           </div>
                         ))}
@@ -261,10 +261,10 @@ export default function TabbedShowcase() {
                         {current.visual.checks.map((item) => (
                           <div
                             key={item.step}
-                            className="rounded-xl bg-white/[0.04] border border-white/10 px-3.5 py-2.5"
+                            className="rounded-xl bg-black/[0.025] border border-black/[0.06] px-3.5 py-2.5"
                           >
-                            <div className="text-xs font-semibold text-[#F5F5F7]">{item.step}</div>
-                            <div className="mt-0.5 font-mono text-[11.5px] text-[#86868B]">
+                            <div className="text-xs font-semibold text-[#1D1D1F]">{item.step}</div>
+                            <div className="mt-0.5 font-mono text-[11.5px] text-[#6E6E73]">
                               {item.detail}
                             </div>
                           </div>

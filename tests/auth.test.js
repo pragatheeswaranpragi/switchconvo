@@ -361,3 +361,173 @@ test('Stateless OAuth 2.1 DCR and code exchange work across separate serverless 
   assert.equal(isSafeRedirectUri('http://localhost:3000/cb'), true);
   assert.equal(isSafeRedirectUri('cursor://anysphere.cursor-mcp/oauth'), true);
 });
+
+
+test('Browser SSO enables 0-click re-auth across Claude & Gemini and enforces strict per-user vault isolation', async (t) => {
+  const { server, baseUrl } = await startProtectedServer();
+  t.after(() => stopServer(server));
+
+  // 1. Alice signs in once while connecting Claude
+  const claudeVerifier = 'claude-pkce-verifier-0123456789abcdef';
+  const claudeChallenge = base64UrlEncode(crypto.createHash('sha256').update(claudeVerifier).digest());
+
+  const firstAuthRes = await fetch(`${baseUrl}/oauth/authorize`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({
+      client_id: 'claude-web',
+      redirect_uri: 'https://claude.ai/api/mcp/auth_callback',
+      state: 'st-claude',
+      code_challenge: claudeChallenge,
+      code_challenge_method: 'S256',
+      workspace: 'alice@example.com',
+      auto_approve: '1',
+      pin: '4242'
+    }),
+    redirect: 'manual'
+  });
+  assert.equal(firstAuthRes.status, 302);
+  const setCookie = firstAuthRes.headers.get('set-cookie');
+  assert.ok(setCookie && setCookie.includes('brainer_session='));
+  assert.match(setCookie, /HttpOnly/i);
+  const sessionCookieHeader = setCookie.split(';')[0];
+
+  const claudeCode = new URL(firstAuthRes.headers.get('location')).searchParams.get('code');
+  const claudeTokJson = await (
+    await fetch(`${baseUrl}/oauth/token`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({
+        grant_type: 'authorization_code',
+        code: claudeCode,
+        redirect_uri: 'https://claude.ai/api/mcp/auth_callback',
+        code_verifier: claudeVerifier
+      })
+    })
+  ).json();
+  assert.ok(claudeTokJson.access_token);
+  assert.ok(claudeTokJson.expires_in >= 30 * 24 * 3600);
+
+  // 2. Check /oauth/session & /oauth/userinfo
+  const sessJson = await (
+    await fetch(`${baseUrl}/oauth/session`, { headers: { Cookie: sessionCookieHeader } })
+  ).json();
+  assert.equal(sessJson.authenticated, true);
+  assert.equal(sessJson.user.email, 'alice@example.com');
+
+  const userInfoJson = await (
+    await fetch(`${baseUrl}/oauth/userinfo`, {
+      headers: { Authorization: `Bearer ${claudeTokJson.access_token}` }
+    })
+  ).json();
+  assert.equal(userInfoJson.email, 'alice@example.com');
+
+  // 3. Alice connects Gemini with the same browser cookie -> 0-click silent 302 redirect (no PIN needed!)
+  const geminiVerifier = 'gemini-pkce-verifier-0123456789abcdef';
+  const geminiChallenge = base64UrlEncode(crypto.createHash('sha256').update(geminiVerifier).digest());
+
+  const silentGeminiRes = await fetch(
+    `${baseUrl}/oauth/authorize?` +
+      new URLSearchParams({
+        client_id: 'gemini-web',
+        redirect_uri: 'https://gemini.google.com/mcp/callback',
+        state: 'st-gemini',
+        code_challenge: geminiChallenge,
+        code_challenge_method: 'S256'
+      }),
+    {
+      headers: { Cookie: sessionCookieHeader },
+      redirect: 'manual'
+    }
+  );
+  assert.equal(silentGeminiRes.status, 302);
+  const geminiLocation = new URL(silentGeminiRes.headers.get('location'));
+  assert.equal(geminiLocation.hostname, 'gemini.google.com');
+  assert.equal(geminiLocation.searchParams.get('state'), 'st-gemini');
+  const geminiCode = geminiLocation.searchParams.get('code');
+  assert.ok(geminiCode);
+
+  const geminiTokJson = await (
+    await fetch(`${baseUrl}/oauth/token`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({
+        grant_type: 'authorization_code',
+        code: geminiCode,
+        redirect_uri: 'https://gemini.google.com/mcp/callback',
+        code_verifier: geminiVerifier
+      })
+    })
+  ).json();
+
+  // 4. Alice grabs a private conversation from Claude -> Gemini reads it seamlessly
+  const grabRes = await fetch(`${baseUrl}/mcp`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${claudeTokJson.access_token}`
+    },
+    body: JSON.stringify({
+      jsonrpc: '2.0',
+      id: 1,
+      method: 'tools/call',
+      params: {
+        name: 'grab_conversation',
+        arguments: {
+          source_ai: 'claude',
+          slot: 'alice-secret',
+          messages: [{ role: 'user', content: 'Alice private roadmap' }]
+        }
+      }
+    })
+  });
+  assert.equal(grabRes.status, 200);
+
+  const geminiContinue = await (
+    await fetch(`${baseUrl}/mcp`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${geminiTokJson.access_token}`
+      },
+      body: JSON.stringify({
+        jsonrpc: '2.0',
+        id: 2,
+        method: 'tools/call',
+        params: { name: 'continue_conversation', arguments: { target_ai: 'gemini' } }
+      })
+    })
+  ).json();
+  assert.match(geminiContinue.result.content[0].text, /Alice private roadmap/);
+
+  // 5. Bob signs in separately -> Bob CANNOT see Alice's vault
+  const bobPat = await (
+    await fetch(`${baseUrl}/oauth/personal-token`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ pin: '4242', workspace: 'bob@example.com' })
+    })
+  ).json();
+
+  const bobList = await (
+    await fetch(`${baseUrl}/mcp`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${bobPat.access_token}`
+      },
+      body: JSON.stringify({
+        jsonrpc: '2.0',
+        id: 3,
+        method: 'tools/call',
+        params: { name: 'list_grabbed_conversations', arguments: {} }
+      })
+    })
+  ).json();
+  assert.equal(bobList.result.structuredContent.slots.length, 0);
+
+  // 6. Logout clears session cookie
+  const logoutRes = await fetch(`${baseUrl}/oauth/logout`, { method: 'POST' });
+  assert.equal(logoutRes.status, 200);
+  assert.match(logoutRes.headers.get('set-cookie'), /Max-Age=0/);
+});

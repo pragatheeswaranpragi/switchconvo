@@ -28,7 +28,7 @@ export default function App() {
   }, []);
 
   return (
-    <div className="min-h-screen bg-[#0D0E12] text-[#F5F5F7] relative selection:bg-[#0A84FF]/30 selection:text-white">
+    <div className="min-h-screen bg-[#F5F5F7] text-[#1D1D1F] relative selection:bg-[#007AFF]/15 selection:text-[#0066D6]">
       <Navbar />
       <main>
         <Hero health={health} />

@@ -31,8 +31,8 @@ export default function CopyButton({
 
   const styles =
     variant === 'primary'
-      ? 'bg-[#0A84FF] hover:bg-[#1E90FF] text-white shadow-[0_8px_24px_rgba(10,132,255,0.38)] border border-white/20'
-      : 'bg-white/[0.08] hover:bg-white/[0.14] text-[#F5F5F7] border border-white/15 border-t-white/25';
+      ? 'bg-[#007AFF] hover:bg-[#0066D6] text-white shadow-[0_8px_22px_rgba(0,122,255,0.28)] border border-white/25'
+      : 'bg-white/85 hover:bg-white text-[#1D1D1F] border border-black/[0.09] shadow-[0_1px_3px_rgba(15,23,42,0.06)]';
 
   return (
     <motion.button
@@ -50,7 +50,7 @@ export default function CopyButton({
             animate={{ opacity: 1, scale: 1 }}
             exit={{ opacity: 0, scale: 0.85 }}
             transition={SPRING_PHYSICS}
-            className="inline-flex items-center gap-1.5 text-[#30D158]"
+            className="inline-flex items-center gap-1.5 text-[#1E7E34]"
           >
             <Check className="h-3.5 w-3.5" />
             <span>{copiedLabel}</span>
@@ -64,7 +64,7 @@ export default function CopyButton({
             transition={SPRING_PHYSICS}
             className="inline-flex items-center gap-1.5"
           >
-            <Copy className="h-3.5 w-3.5 opacity-80" />
+            <Copy className="h-3.5 w-3.5 opacity-70" />
             <span>{label}</span>
           </motion.span>
         )}

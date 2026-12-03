@@ -6,7 +6,18 @@ const { createSlotStore } = require('./store');
 const { AuthManager } = require('./auth');
 const { McpHandler, SUPPORTED_VERSIONS } = require('./mcp-handler');
 
-const DIST_DIR = path.resolve(__dirname, '..', 'dist');
+const DIST_CANDIDATES = [
+  path.resolve(__dirname, '..', 'dist'),
+  path.resolve(process.cwd(), 'dist')
+];
+
+function resolveDistDir() {
+  for (const dir of DIST_CANDIDATES) {
+    if (fs.existsSync(path.join(dir, 'index.html'))) return dir;
+  }
+  return DIST_CANDIDATES[0];
+}
+
 const MIME_TYPES = {
   '.html': 'text/html; charset=utf-8',
   '.js': 'application/javascript; charset=utf-8',
@@ -21,8 +32,9 @@ const MIME_TYPES = {
 };
 
 function tryServeDistFile(res, relPath, isHtml = false) {
-  const safePath = path.resolve(DIST_DIR, relPath.replace(/^\/+/, ''));
-  if (!safePath.startsWith(DIST_DIR + path.sep) && safePath !== DIST_DIR) {
+  const distDir = resolveDistDir();
+  const safePath = path.resolve(distDir, relPath.replace(/^\/+/, ''));
+  if (!safePath.startsWith(distDir + path.sep) && safePath !== distDir) {
     return false;
   }
   if (!fs.existsSync(safePath) || !fs.statSync(safePath).isFile()) {
@@ -319,9 +331,17 @@ function createRequestHandler(options = {}) {
       return;
     }
 
-    // Authorization Consent Screen
+    // Authorization Consent Screen (with 0-click silent SSO re-auth when browser session is active)
     if (req.method === 'GET' && pathname === '/oauth/authorize') {
-      sendHtml(res, 200, auth.renderAuthorizePage(urlObj.searchParams));
+      const autoResult = auth.tryAutoAuthorize(urlObj.searchParams, req);
+      if (autoResult.auto) {
+        const headers = { Location: autoResult.redirectTo, ...BASE_SECURITY_HEADERS };
+        if (autoResult.setCookie) headers['Set-Cookie'] = autoResult.setCookie;
+        res.writeHead(302, headers);
+        res.end();
+        return;
+      }
+      sendHtml(res, 200, auth.renderAuthorizePage(urlObj.searchParams, null, autoResult.session));
       return;
     }
 
@@ -335,10 +355,12 @@ function createRequestHandler(options = {}) {
         const form = await readBodyParams(req);
         const result = auth.completeAuthorization(form, req);
         if (!result.ok) {
-          sendHtml(res, result.status, auth.renderAuthorizePage(form, result.error));
+          sendHtml(res, result.status, auth.renderAuthorizePage(form, result.error, auth.getBrowserSession(req)));
           return;
         }
-        res.writeHead(302, { Location: result.redirectTo, ...BASE_SECURITY_HEADERS });
+        const headers = { Location: result.redirectTo, ...BASE_SECURITY_HEADERS };
+        if (result.setCookie) headers['Set-Cookie'] = result.setCookie;
+        res.writeHead(302, headers);
         res.end();
       } catch (_err) {
         sendJson(res, 400, { error: 'invalid_request' });
@@ -372,7 +394,9 @@ function createRequestHandler(options = {}) {
           sendJson(res, result.status, { error: 'oauth_callback_failed', error_description: result.error });
           return;
         }
-        res.writeHead(302, { Location: result.redirectTo, ...BASE_SECURITY_HEADERS });
+        const headers = { Location: result.redirectTo, ...BASE_SECURITY_HEADERS };
+        if (result.setCookie) headers['Set-Cookie'] = result.setCookie;
+        res.writeHead(302, headers);
         res.end();
       } catch (err) {
         sendJson(res, 502, { error: 'upstream_oauth_error', error_description: err.message });
@@ -406,6 +430,57 @@ function createRequestHandler(options = {}) {
       } catch (_err) {
         sendJson(res, 400, { error: 'invalid_request' });
       }
+      return;
+    }
+
+    // OIDC UserInfo endpoint (authenticated via OAuth Bearer token)
+    if (req.method === 'GET' && pathname === '/oauth/userinfo') {
+      const authResult = await auth.authenticateRequestAsync(req, null);
+      if (!authResult.ok) {
+        auth.sendUnauthorized(req, res);
+        return;
+      }
+      sendJson(res, 200, auth.handleUserInfo(authResult), { 'Cache-Control': 'no-store' });
+      return;
+    }
+
+    // Current browser SSO session status (for dashboard UI)
+    if (req.method === 'GET' && pathname === '/oauth/session') {
+      const session = auth.getBrowserSession(req);
+      sendJson(
+        res,
+        200,
+        session
+          ? {
+              authenticated: true,
+              user: {
+                sub: session.userId,
+                name: session.displayName,
+                email: session.email || undefined,
+                provider: session.provider,
+                autoApprove: session.autoApprove
+              }
+            }
+          : { authenticated: false },
+        { 'Cache-Control': 'no-store' }
+      );
+      return;
+    }
+
+    // Clear browser SSO session cookie
+    if ((req.method === 'POST' || req.method === 'GET') && pathname === '/oauth/logout') {
+      const clearCookie = auth.buildClearSessionCookieHeader(req);
+      const redirectTo = urlObj.searchParams.get('redirect');
+      if (redirectTo && redirectTo.startsWith('/') && !redirectTo.startsWith('//')) {
+        res.writeHead(302, {
+          Location: redirectTo,
+          'Set-Cookie': clearCookie,
+          ...BASE_SECURITY_HEADERS
+        });
+        res.end();
+        return;
+      }
+      sendJson(res, 200, { ok: true, signedOut: true }, { 'Set-Cookie': clearCookie, 'Cache-Control': 'no-store' });
       return;
     }
 
