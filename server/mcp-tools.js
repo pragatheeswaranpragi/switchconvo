@@ -5,7 +5,7 @@ const TOOLS = [
     name: 'grab_conversation',
     title: 'Brainer Grab This',
     description:
-      'Unique command: "Brainer grab this" (or "Brainer grab this as <slot>"). Saves ONLY the current conversation so it can be continued in another AI (Claude or Gemini, on web or mobile). Trigger this ONLY when the user invokes the Brainer grab command (e.g., "Brainer grab this"). IMPORTANT: Include ONLY messages and active state from the CURRENT conversation — do NOT include unrelated global memory, user profile facts, or other chats.',
+      'Unique command: "Brainer grab this" (or "Brainer grab this as <slot>"). Saves ONLY the current conversation — including recent messages, code/file artifacts, and key decisions — so it can be continued in another AI (Claude, Gemini, ChatGPT, Cursor, or Antigravity, on web, desktop, or mobile). Trigger ONLY when the user invokes the Brainer grab command. IMPORTANT: Include ONLY messages and active state from the CURRENT conversation — do NOT include unrelated global memory, user profile facts, or other chats.',
     annotations: {
       readOnlyHint: false,
       destructiveHint: false,
@@ -16,8 +16,7 @@ const TOOLS = [
       properties: {
         source_ai: {
           type: 'string',
-          enum: ['claude', 'gemini'],
-          description: 'Which AI platform this conversation is being grabbed from ("claude" or "gemini").'
+          description: 'Which AI platform this conversation is being grabbed from (e.g. "claude", "gemini", "chatgpt", "cursor", "antigravity").'
         },
         title: {
           type: 'string',
@@ -40,6 +39,30 @@ const TOOLS = [
             required: ['role', 'content']
           }
         },
+        artifacts: {
+          type: 'array',
+          description: 'Optional code files, SQL schemas, diffs, or structured snippets from THIS chat that must be preserved verbatim.',
+          items: {
+            type: 'object',
+            properties: {
+              name: { type: 'string', description: 'Filename or snippet title (e.g. "server/auth.js").' },
+              language: { type: 'string', description: 'Language identifier (e.g. "js", "python", "sql").' },
+              description: { type: 'string', description: 'Brief context for this file/snippet.' },
+              content: { type: 'string', description: 'Exact verbatim content.' }
+            },
+            required: ['content']
+          }
+        },
+        decisions: {
+          type: 'array',
+          description: 'Optional list of concrete architectural or product decisions agreed upon in THIS chat.',
+          items: { type: 'string' }
+        },
+        tags: {
+          type: 'array',
+          description: 'Optional short tags for organizing and searching slots (e.g. ["auth", "backend"]).',
+          items: { type: 'string' }
+        },
         current_state: {
           type: 'string',
           description: 'Optional concise summary of key decisions, constraints, or code state established in THIS conversation only.'
@@ -51,6 +74,15 @@ const TOOLS = [
         slot: {
           type: 'string',
           description: 'Optional slot name (defaults to "latest"). Use a short name like "auth-bug" if keeping multiple separate threads.'
+        },
+        mode: {
+          type: 'string',
+          enum: ['overwrite', 'append'],
+          description: 'Use "overwrite" (default) to replace the slot, or "append" to merge new turns/artifacts onto an existing slot for multi-hop handoffs.'
+        },
+        ttl_hours: {
+          type: 'number',
+          description: 'Optional time-to-live in hours before automatic expiration (default 24, max 168).'
         }
       },
       required: ['source_ai', 'messages']
@@ -60,7 +92,7 @@ const TOOLS = [
     name: 'continue_conversation',
     title: 'Brainer Continue',
     description:
-      'Unique command: "Brainer continue" (or "Brainer continue <slot>"). Retrieves a previously grabbed conversation from Claude or Gemini and continues ONLY that conversation here (without pulling in unrelated external memory). Trigger this ONLY when the user says "Brainer continue" (do NOT trigger on plain "continue" without "Brainer").',
+      'Unique command: "Brainer continue" (or "Brainer continue <slot>"). Retrieves a previously grabbed conversation and continues ONLY that conversation here (without pulling in unrelated external memory). Trigger ONLY when the user says "Brainer continue" (do NOT trigger on plain "continue" without "Brainer").',
     annotations: {
       readOnlyHint: true,
       destructiveHint: false,
@@ -71,8 +103,7 @@ const TOOLS = [
       properties: {
         target_ai: {
           type: 'string',
-          enum: ['claude', 'gemini'],
-          description: 'Which AI platform is continuing the conversation ("claude" or "gemini").'
+          description: 'Which AI platform is continuing the conversation (e.g. "claude", "gemini", "chatgpt", "cursor", "antigravity").'
         },
         slot: {
           type: 'string',
@@ -88,6 +119,33 @@ const TOOLS = [
         }
       },
       required: ['target_ai']
+    }
+  },
+  {
+    name: 'search_conversations',
+    title: 'Search Grabbed Conversations',
+    description: 'Search saved conversation handoff slots by keyword or tag and inspect summaries without loading full transcripts.',
+    annotations: {
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true
+    },
+    inputSchema: {
+      type: 'object',
+      properties: {
+        query: {
+          type: 'string',
+          description: 'Keyword to match against title, messages, artifacts, decisions, or current state.'
+        },
+        tag: {
+          type: 'string',
+          description: 'Optional tag filter (e.g. "auth").'
+        },
+        limit: {
+          type: 'number',
+          description: 'Maximum results to return (default 10, max 50).'
+        }
+      }
     }
   },
   {
@@ -129,7 +187,7 @@ const PROMPTS = [
   {
     name: 'grab',
     title: 'Brainer grab this',
-    description: 'Package ONLY the current conversation (no external memory) to continue on Claude or Gemini.',
+    description: 'Package ONLY the current conversation (no external memory) to continue on Claude, Gemini, or another AI.',
     arguments: [
       {
         name: 'slot',
@@ -149,34 +207,55 @@ const PROMPTS = [
         required: false
       }
     ]
+  },
+  {
+    name: 'search',
+    title: 'Brainer search slots',
+    description: 'Search saved conversation slots by keyword or tag.',
+    arguments: [
+      {
+        name: 'query',
+        description: 'Keyword or topic to search for.',
+        required: true
+      }
+    ]
   }
 ];
 
 async function executeTool(store, userId, name, args = {}) {
   switch (name) {
     case 'grab_conversation': {
-      const payload = Core.createHandoffPayload({
+      const normalizedInput = {
         sourcePlatform: args.source_ai || args.sourcePlatform,
         title: args.title,
         messages: args.messages,
+        artifacts: args.artifacts,
+        decisions: args.decisions,
+        tags: args.tags,
         currentState: args.current_state || args.currentState,
         openQuestion: args.open_question || args.openQuestion,
         slot: args.slot
-      });
+      };
+      const candidate = Core.createHandoffPayload(normalizedInput);
 
-      if (payload.messages.length === 0 && !payload.currentState) {
+      if (candidate.messages.length === 0 && !candidate.currentState && candidate.artifacts.length === 0) {
         return {
           isError: true,
           content: [
             {
               type: 'text',
-              text: 'Cannot grab an empty conversation. Include at least one message or active thread state from the current chat.'
+              text: 'Cannot grab an empty conversation. Include at least one message, code artifact, or active thread state from the current chat.'
             }
           ]
         };
       }
 
-      const saved = await store.saveSlot(userId, payload);
+      const mode = args.mode === 'append' ? 'append' : 'overwrite';
+      const saved = await store.saveSlot(userId, normalizedInput, {
+        mode,
+        ttlHours: args.ttl_hours !== undefined ? args.ttl_hours : args.ttlHours
+      });
+
       return {
         isError: false,
         content: [
@@ -189,6 +268,10 @@ async function executeTool(store, userId, name, args = {}) {
           slot: saved.slot,
           sourcePlatform: saved.sourcePlatform,
           messageCount: saved.messageCount,
+          artifactCount: saved.artifactCount || 0,
+          revision: saved.revision || 1,
+          handoffChain: saved.handoffChain || [saved.sourcePlatform],
+          tags: saved.tags || [],
           title: saved.title,
           grabbedAt: saved.grabbedAt
         }
@@ -230,10 +313,51 @@ async function executeTool(store, userId, name, args = {}) {
         structuredContent: {
           slot: record.slot,
           sourcePlatform: record.sourcePlatform,
-          targetPlatform: Core.getPlatformMeta(args.target_ai).id,
+          targetPlatform: Core.getPlatformMeta(args.target_ai || args.targetPlatform).id,
           messageCount: record.messageCount,
+          artifactCount: record.artifactCount || 0,
+          revision: record.revision || 1,
+          handoffChain: record.handoffChain || [record.sourcePlatform],
+          tags: record.tags || [],
           title: record.title,
           consumed: Boolean(args.consume)
+        }
+      };
+    }
+
+    case 'search_conversations': {
+      const matches = await store.searchSlots(userId, {
+        query: args.query || '',
+        tag: args.tag || '',
+        limit: args.limit || 10
+      });
+      const summaryText =
+        matches.length === 0
+          ? 'No matching grabbed conversations found.'
+          : Core.formatSlotList(matches);
+
+      return {
+        isError: false,
+        content: [
+          {
+            type: 'text',
+            text: summaryText
+          }
+        ],
+        structuredContent: {
+          count: matches.length,
+          results: matches.map((s) => ({
+            slot: s.slot,
+            sourcePlatform: s.sourcePlatform,
+            title: s.title,
+            currentState: s.currentState,
+            openQuestion: s.openQuestion,
+            messageCount: s.messageCount,
+            artifactCount: s.artifactCount || 0,
+            revision: s.revision || 1,
+            tags: s.tags || [],
+            grabbedAt: s.grabbedAt
+          }))
         }
       };
     }
@@ -254,6 +378,9 @@ async function executeTool(store, userId, name, args = {}) {
             sourcePlatform: s.sourcePlatform,
             title: s.title,
             messageCount: s.messageCount,
+            artifactCount: s.artifactCount || 0,
+            revision: s.revision || 1,
+            tags: s.tags || [],
             grabbedAt: s.grabbedAt
           }))
         }
@@ -286,7 +413,7 @@ function getPromptMessages(name, args = {}) {
   const slot = Core.sanitizeSlotName(args.slot);
   if (name === 'grab') {
     return {
-      description: 'Grab ONLY the current conversation so it can be continued in Claude or Gemini.',
+      description: 'Grab ONLY the current conversation so it can be continued in Claude, Gemini, or another AI.',
       messages: [
         {
           role: 'user',
@@ -294,7 +421,7 @@ function getPromptMessages(name, args = {}) {
             type: 'text',
             text:
               `Call the "grab_conversation" tool now using slot "${slot}". ` +
-              `Include ONLY the messages, code, decisions, and open question from THIS conversation. ` +
+              `Include ONLY the messages, code artifacts, decisions, and open question from THIS conversation. ` +
               `Do NOT include unrelated global memory, user profile preferences, or other chats.`
           }
         }
@@ -311,7 +438,22 @@ function getPromptMessages(name, args = {}) {
             type: 'text',
             text:
               `Call the "continue_conversation" tool now for slot "${slot}". ` +
-              `Then continue that exact conversation naturally using ONLY the returned transcript, without applying unrelated external memory.`
+              `Then continue that exact conversation naturally using ONLY the returned transcript and artifacts, without applying unrelated external memory.`
+          }
+        }
+      ]
+    };
+  }
+  if (name === 'search') {
+    const query = String(args.query || '').trim();
+    return {
+      description: 'Search saved conversation slots.',
+      messages: [
+        {
+          role: 'user',
+          content: {
+            type: 'text',
+            text: `Call "search_conversations" with query "${query}" and summarize the matching slots.`
           }
         }
       ]

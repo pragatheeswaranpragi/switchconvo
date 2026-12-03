@@ -1,151 +1,114 @@
-# Brainer AI Plugin — Installation & Deployment Guide
+# SwitchConvo (Brainer v2.1) — Vercel & OAuth Setup Guide
 
-This guide covers how to install, run, and deploy **Brainer** (`brainer-ai-plugin`), and how to connect it to **Claude** and **Gemini** on Web and Mobile apps.
-
----
-
-## Prerequisites
-
-* **Node.js `>= 18.0.0`** (uses built-in `node:http`, `node:crypto`, `node:test`, and native `fetch` — zero npm dependencies to install)
-* For **Claude / Gemini Web & Mobile connectors**: a public **HTTPS** URL (provided automatically by Vercel, Cloud Run, Render, Fly.io, or `cloudflared` tunnel)
-
-Verify your Node.js version and run the test suite:
-
-```powershell
-node -v
-npm test
-```
+This guide covers configuring your production **Vercel** deployment (`https://switchconvo.vercel.app/mcp`), setting up **OAuth 2.1 + Google/GitHub SSO**, and connecting **Claude**, **Gemini**, and IDE MCP clients.
 
 ---
 
-## Option 1: Deploy to Vercel (Recommended for Always-On Cloud MCP)
+## 1. Production Vercel Setup (`https://switchconvo.vercel.app`)
 
-Brainer includes a native Vercel serverless entrypoint ([api/index.js](../api/index.js)) and routing config ([vercel.json](../vercel.json)).
+SwitchConvo includes a native Vercel serverless entrypoint ([api/index.js](../api/index.js)) and routing config ([vercel.json](../vercel.json)).
 
-### 1.1 Set Up Persistent Storage (Upstash Redis / Vercel KV)
+### 1.1 Required Vercel Environment Variables
 
-Because Vercel Serverless Functions are stateless across invocations and cold starts, configure an **Upstash Redis** (or **Vercel KV**) database so conversations grabbed in Claude are always readable from Gemini:
+In your **Vercel Dashboard → Project (`switchconvo`) → Settings → Environment Variables**, configure:
 
-1. Create a free Redis database at [Upstash](https://upstash.com/) (or add **Upstash Redis** from the Vercel Marketplace).
-2. Copy the **REST URL** and **REST Token**.
-   *(If you skip this step, Brainer falls back to `/tmp/brainer-slots.json`, which only persists within a single warm serverless instance.)*
-
-### 1.2 Deploy with Vercel CLI
-
-1. Install/login with the Vercel CLI:
+1. **`BRAINER_AUTH_SECRET`** *(Required)*:
+   Generate a 64-character hex secret (PowerShell):
    ```powershell
-   npx vercel login
+   node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
    ```
-2. Link and configure environment variables (replace values with your own):
-   ```powershell
-   npx vercel link
-   npx vercel env add BRAINER_AUTH_SECRET production
-   npx vercel env add BRAINER_PIN production
-   npx vercel env add UPSTASH_REDIS_REST_URL production
-   npx vercel env add UPSTASH_REDIS_REST_TOKEN production
-   ```
-   > **Important:** `BRAINER_AUTH_SECRET` **must** be set to a fixed long random string in Vercel. Without it, each serverless instance generates a random secret on boot and OAuth tokens/codes will fail across instances.
-3. Deploy to production:
-   ```powershell
-   npx vercel --prod
-   ```
-4. Note your production URL (e.g. `https://brainer-mcp.vercel.app`). Your MCP endpoint is:
+   Paste this into `BRAINER_AUTH_SECRET`. It signs stateless OAuth 2.1 codes/tokens across cold starts **and** derives per-user **AES-256-GCM** encryption keys at rest.
+
+2. **`BRAINER_PIN`** *(Recommended)*:
+   Set a personal passcode (e.g. `4829`) to protect PIN authorization and `/oauth/personal-token`.
+
+3. **Persistent Redis Storage** *(Required for Serverless)*:
+   * Open **Vercel Dashboard → Storage → Create Database → Upstash Redis** (free tier) and connect it to `switchconvo`.
+   * Vercel automatically populates `KV_REST_API_URL` / `UPSTASH_REDIS_REST_URL` and `KV_REST_API_TOKEN` / `UPSTASH_REDIS_REST_TOKEN`.
+
+---
+
+## 2. Optional: Enable Google & GitHub OAuth SSO
+
+When configured, the `/oauth/authorize` consent screen displays **Continue with Google** and **Continue with GitHub** buttons. Users signing in with the same verified email on Claude and Gemini automatically share their own isolated, AES-256-GCM encrypted vault.
+
+### 2.1 Google OAuth 2.0
+1. Open **Google Cloud Console → APIs & Services → Credentials → Create OAuth client ID** (Web application).
+2. Add Authorized Redirect URI:
    ```text
-   https://<your-vercel-domain>/mcp
+   https://switchconvo.vercel.app/oauth/callback/google
    ```
+3. Add `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` to Vercel Environment Variables.
 
-### 1.3 Verify the Vercel Deployment
+### 2.2 GitHub OAuth 2.0
+1. Open **GitHub → Settings → Developer settings → OAuth Apps → New OAuth App**.
+2. Set Authorization callback URL:
+   ```text
+   https://switchconvo.vercel.app/oauth/callback/github
+   ```
+3. Add `GITHUB_CLIENT_ID` and `GITHUB_CLIENT_SECRET` to Vercel Environment Variables.
 
-```powershell
-curl https://<your-vercel-domain>/api/health
+### 2.3 Private Single-User Email Lock (Optional)
+To restrict Google/GitHub SSO exclusively to your own email(s), set:
+```text
+BRAINER_ALLOWED_EMAILS=your-email@gmail.com
 ```
 
-Expected response:
+After adding variables in Vercel, trigger a **Redeploy** (or `git push` to `origin`) so the serverless functions pick them up.
+
+---
+
+## 3. Verify Deployment Health
+
+Visit `https://switchconvo.vercel.app/api/health`:
+
 ```json
-{"ok":true,"service":"brainer-ai-plugin","protocol":"mcp-streamable-http","authRequired":true}
+{
+  "ok": true,
+  "status": "healthy",
+  "service": "brainer-ai-plugin",
+  "version": "2.1.0",
+  "protocol": "mcp-streamable-http",
+  "authRequired": true
+}
 ```
+
+If `BRAINER_AUTH_SECRET` or Redis is missing on Vercel, `"warnings"` in `/api/health` and on `https://switchconvo.vercel.app/` will tell you exact next steps.
 
 ---
 
-## Option 2: Run Locally + Cloudflare Tunnel (Instant Testing)
-
-### 2.1 Start the Local Server
-
-**Windows PowerShell:**
-```powershell
-$env:BRAINER_PIN="1234"
-$env:BRAINER_AUTH_SECRET="replace-with-a-random-long-secret-at-least-32-chars"
-npm start
-```
-
-**macOS / Linux:**
-```bash
-export BRAINER_PIN="1234"
-export BRAINER_AUTH_SECRET="replace-with-a-random-long-secret-at-least-32-chars"
-npm start
-```
-
-The server listens on `http://localhost:3847`:
-* Dashboard: `http://localhost:3847/`
-* MCP Endpoint: `http://localhost:3847/mcp`
-* Health Check: `http://localhost:3847/api/health`
-
-### 2.2 Expose Over HTTPS with Cloudflare Tunnel
-
-Claude and Gemini cloud connectors require a public **HTTPS** URL:
-
-```powershell
-cloudflared tunnel --url http://localhost:3847
-```
-
-Copy the generated `https://*.trycloudflare.com` URL and append `/mcp` (e.g. `https://example.trycloudflare.com/mcp`).
-
----
-
-## Option 3: Deploy with Docker (Cloud Run / Fly.io / Render)
-
-Brainer includes a minimal `node:20-alpine` [Dockerfile](../Dockerfile):
-
-```powershell
-docker build -t brainer-mcp .
-docker run -d -p 3847:3847 `
-  -e BRAINER_PIN=1234 `
-  -e BRAINER_AUTH_SECRET=replace-with-a-random-long-secret `
-  --name brainer brainer-mcp
-```
-
-Set the same environment variables (`BRAINER_PIN`, `BRAINER_AUTH_SECRET`, and optionally `UPSTASH_REDIS_REST_URL` / `UPSTASH_REDIS_REST_TOKEN` or a mounted volume at `/app/data`) on your container host.
-
----
-
-## Connecting Claude & Gemini
-
-Once your HTTPS `/mcp` URL is live, add it to both AI apps:
+## 4. Connect Claude, Gemini & IDEs
 
 ### Claude (Web, Desktop, iOS & Android)
-1. Open **Settings → Connectors → Add custom connector**.
-2. Paste your HTTPS URL: `https://<your-domain>/mcp`.
-3. Complete the OAuth 2.1 consent screen and enter your `BRAINER_PIN` (if configured).
+1. Go to **Settings → Connectors** (remove any old `*.trycloudflare.com` connector).
+2. Click **Add custom connector** and paste:
+   ```text
+   https://switchconvo.vercel.app/mcp
+   ```
+3. Authorize with Google, GitHub, or your `BRAINER_PIN`.
 
 ### Gemini (Web & Mobile)
-1. Open **Customization → Connected Services → Add custom MCP connector**.
-2. Paste the same HTTPS URL: `https://<your-domain>/mcp`.
-3. Authorize with your `BRAINER_PIN`.
+1. Go to **Customization → Connected Services**.
+2. Click **Add custom MCP connector** and paste:
+   ```text
+   https://switchconvo.vercel.app/mcp
+   ```
+3. Sign in with the **same Google/GitHub email** (or same **Workspace** name + PIN) used in Claude.
 
-### Quick Smoke Test
-1. In **Claude**: say `"Brainer grab this"`
-2. In **Gemini**: say `"Brainer continue"`
-
----
-
-## Environment Variables Reference
-
-| Variable | Default | Description |
-| :--- | :--- | :--- |
-| `PORT` | `3847` | HTTP listen port for local / Docker (`server/server.js`) |
-| `BRAINER_AUTH_SECRET` | *(random per boot)* | **Required for Vercel/multi-instance.** HMAC-SHA256 signing secret for OAuth 2.1 authorization codes and Bearer tokens |
-| `BRAINER_PIN` | *(empty = 1-click consent)* | Personal PIN prompted on `/oauth/authorize` |
-| `BRAINER_ACCESS_TOKEN` | *(disabled)* | Optional static Bearer token; also enables `/mcp/<token>` URL shortcut |
-| `BRAINER_NO_AUTH` | `0` | Set to `1` only for unauthenticated local dev testing |
-| `KV_REST_API_URL` / `UPSTASH_REDIS_REST_URL` | *(disabled)* | Upstash Redis / Vercel KV REST endpoint for serverless persistence |
-| `KV_REST_API_TOKEN` / `UPSTASH_REDIS_REST_TOKEN` | *(disabled)* | Upstash Redis / Vercel KV REST bearer token |
+### Antigravity / Cursor / CLI (`mcp_config.json`)
+Either connect directly via Streamable HTTP OAuth:
+```json
+{
+  "mcpServers": {
+    "switchconvo": {
+      "url": "https://switchconvo.vercel.app/mcp"
+    }
+  }
+}
+```
+Or mint a 90-day Personal Bearer Token using your `BRAINER_PIN`:
+```powershell
+Invoke-RestMethod -Method Post -Uri "https://switchconvo.vercel.app/oauth/personal-token" `
+  -ContentType "application/json" `
+  -Body '{"pin":"YOUR_PIN","workspace":"default"}'
+```

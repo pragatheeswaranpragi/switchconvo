@@ -1,91 +1,80 @@
-# Brainer AI Plugin — Remote MCP Connector for Claude \& Gemini
+# SwitchConvo (Brainer v2.1) — Production Remote MCP Connector
 
-A **native AI Plugin** (Remote **Streamable HTTP MCP** server) — no browser extension — that works inside **Claude** and **Gemini** across **Web Apps and iOS/Android Mobile Apps**.
+A **production-grade Remote Streamable HTTP MCP server** (`v2.1.0`, zero external dependencies) for **bidirectional, conversation-only handoff** across **Claude**, **Gemini**, **ChatGPT**, **Cursor**, and **Antigravity** on Web, Desktop, and Mobile apps.
 
-* **In Claude (Web or Mobile App)**: Say **"Brainer grab this"**
-* **In Gemini (Web or Mobile App)**: Say **"Brainer continue"**
-* Transfers **only that specific conversation** (recent turns, code, decisions, and open task) with strict isolation directives so unrelated global memory is never imported.
-* Works **bidirectionally** (**Claude ↔ Gemini**).
+* **Live Cloud MCP Endpoint**: `https://switchconvo.vercel.app/mcp`
+* **In Claude (Web / Desktop / Mobile)**: Say **`"Brainer grab this"`**
+* **In Gemini (Web / Mobile)**: Say **`"Brainer continue"`**
+* Transfers **only that specific conversation** — recent turns, verbatim code/file artifacts, architectural decisions, and open questions — with **AES-256-GCM encryption at rest** and strict isolation directives so unrelated global memory is never imported.
 
-\---
+---
 
-## Architecture \& Tools
+## Production Architecture & Features
 
-* **MCP Endpoint**: `/mcp` (Streamable HTTP JSON-RPC 2.0 + `Mcp-Session-Id`)
-* **OAuth 2.1 + PKCE + RFC 9728 Discovery**:
+* **Streamable HTTP MCP (`2025-06-18`)**: `/mcp` supporting JSON-RPC 2.0 `POST`, batch requests, `Mcp-Session-Id`, SSE `GET`, and `DELETE` session termination.
+* **Full OAuth 2.1 + Social SSO**:
+  * **Discovery**: `/.well-known/oauth-protected-resource` (RFC 9728), `/.well-known/oauth-authorization-server` (RFC 8414), and `/.well-known/openid-configuration`
+  * **Stateless Dynamic Client Registration**: `/oauth/register` (RFC 7591) with HMAC-signed `client_id` and strict `redirect_uri` open-redirect protection
+  * **PKCE (`S256`) + Rotating Refresh Tokens + Revocation**: `/oauth/authorize`, `/oauth/token` (`authorization_code` & `refresh_token`), `/oauth/revoke` (RFC 7009)
+  * **Upstream Google & GitHub OAuth 2.0 SSO**: `/oauth/login/google`, `/oauth/login/github` — automatically isolates each authenticated user into an encrypted per-email vault (`acct_<sha256>`)
+  * **Personal Access Tokens**: `POST /oauth/personal-token` for CLI / IDE MCP configs (`mcp_config.json`)
+* **Encrypted Serverless Persistence**:
+  * **AES-256-GCM encryption at rest** with per-user HKDF-SHA256 derived keys (`server/store.js`)
+  * Native **Upstash Redis / Vercel KV** REST backend (`RedisSlotStore`) with atomic replay/revocation guards + local JSON fallback (`SlotStore`)
+* **MCP Tools, Prompts & Resources**:
+  * `grab_conversation` — captures messages, verbatim `artifacts`, `decisions`, `tags`, and supports `mode: "append"` for multi-hop (`Claude → Gemini → Claude`) revision lineage
+  * `continue_conversation` — retrieves and builds a strictly isolated continuation prompt
+  * `search_conversations` — searches active slots by keyword or `#tag`
+  * `list_grabbed_conversations` & `drop_conversation`
+  * **MCP Prompts**: `/grab`, `/continue`, `/search`
+  * **MCP Resources**: `brainer://slots/{slot}` (`resources/list`, `resources/templates/list`, `resources/read`)
 
-  * `/.well-known/oauth-protected-resource`
-  * `/.well-known/oauth-authorization-server`
-  * `/oauth/register`, `/oauth/authorize`, `/oauth/token`
-* **MCP Tools**:
+---
 
-  * `grab\_conversation` — saves only the active conversation to `"latest"` (or a named slot)
-  * `continue\_conversation` — retrieves only that conversation and returns a strict continuation prompt
-  * `list\_grabbed\_conversations` — lists active slots
-  * `drop\_conversation` — clears a slot (or `"all"`)
-* **MCP Prompts**: `/grab`, `/continue`
+## Connect `https://switchconvo.vercel.app/mcp`
 
-\---
-
-## Quick Start
-
-### 1\. Run Locally
-
-```powershell
-$env:BRAINER\_PIN="1234"
-$env:BRAINER\_AUTH\_SECRET="replace-with-a-random-long-secret"
-npm start
-```
-
-Server listens at `http://localhost:3847` (`MCP` at `http://localhost:3847/mcp`).
-
-### 2\. Expose Over HTTPS (Required for Claude \& Gemini Web/Mobile Apps)
-
-Claude and Gemini cloud connectors require a public **HTTPS** URL. For instant testing, tunnel your local port with Cloudflare Tunnel:
-
-```powershell
-cloudflared tunnel --url http://localhost:3847
-```
-
-Or deploy with [Dockerfile](file:///D:/Projects/brainer/Dockerfile) to Google Cloud Run / Fly.io / Render, or deploy directly to **Vercel** via [api/index.js](file:///D:/Projects/brainer/api/index.js) and [vercel.json](file:///D:/Projects/brainer/vercel.json).
-
-For full architecture, engineering details, and step-by-step setup:
-* [Full Documentation (Architecture, Engineering & Usage)](file:///D:/Projects/brainer/docs/DOCUMENTATION.md)
-* [Installation & Vercel Deployment Guide](file:///D:/Projects/brainer/docs/INSTALLATION.md)
-
-### 3\. Connect in Claude \& Gemini
-
-1. **Claude (Web / Desktop / iOS \& Android)**:
-
+1. **Claude (Web / Desktop / iOS & Android)**:
    * Open **Settings → Connectors → Add custom connector**
-   * Paste `https://<your-https-domain>/mcp` and complete the PIN approval.
+   * Paste `https://switchconvo.vercel.app/mcp` and sign in via Google/GitHub OAuth or PIN.
 2. **Gemini (Web / Mobile)**:
-
    * Open **Customization → Connected Services → Add custom MCP connector**
-   * Paste `https://<your-https-domain>/mcp` and authorize.
+   * Paste `https://switchconvo.vercel.app/mcp` and authorize with the same account/workspace.
+3. **Antigravity / Cursor / Claude Desktop (`mcp_config.json`)**:
+   ```json
+   {
+     "mcpServers": {
+       "switchconvo": {
+         "url": "https://switchconvo.vercel.app/mcp"
+       }
+     }
+   }
+   ```
 
-### 4\. Use It
+---
 
-* In **Claude**: `"Brainer grab this"` (or `"Brainer grab this as auth-bug"`)
-* In **Gemini**: `"Brainer continue"` (or `"Brainer continue auth-bug"`)
+## Environment Variables (Vercel / Docker / Local)
 
-\---
+| Variable | Default | Purpose |
+| :--- | :--- | :--- |
+| `BRAINER_AUTH_SECRET` | *(random per boot)* | **Required on Vercel.** Master secret for HMAC-SHA256 OAuth tokens & AES-256-GCM encryption at rest |
+| `BRAINER_PIN` | *(empty)* | Personal PIN for `/oauth/authorize` & `/oauth/personal-token` |
+| `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | *(optional)* | Enables **Continue with Google** OAuth 2.0 SSO on `/oauth/authorize` |
+| `GITHUB_CLIENT_ID` / `GITHUB_CLIENT_SECRET` | *(optional)* | Enables **Continue with GitHub** OAuth 2.0 SSO on `/oauth/authorize` |
+| `BRAINER_ALLOWED_EMAILS` | *(optional)* | Comma-separated allowlist of verified emails permitted via Google/GitHub SSO |
+| `UPSTASH_REDIS_REST_URL` / `KV_REST_API_URL` | *(optional)* | Upstash Redis / Vercel KV REST URL for persistent serverless storage |
+| `UPSTASH_REDIS_REST_TOKEN` / `KV_REST_API_TOKEN` | *(optional)* | Upstash Redis / Vercel KV REST bearer token |
+| `BRAINER_ACCESS_TOKEN` | *(optional)* | Static Bearer token (also enables `/mcp/<token>`) |
+| `PORT` | `3847` | Local/Docker HTTP port |
 
-## Environment Variables
+For complete architecture and deployment details:
+* [Full Engineering Documentation](file:///D:/Projects/brainer/docs/DOCUMENTATION.md)
+* [Vercel & OAuth Setup Guide](file:///D:/Projects/brainer/docs/INSTALLATION.md)
 
-|Variable|Default|Purpose|
-|-|-|-|
-|`PORT`|`3847`|HTTP listen port|
-|`BRAINER\_PIN`|*(empty = 1-click consent)*|Personal PIN shown on the OAuth 2.1 authorize screen|
-|`BRAINER\_AUTH\_SECRET`|*(random per boot)*|HMAC-SHA256 signing secret for OAuth Bearer tokens|
-|`BRAINER\_ACCESS\_TOKEN`|*(disabled)*|Optional static Bearer token (also enables `/mcp/<token>`)|
-|`BRAINER\_NO\_AUTH`|`0`|Set to `1` only for unauthenticated local dev testing|
+---
 
-\---
-
-## Running Tests
+## Running Locally & Tests
 
 ```powershell
 npm test
+npm start
 ```
-

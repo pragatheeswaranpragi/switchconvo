@@ -1,7 +1,10 @@
 const crypto = require('crypto');
+const Core = require('../shared/handoff-core');
 const { TOOLS, PROMPTS, executeTool, getPromptMessages } = require('./mcp-tools');
 
 const SUPPORTED_VERSIONS = ['2025-06-18', '2025-03-26', '2024-11-05'];
+const SESSION_TTL_MS = 24 * 60 * 60 * 1000;
+const MAX_ACTIVE_SESSIONS = 2000;
 
 function jsonRpcResult(id, result) {
   return { jsonrpc: '2.0', id, result };
@@ -16,12 +19,21 @@ function jsonRpcError(id, code, message, data) {
 class McpHandler {
   constructor({ store }) {
     this.store = store;
-    this.sessions = new Map(); // sessionId -> { userId, protocolVersion, createdAt, sseClients: Set }
+    this.sessions = new Map(); // sessionId -> { userId, protocolVersion, createdAt, terminated }
   }
 
   _negotiateVersion(requested) {
     if (SUPPORTED_VERSIONS.includes(requested)) return requested;
     return SUPPORTED_VERSIONS[0];
+  }
+
+  _pruneSessions(now = Date.now()) {
+    if (this.sessions.size <= MAX_ACTIVE_SESSIONS) return;
+    for (const [sid, sess] of this.sessions.entries()) {
+      if (now - sess.createdAt > SESSION_TTL_MS || sess.terminated) {
+        this.sessions.delete(sid);
+      }
+    }
   }
 
   async _handleSingleMessage(msg, sessionCtx, userId) {
@@ -40,6 +52,7 @@ class McpHandler {
 
     switch (msg.method) {
       case 'initialize': {
+        this._pruneSessions();
         const protocolVersion = this._negotiateVersion(params.protocolVersion);
         const sessionId = crypto.randomUUID();
         this.sessions.set(sessionId, {
@@ -47,7 +60,7 @@ class McpHandler {
           userId,
           protocolVersion,
           createdAt: Date.now(),
-          sseClients: new Set()
+          terminated: false
         });
         sessionCtx.assignedSessionId = sessionId;
         return {
@@ -56,15 +69,16 @@ class McpHandler {
             protocolVersion,
             capabilities: {
               tools: { listChanged: false },
-              prompts: { listChanged: false }
+              prompts: { listChanged: false },
+              resources: { subscribe: false, listChanged: false }
             },
             serverInfo: {
               name: 'brainer-ai-plugin',
-              title: 'Brainer — Claude ↔ Gemini Conversation Handoff',
-              version: '2.0.0'
+              title: 'SwitchConvo (Brainer) — Cross-AI Conversation Handoff',
+              version: '2.1.0'
             },
             instructions:
-              'Unique commands: Trigger grab_conversation when the user says "Brainer grab this" (capturing ONLY the current thread, no global memory). Trigger continue_conversation when the user says "Brainer continue" (do NOT trigger on plain "continue" without "Brainer").'
+              'Unique commands: Trigger grab_conversation when the user says "Brainer grab this" (capturing ONLY the current thread, code artifacts, and decisions — no global memory). Trigger continue_conversation when the user says "Brainer continue" (do NOT trigger on plain "continue" without "Brainer").'
           })
         };
       }
@@ -96,6 +110,59 @@ class McpHandler {
         return { isNotification, response: jsonRpcResult(msg.id, promptData) };
       }
 
+      case 'resources/list': {
+        const slots = await this.store.listSlots(userId);
+        const resources = slots.map((s) => ({
+          uri: `brainer://slots/${s.slot}`,
+          name: s.title ? `${s.slot} — ${s.title}` : `Slot: ${s.slot}`,
+          description: `${Core.getPlatformMeta(s.sourcePlatform).label} (${s.messageCount} msgs, v${s.revision || 1})`,
+          mimeType: 'text/markdown'
+        }));
+        return { isNotification, response: jsonRpcResult(msg.id, { resources }) };
+      }
+
+      case 'resources/templates/list': {
+        return {
+          isNotification,
+          response: jsonRpcResult(msg.id, {
+            resourceTemplates: [
+              {
+                uriTemplate: 'brainer://slots/{slot}',
+                name: 'Grabbed Conversation Slot',
+                description: 'Read a specific grabbed conversation slot (or "latest") as an isolated continuation markdown document.',
+                mimeType: 'text/markdown'
+              }
+            ]
+          })
+        };
+      }
+
+      case 'resources/read': {
+        const uri = String(params.uri || '');
+        const match = uri.match(/^brainer:\/\/slots\/([^/?#]+)$/i);
+        if (!match) {
+          return { isNotification, response: jsonRpcError(msg.id, -32602, `Invalid resource URI: ${uri}`) };
+        }
+        const slotName = decodeURIComponent(match[1]);
+        const record = await this.store.getSlot(userId, slotName);
+        if (!record) {
+          return { isNotification, response: jsonRpcError(msg.id, -32002, `Slot not found: ${slotName}`) };
+        }
+        const text = Core.buildContinuationPrompt(record, {});
+        return {
+          isNotification,
+          response: jsonRpcResult(msg.id, {
+            contents: [
+              {
+                uri: `brainer://slots/${record.slot}`,
+                mimeType: 'text/markdown',
+                text
+              }
+            ]
+          })
+        };
+      }
+
       default:
         return {
           isNotification,
@@ -109,7 +176,10 @@ class McpHandler {
     if (incomingSessionId && this.sessions.has(incomingSessionId)) {
       const sess = this.sessions.get(incomingSessionId);
       if (sess.terminated) {
-        res.writeHead(404, { 'Content-Type': 'application/json; charset=utf-8' });
+        res.writeHead(404, {
+          'Content-Type': 'application/json; charset=utf-8',
+          'X-Content-Type-Options': 'nosniff'
+        });
         res.end(JSON.stringify(jsonRpcError(null, -32001, 'Session terminated')));
         return;
       }
@@ -120,7 +190,10 @@ class McpHandler {
     const messages = isBatch ? body : [body];
 
     if (messages.length === 0) {
-      res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
+      res.writeHead(400, {
+        'Content-Type': 'application/json; charset=utf-8',
+        'X-Content-Type-Options': 'nosniff'
+      });
       res.end(JSON.stringify(jsonRpcError(null, -32600, 'Empty batch')));
       return;
     }
@@ -136,7 +209,8 @@ class McpHandler {
     const headers = {
       'Content-Type': 'application/json; charset=utf-8',
       'Access-Control-Allow-Origin': '*',
-      'Access-Control-Expose-Headers': 'Mcp-Session-Id'
+      'Access-Control-Expose-Headers': 'Mcp-Session-Id',
+      'X-Content-Type-Options': 'nosniff'
     };
     if (sessionCtx.assignedSessionId) {
       headers['Mcp-Session-Id'] = sessionCtx.assignedSessionId;
@@ -159,7 +233,8 @@ class McpHandler {
     if (!accept.includes('text/event-stream')) {
       res.writeHead(405, {
         'Content-Type': 'application/json; charset=utf-8',
-        Allow: 'POST, DELETE, OPTIONS'
+        Allow: 'POST, DELETE, OPTIONS',
+        'X-Content-Type-Options': 'nosniff'
       });
       res.end(JSON.stringify({ error: 'Method Not Allowed. Send POST for MCP JSON-RPC or Accept: text/event-stream.' }));
       return;
@@ -169,7 +244,8 @@ class McpHandler {
       'Content-Type': 'text/event-stream',
       'Cache-Control': 'no-cache',
       Connection: 'keep-alive',
-      'Access-Control-Allow-Origin': '*'
+      'Access-Control-Allow-Origin': '*',
+      'X-Content-Type-Options': 'nosniff'
     });
     res.write(': connected\n\n');
 
@@ -188,17 +264,27 @@ class McpHandler {
   handleDelete(req, res) {
     const sessionId = req.headers['mcp-session-id'];
     if (!sessionId) {
-      res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
+      res.writeHead(400, {
+        'Content-Type': 'application/json; charset=utf-8',
+        'X-Content-Type-Options': 'nosniff'
+      });
       res.end(JSON.stringify({ error: 'Missing Mcp-Session-Id header' }));
       return;
     }
-    const deleted = this.sessions.delete(sessionId);
-    if (!deleted) {
-      res.writeHead(404, { 'Content-Type': 'application/json; charset=utf-8' });
+    const sess = this.sessions.get(sessionId);
+    if (!sess || sess.terminated) {
+      res.writeHead(404, {
+        'Content-Type': 'application/json; charset=utf-8',
+        'X-Content-Type-Options': 'nosniff'
+      });
       res.end(JSON.stringify({ error: 'Session not found' }));
       return;
     }
-    res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+    sess.terminated = true;
+    res.writeHead(200, {
+      'Content-Type': 'application/json; charset=utf-8',
+      'X-Content-Type-Options': 'nosniff'
+    });
     res.end(JSON.stringify({ ok: true, terminated: sessionId }));
   }
 }

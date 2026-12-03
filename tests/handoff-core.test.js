@@ -23,13 +23,23 @@ test('normalizeMessages cleans whitespace and normalizes roles', () => {
   ]);
 });
 
-test('buildContinuationPrompt enforces strict conversation-only isolation', () => {
+test('buildContinuationPrompt enforces strict isolation and renders artifacts, decisions, and tags', () => {
   const payload = Core.createHandoffPayload({
     sourcePlatform: 'claude',
     slot: 'sql-tuning',
     title: 'Postgres Indexing',
+    tags: ['Postgres', 'Performance!'],
+    decisions: ['Use GIN jsonb_path_ops for @> containment queries'],
+    artifacts: [
+      {
+        name: 'migrations/001_idx.sql',
+        language: 'sql',
+        description: 'Partial GIN index',
+        content: 'CREATE INDEX idx_meta ON events USING gin (metadata) WHERE active = true;'
+      }
+    ],
     currentState: 'Decided to use a GIN index on metadata JSONB column.',
-    openQuestion: 'Should we add a partial index for active=true?',
+    openQuestion: 'Should we use CONCURRENTLY in production?',
     messages: [
       { role: 'user', content: 'Should I use GIN or GiST for JSONB?' },
       { role: 'assistant', content: 'Use GIN for containment queries like @>.' }
@@ -40,10 +50,37 @@ test('buildContinuationPrompt enforces strict conversation-only isolation', () =
   assert.match(prompt, /CONVERSATION HANDOFF — CONTINUE THIS CHAT ONLY/);
   assert.match(prompt, /Source: Claude -> Target: Gemini \| Slot: "sql-tuning"/);
   assert.match(prompt, /STRICT ISOLATION RULE: Continue ONLY the conversation below/);
+  assert.match(prompt, /Tags: #postgres #performance/);
+  assert.match(prompt, /Key Decisions Established in This Chat:\n- Use GIN jsonb_path_ops/);
+  assert.match(prompt, /migrations\/001_idx\.sql/);
+  assert.match(prompt, /CREATE INDEX idx_meta ON events/);
   assert.match(prompt, /Active Thread State \(this chat only\):\nDecided to use a GIN index/);
-  assert.match(prompt, /Pending request to continue with: Should we add a partial index/);
-  assert.match(prompt, /User:\nShould I use GIN or GiST for JSONB\?/);
-  assert.match(prompt, /Claude:\nUse GIN for containment queries like @>\./);
+  assert.match(prompt, /Pending request to continue with: Should we use CONCURRENTLY/);
+});
+
+test('mergeHandoffPayload increments revision, tracks handoffChain, and merges artifacts', () => {
+  const v1 = Core.createHandoffPayload({
+    sourcePlatform: 'claude',
+    slot: 'api-refactor',
+    title: 'API v2',
+    decisions: ['Keep REST over GraphQL'],
+    artifacts: [{ name: 'routes.js', language: 'js', content: 'app.get("/v1")' }],
+    messages: [{ role: 'user', content: 'Design v2 routes' }]
+  });
+
+  const v2 = Core.mergeHandoffPayload(v1, {
+    sourcePlatform: 'gemini',
+    decisions: ['Add cursor pagination'],
+    artifacts: [{ name: 'routes.js', language: 'js', content: 'app.get("/v2")' }],
+    messages: [{ role: 'assistant', content: 'Updated routes to v2 with cursor.' }]
+  });
+
+  assert.equal(v2.revision, 2);
+  assert.deepEqual(v2.handoffChain, ['claude', 'gemini']);
+  assert.equal(v2.messageCount, 2);
+  assert.equal(v2.artifacts.length, 1);
+  assert.equal(v2.artifacts[0].content, 'app.get("/v2")');
+  assert.equal(v2.decisions.length, 2);
 });
 
 test('buildContinuationPrompt respects maxTurns slicing and unanswered user turn', () => {

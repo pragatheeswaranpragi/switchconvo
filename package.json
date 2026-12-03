@@ -1,6 +1,6 @@
 {
   "name": "brainer",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "description": "Remote Streamable HTTP MCP AI plugin for bidirectional conversation-only handoff between Claude and Gemini across Web and Mobile apps.",
   "scripts": {
     "start": "node server/server.js",

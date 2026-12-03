@@ -1,9 +1,72 @@
+const crypto = require('crypto');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const Core = require('../shared/handoff-core');
 
 const DEFAULT_TTL_MS = 24 * 60 * 60 * 1000; // 24 hours
+const MAX_TTL_MS = 7 * 24 * 60 * 60 * 1000; // 7 days
+const MIN_TTL_MS = 5 * 60 * 1000; // 5 minutes
+const DEFAULT_MAX_SLOTS_PER_USER = 50;
+
+function deriveUserCipherKey(masterSecret, userId) {
+  return Buffer.from(
+    crypto.hkdfSync(
+      'sha256',
+      Buffer.from(String(masterSecret), 'utf8'),
+      Buffer.from('brainer-storage-salt-v2', 'utf8'),
+      Buffer.from(`brainer:slot:${String(userId || 'default')}`, 'utf8'),
+      32
+    )
+  );
+}
+
+function encryptBucketPayload(bucketObj, masterSecret, userId) {
+  if (!masterSecret) return bucketObj;
+  const key = deriveUserCipherKey(masterSecret, userId);
+  const iv = crypto.randomBytes(12);
+  const cipher = crypto.createCipheriv('aes-256-gcm', key, iv);
+  const plaintext = Buffer.from(JSON.stringify(bucketObj), 'utf8');
+  const ciphertext = Buffer.concat([cipher.update(plaintext), cipher.final()]);
+  const tag = cipher.getAuthTag();
+  return {
+    __enc: 'aes-256-gcm-v1',
+    iv: iv.toString('base64url'),
+    tag: tag.toString('base64url'),
+    data: ciphertext.toString('base64url')
+  };
+}
+
+function decryptBucketPayload(storedObj, masterSecret, userId) {
+  if (!storedObj || typeof storedObj !== 'object') return null;
+  if (storedObj.__enc !== 'aes-256-gcm-v1') {
+    // Backward-compatible plaintext bucket
+    return storedObj;
+  }
+  if (!masterSecret) return null;
+  try {
+    const key = deriveUserCipherKey(masterSecret, userId);
+    const iv = Buffer.from(String(storedObj.iv || ''), 'base64url');
+    const tag = Buffer.from(String(storedObj.tag || ''), 'base64url');
+    const ciphertext = Buffer.from(String(storedObj.data || ''), 'base64url');
+    const decipher = crypto.createDecipheriv('aes-256-gcm', key, iv);
+    decipher.setAuthTag(tag);
+    const decrypted = Buffer.concat([decipher.update(ciphertext), decipher.final()]);
+    return JSON.parse(decrypted.toString('utf8'));
+  } catch (_err) {
+    return null;
+  }
+}
+
+function resolveTtlMs(customTtlHours, defaultTtlMs) {
+  if (customTtlHours === undefined || customTtlHours === null || customTtlHours === '') {
+    return defaultTtlMs;
+  }
+  const hours = Number(customTtlHours);
+  if (!Number.isFinite(hours) || hours <= 0) return defaultTtlMs;
+  const ms = Math.round(hours * 60 * 60 * 1000);
+  return Math.min(MAX_TTL_MS, Math.max(MIN_TTL_MS, ms));
+}
 
 class SlotStore {
   constructor(options = {}) {
@@ -15,8 +78,26 @@ class SlotStore {
       this.filePath = options.filePath;
     }
     this.ttlMs = Number(options.ttlMs) > 0 ? Number(options.ttlMs) : DEFAULT_TTL_MS;
+    this.maxSlotsPerUser =
+      Number(options.maxSlotsPerUser) > 0 ? Number(options.maxSlotsPerUser) : DEFAULT_MAX_SLOTS_PER_USER;
+    this.encryptionSecret =
+      options.encryptionSecret !== undefined
+        ? String(options.encryptionSecret || '')
+        : String(process.env.BRAINER_ENCRYPTION_KEY || process.env.BRAINER_AUTH_SECRET || '');
+
     this.users = new Map(); // userId -> { lastSlot: string|null, slots: Map<string, record> }
+    this.onceKeys = new Map(); // key -> expiresAtMs
+    this.revokedJtis = new Map(); // jti -> expiresAtMs
     this._load();
+  }
+
+  getDiagnostics() {
+    const isTmp = Boolean(this.filePath && this.filePath.startsWith(os.tmpdir()));
+    return {
+      backend: !this.filePath ? 'memory' : isTmp ? 'ephemeral-tmp' : 'local-file',
+      persistent: Boolean(this.filePath && !isTmp && !process.env.VERCEL),
+      encryptedAtRest: Boolean(this.encryptionSecret)
+    };
   }
 
   _load() {
@@ -25,9 +106,11 @@ class SlotStore {
       if (!fs.existsSync(this.filePath)) return;
       const raw = JSON.parse(fs.readFileSync(this.filePath, 'utf8'));
       if (!raw || typeof raw !== 'object' || !raw.users) return;
-      for (const [userId, userData] of Object.entries(raw.users)) {
+      for (const [userId, rawUserData] of Object.entries(raw.users)) {
+        const userData = decryptBucketPayload(rawUserData, this.encryptionSecret, userId);
+        if (!userData || typeof userData !== 'object') continue;
         const slotMap = new Map();
-        if (userData && userData.slots && typeof userData.slots === 'object') {
+        if (userData.slots && typeof userData.slots === 'object') {
           for (const [slotName, rec] of Object.entries(userData.slots)) {
             slotMap.set(slotName, rec);
           }
@@ -39,7 +122,6 @@ class SlotStore {
       }
       this.pruneExpired();
     } catch (_err) {
-      // Start clean if persisted file is corrupted or unreadable
       this.users.clear();
     }
   }
@@ -48,18 +130,19 @@ class SlotStore {
     if (!this.filePath) return;
     const dir = path.dirname(this.filePath);
     fs.mkdirSync(dir, { recursive: true });
-    const serialized = { users: {} };
+    const serialized = { version: 2, users: {} };
     for (const [userId, bucket] of this.users.entries()) {
       const slotsObj = {};
       for (const [slotName, rec] of bucket.slots.entries()) {
         slotsObj[slotName] = rec;
       }
-      serialized.users[userId] = {
+      const plainBucket = {
         lastSlot: bucket.lastSlot,
         slots: slotsObj
       };
+      serialized.users[userId] = encryptBucketPayload(plainBucket, this.encryptionSecret, userId);
     }
-    const tmpPath = `${this.filePath}.tmp`;
+    const tmpPath = `${this.filePath}.${process.pid}.tmp`;
     fs.writeFileSync(tmpPath, JSON.stringify(serialized, null, 2), 'utf8');
     fs.renameSync(tmpPath, this.filePath);
   }
@@ -72,6 +155,23 @@ class SlotStore {
       this.users.set(uid, bucket);
     }
     return bucket;
+  }
+
+  _enforceQuota(bucket) {
+    while (bucket.slots.size > this.maxSlotsPerUser) {
+      let oldestKey = null;
+      let oldestTime = Infinity;
+      for (const [slotName, rec] of bucket.slots.entries()) {
+        const ts = rec.updatedAtMs || 0;
+        if (ts < oldestTime) {
+          oldestTime = ts;
+          oldestKey = slotName;
+        }
+      }
+      if (!oldestKey) break;
+      bucket.slots.delete(oldestKey);
+      if (bucket.lastSlot === oldestKey) bucket.lastSlot = null;
+    }
   }
 
   pruneExpired(now = Date.now()) {
@@ -89,21 +189,40 @@ class SlotStore {
         changed = true;
       }
     }
+    for (const [k, exp] of this.onceKeys.entries()) {
+      if (exp <= now) this.onceKeys.delete(k);
+    }
+    for (const [jti, exp] of this.revokedJtis.entries()) {
+      if (exp <= now) this.revokedJtis.delete(jti);
+    }
     if (changed) this._persist();
   }
 
-  saveSlot(userId, input) {
+  saveSlot(userId, input, saveOptions = {}) {
     this.pruneExpired();
-    const payload = Core.createHandoffPayload(input);
+    const bucket = this._getBucket(userId);
+    const targetSlot = Core.sanitizeSlotName(input && input.slot);
+    const mode = String(saveOptions.mode || (input && input.mode) || 'overwrite').toLowerCase();
+    const existing = mode === 'append' ? bucket.slots.get(targetSlot) : null;
+
+    const payload = existing
+      ? Core.mergeHandoffPayload(existing, input)
+      : Core.createHandoffPayload(input);
+
+    const ttlMs = resolveTtlMs(
+      saveOptions.ttlHours !== undefined ? saveOptions.ttlHours : (input && input.ttlHours),
+      this.ttlMs
+    );
     const now = Date.now();
     const record = {
       ...payload,
       updatedAtMs: now,
-      expiresAtMs: now + this.ttlMs
+      expiresAtMs: now + ttlMs
     };
-    const bucket = this._getBucket(userId);
+
     bucket.slots.set(record.slot, record);
     bucket.lastSlot = record.slot;
+    this._enforceQuota(bucket);
     this._persist();
     return record;
   }
@@ -118,7 +237,6 @@ class SlotStore {
       return bucket.slots.get(target) || null;
     }
 
-    // For default/latest lookup: return the most recently grabbed slot so "Continue" always picks up the latest chat
     if (bucket.lastSlot && bucket.slots.has(bucket.lastSlot)) {
       return bucket.slots.get(bucket.lastSlot);
     }
@@ -126,7 +244,6 @@ class SlotStore {
       return bucket.slots.get(Core.DEFAULT_SLOT);
     }
 
-    // Fallback to newest record by updatedAtMs
     let newest = null;
     for (const rec of bucket.slots.values()) {
       if (!newest || rec.updatedAtMs > newest.updatedAtMs) {
@@ -141,6 +258,12 @@ class SlotStore {
     const bucket = this.users.get(String(userId || 'default'));
     if (!bucket) return [];
     return Array.from(bucket.slots.values()).sort((a, b) => b.updatedAtMs - a.updatedAtMs);
+  }
+
+  searchSlots(userId, { query = '', tag = '', limit = 10 } = {}) {
+    const all = this.listSlots(userId);
+    const max = Math.min(50, Math.max(1, Number(limit) || 10));
+    return all.filter((rec) => Core.matchesSearchQuery(rec, query, tag)).slice(0, max);
   }
 
   dropSlot(userId, requestedSlot) {
@@ -174,11 +297,38 @@ class SlotStore {
     if (existed) this._persist();
     return { dropped: existed ? 1 : 0, slot: target };
   }
+
+  async consumeOnce(key, ttlSec = 300) {
+    const now = Date.now();
+    const existingExp = this.onceKeys.get(key);
+    if (existingExp && existingExp > now) {
+      return false;
+    }
+    this.onceKeys.set(key, now + Math.max(1, Number(ttlSec) || 300) * 1000);
+    return true;
+  }
+
+  async revokeTokenId(jti, ttlSec = 30 * 24 * 3600) {
+    if (!jti) return;
+    const now = Date.now();
+    this.revokedJtis.set(String(jti), now + Math.max(60, Number(ttlSec) || 3600) * 1000);
+  }
+
+  async isTokenRevoked(jti) {
+    if (!jti) return false;
+    const exp = this.revokedJtis.get(String(jti));
+    if (!exp) return false;
+    if (exp <= Date.now()) {
+      this.revokedJtis.delete(String(jti));
+      return false;
+    }
+    return true;
+  }
 }
 
 /**
  * Serverless-safe persistent store backed by Upstash Redis / Vercel KV REST API.
- * Uses native fetch (Node 18+) with zero external dependencies.
+ * Uses native fetch (Node 18+) with AES-256-GCM encryption at rest and zero external dependencies.
  */
 class RedisSlotStore {
   constructor(options = {}) {
@@ -194,7 +344,21 @@ class RedisSlotStore {
       process.env.UPSTASH_REDIS_REST_TOKEN ||
       '';
     this.ttlMs = Number(options.ttlMs) > 0 ? Number(options.ttlMs) : DEFAULT_TTL_MS;
+    this.maxSlotsPerUser =
+      Number(options.maxSlotsPerUser) > 0 ? Number(options.maxSlotsPerUser) : DEFAULT_MAX_SLOTS_PER_USER;
+    this.encryptionSecret =
+      options.encryptionSecret !== undefined
+        ? String(options.encryptionSecret || '')
+        : String(process.env.BRAINER_ENCRYPTION_KEY || process.env.BRAINER_AUTH_SECRET || '');
     this.prefix = options.prefix || 'brainer:user:';
+  }
+
+  getDiagnostics() {
+    return {
+      backend: 'redis',
+      persistent: true,
+      encryptedAtRest: Boolean(this.encryptionSecret)
+    };
   }
 
   _key(userId) {
@@ -220,17 +384,31 @@ class RedisSlotStore {
     return data ? data.result : null;
   }
 
-  _pruneBucket(bucket, now = Date.now()) {
-    const slots = bucket && bucket.slots ? bucket.slots : {};
+  _pruneAndQuotaBucket(bucket, now = Date.now()) {
+    const slots = bucket && bucket.slots && typeof bucket.slots === 'object' ? { ...bucket.slots } : {};
+    let lastSlot = bucket ? bucket.lastSlot || null : null;
     let changed = false;
+
     for (const [slotName, rec] of Object.entries(slots)) {
       if (rec && rec.expiresAtMs && rec.expiresAtMs <= now) {
         delete slots[slotName];
-        if (bucket.lastSlot === slotName) bucket.lastSlot = null;
+        if (lastSlot === slotName) lastSlot = null;
         changed = true;
       }
     }
-    return { lastSlot: bucket ? bucket.lastSlot || null : null, slots, changed };
+
+    const entries = Object.entries(slots);
+    if (entries.length > this.maxSlotsPerUser) {
+      entries.sort((a, b) => (b[1].updatedAtMs || 0) - (a[1].updatedAtMs || 0));
+      for (let i = this.maxSlotsPerUser; i < entries.length; i++) {
+        const [evictedKey] = entries[i];
+        delete slots[evictedKey];
+        if (lastSlot === evictedKey) lastSlot = null;
+        changed = true;
+      }
+    }
+
+    return { lastSlot, slots, changed };
   }
 
   async _loadBucket(userId) {
@@ -238,7 +416,9 @@ class RedisSlotStore {
     if (!raw) return { lastSlot: null, slots: {} };
     try {
       const parsed = typeof raw === 'string' ? JSON.parse(raw) : raw;
-      const pruned = this._pruneBucket(parsed);
+      const decrypted = decryptBucketPayload(parsed, this.encryptionSecret, userId);
+      if (!decrypted) return { lastSlot: null, slots: {} };
+      const pruned = this._pruneAndQuotaBucket(decrypted);
       if (pruned.changed) {
         await this._saveBucket(userId, pruned);
       }
@@ -249,27 +429,48 @@ class RedisSlotStore {
   }
 
   async _saveBucket(userId, bucket) {
-    const keys = Object.keys(bucket.slots || {});
-    if (keys.length === 0) {
+    const entries = Object.values(bucket.slots || {});
+    if (entries.length === 0) {
       await this._cmd(['DEL', this._key(userId)]);
       return;
     }
-    const ttlSec = Math.max(60, Math.ceil(this.ttlMs / 1000));
-    await this._cmd(['SET', this._key(userId), JSON.stringify(bucket), 'EX', ttlSec]);
+    let maxExpiryMs = Date.now() + this.ttlMs;
+    for (const rec of entries) {
+      if (rec && rec.expiresAtMs && rec.expiresAtMs > maxExpiryMs) {
+        maxExpiryMs = rec.expiresAtMs;
+      }
+    }
+    const ttlSec = Math.max(60, Math.ceil((maxExpiryMs - Date.now()) / 1000));
+    const plain = { lastSlot: bucket.lastSlot, slots: bucket.slots };
+    const stored = encryptBucketPayload(plain, this.encryptionSecret, userId);
+    await this._cmd(['SET', this._key(userId), JSON.stringify(stored), 'EX', ttlSec]);
   }
 
-  async saveSlot(userId, input) {
+  async saveSlot(userId, input, saveOptions = {}) {
     const bucket = await this._loadBucket(userId);
-    const payload = Core.createHandoffPayload(input);
+    const targetSlot = Core.sanitizeSlotName(input && input.slot);
+    const mode = String(saveOptions.mode || (input && input.mode) || 'overwrite').toLowerCase();
+    const existing = mode === 'append' ? bucket.slots[targetSlot] : null;
+
+    const payload = existing
+      ? Core.mergeHandoffPayload(existing, input)
+      : Core.createHandoffPayload(input);
+
+    const ttlMs = resolveTtlMs(
+      saveOptions.ttlHours !== undefined ? saveOptions.ttlHours : (input && input.ttlHours),
+      this.ttlMs
+    );
     const now = Date.now();
     const record = {
       ...payload,
       updatedAtMs: now,
-      expiresAtMs: now + this.ttlMs
+      expiresAtMs: now + ttlMs
     };
+
     bucket.slots[record.slot] = record;
     bucket.lastSlot = record.slot;
-    await this._saveBucket(userId, bucket);
+    const bounded = this._pruneAndQuotaBucket(bucket, now);
+    await this._saveBucket(userId, bounded);
     return record;
   }
 
@@ -304,6 +505,12 @@ class RedisSlotStore {
     return Object.values(bucket.slots).sort((a, b) => b.updatedAtMs - a.updatedAtMs);
   }
 
+  async searchSlots(userId, { query = '', tag = '', limit = 10 } = {}) {
+    const all = await this.listSlots(userId);
+    const max = Math.min(50, Math.max(1, Number(limit) || 10));
+    return all.filter((rec) => Core.matchesSearchQuery(rec, query, tag)).slice(0, max);
+  }
+
   async dropSlot(userId, requestedSlot) {
     const bucket = await this._loadBucket(userId);
     const raw = String(requestedSlot || '').trim().toLowerCase();
@@ -328,6 +535,25 @@ class RedisSlotStore {
     if (existed) await this._saveBucket(userId, bucket);
     return { dropped: existed ? 1 : 0, slot: target };
   }
+
+  async consumeOnce(key, ttlSec = 300) {
+    const redisKey = `brainer:once:${String(key)}`;
+    const res = await this._cmd(['SET', redisKey, '1', 'NX', 'EX', Math.max(1, Math.ceil(ttlSec))]);
+    return res === 'OK';
+  }
+
+  async revokeTokenId(jti, ttlSec = 30 * 24 * 3600) {
+    if (!jti) return;
+    const redisKey = `brainer:revoked:${String(jti)}`;
+    await this._cmd(['SET', redisKey, '1', 'EX', Math.max(60, Math.ceil(ttlSec))]);
+  }
+
+  async isTokenRevoked(jti) {
+    if (!jti) return false;
+    const redisKey = `brainer:revoked:${String(jti)}`;
+    const res = await this._cmd(['GET', redisKey]);
+    return Boolean(res);
+  }
 }
 
 function createSlotStore(options = {}) {
@@ -350,5 +576,7 @@ module.exports = {
   SlotStore,
   RedisSlotStore,
   createSlotStore,
+  encryptBucketPayload,
+  decryptBucketPayload,
   DEFAULT_TTL_MS
 };

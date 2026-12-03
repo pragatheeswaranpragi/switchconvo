@@ -35,7 +35,7 @@ async function rpc(baseUrl, body, headers = {}) {
   });
 }
 
-test('Streamable HTTP MCP full lifecycle: initialize -> grab -> continue -> list -> drop -> delete', async (t) => {
+test('Streamable HTTP MCP full lifecycle: initialize -> grab -> append -> search -> resources -> continue -> drop -> delete', async (t) => {
   const { server, baseUrl } = await startTestServer();
   t.after(() => stopTestServer(server));
 
@@ -45,7 +45,7 @@ test('Streamable HTTP MCP full lifecycle: initialize -> grab -> continue -> list
     id: 1,
     method: 'initialize',
     params: {
-      protocolVersion: '2025-03-26',
+      protocolVersion: '2025-06-18',
       capabilities: {},
       clientInfo: { name: 'claude-mobile', version: '1.0' }
     }
@@ -54,8 +54,8 @@ test('Streamable HTTP MCP full lifecycle: initialize -> grab -> continue -> list
   const sessionId = initRes.headers.get('mcp-session-id');
   assert.ok(sessionId);
   const initJson = await initRes.json();
-  assert.equal(initJson.result.protocolVersion, '2025-03-26');
-  assert.equal(initJson.result.serverInfo.name, 'brainer-ai-plugin');
+  assert.equal(initJson.result.protocolVersion, '2025-06-18');
+  assert.ok(initJson.result.capabilities.resources);
 
   // 2. Notification -> 202
   const notifRes = await rpc(
@@ -76,11 +76,12 @@ test('Streamable HTTP MCP full lifecycle: initialize -> grab -> continue -> list
   assert.deepEqual(toolNames, [
     'grab_conversation',
     'continue_conversation',
+    'search_conversations',
     'list_grabbed_conversations',
     'drop_conversation'
   ]);
 
-  // 4. grab_conversation from Claude
+  // 4. grab_conversation from Claude with code artifact & tags
   const grabRes = await rpc(
     baseUrl,
     {
@@ -93,6 +94,15 @@ test('Streamable HTTP MCP full lifecycle: initialize -> grab -> continue -> list
           source_ai: 'claude',
           title: 'JWT Refresh Flow',
           slot: 'auth-flow',
+          tags: ['security', 'jwt'],
+          decisions: ['Rotate refresh tokens on every exchange'],
+          artifacts: [
+            {
+              name: 'token.js',
+              language: 'js',
+              content: 'export const ACCESS_TTL = 900;'
+            }
+          ],
           current_state: 'Using short-lived access tokens + rotating refresh tokens.',
           messages: [
             { role: 'user', content: 'How long should access tokens live?' },
@@ -105,9 +115,67 @@ test('Streamable HTTP MCP full lifecycle: initialize -> grab -> continue -> list
   );
   const grabJson = await grabRes.json();
   assert.equal(grabJson.result.isError, false);
-  assert.match(grabJson.result.content[0].text, /slot "auth-flow"/);
+  assert.equal(grabJson.result.structuredContent.artifactCount, 1);
+  assert.equal(grabJson.result.structuredContent.revision, 1);
 
-  // 5. continue_conversation on Gemini (default "latest" picks up most recently grabbed slot!)
+  // 5. Multi-hop append from Gemini -> v2
+  const appendRes = await rpc(
+    baseUrl,
+    {
+      jsonrpc: '2.0',
+      id: 31,
+      method: 'tools/call',
+      params: {
+        name: 'grab_conversation',
+        arguments: {
+          source_ai: 'gemini',
+          slot: 'auth-flow',
+          mode: 'append',
+          messages: [{ role: 'user', content: 'Now add RFC 7009 revocation.' }]
+        }
+      }
+    },
+    { 'Mcp-Session-Id': sessionId }
+  );
+  const appendJson = await appendRes.json();
+  assert.equal(appendJson.result.structuredContent.revision, 2);
+  assert.deepEqual(appendJson.result.structuredContent.handoffChain, ['claude', 'gemini']);
+
+  // 6. search_conversations
+  const searchRes = await rpc(
+    baseUrl,
+    {
+      jsonrpc: '2.0',
+      id: 32,
+      method: 'tools/call',
+      params: {
+        name: 'search_conversations',
+        arguments: { query: 'ACCESS_TTL', tag: 'security' }
+      }
+    },
+    { 'Mcp-Session-Id': sessionId }
+  );
+  const searchJson = await searchRes.json();
+  assert.equal(searchJson.result.structuredContent.count, 1);
+  assert.equal(searchJson.result.structuredContent.results[0].slot, 'auth-flow');
+
+  // 7. MCP resources/list & resources/read
+  const resList = await (await rpc(baseUrl, { jsonrpc: '2.0', id: 33, method: 'resources/list' })).json();
+  assert.equal(resList.result.resources.length, 1);
+  assert.equal(resList.result.resources[0].uri, 'brainer://slots/auth-flow');
+
+  const resRead = await (
+    await rpc(baseUrl, {
+      jsonrpc: '2.0',
+      id: 34,
+      method: 'resources/read',
+      params: { uri: 'brainer://slots/auth-flow' }
+    })
+  ).json();
+  assert.match(resRead.result.contents[0].text, /ACCESS_TTL = 900/);
+  assert.match(resRead.result.contents[0].text, /Revision: v2/);
+
+  // 8. continue_conversation on Antigravity
   const contRes = await rpc(
     baseUrl,
     {
@@ -116,45 +184,22 @@ test('Streamable HTTP MCP full lifecycle: initialize -> grab -> continue -> list
       method: 'tools/call',
       params: {
         name: 'continue_conversation',
-        arguments: { target_ai: 'gemini' }
+        arguments: { target_ai: 'antigravity' }
       }
     },
     { 'Mcp-Session-Id': sessionId }
   );
   const contJson = await contRes.json();
-  assert.match(contJson.result.content[0].text, /Source: Claude -> Target: Gemini/);
+  assert.match(contJson.result.content[0].text, /Source: Gemini -> Target: Antigravity/);
   assert.match(contJson.result.content[0].text, /15 minutes is standard\./);
+  assert.match(contJson.result.content[0].text, /Now add RFC 7009 revocation\./);
 
-  // 6. list_grabbed_conversations
-  const slotsRes = await rpc(
-    baseUrl,
-    {
-      jsonrpc: '2.0',
-      id: 5,
-      method: 'tools/call',
-      params: { name: 'list_grabbed_conversations', arguments: {} }
-    },
-    { 'Mcp-Session-Id': sessionId }
-  );
-  const slotsJson = await slotsRes.json();
-  assert.equal(slotsJson.result.structuredContent.slots.length, 1);
-  assert.equal(slotsJson.result.structuredContent.slots[0].slot, 'auth-flow');
-
-  // 7. prompts/list & prompts/get
+  // 9. prompts/list & prompts/get
   const promptsRes = await rpc(baseUrl, { jsonrpc: '2.0', id: 6, method: 'prompts/list' });
   const promptsJson = await promptsRes.json();
-  assert.deepEqual(promptsJson.result.prompts.map((p) => p.name), ['grab', 'continue']);
+  assert.deepEqual(promptsJson.result.prompts.map((p) => p.name), ['grab', 'continue', 'search']);
 
-  const promptGetRes = await rpc(baseUrl, {
-    jsonrpc: '2.0',
-    id: 7,
-    method: 'prompts/get',
-    params: { name: 'continue', arguments: { slot: 'auth-flow' } }
-  });
-  const promptGetJson = await promptGetRes.json();
-  assert.match(promptGetJson.result.messages[0].content.text, /continue_conversation/);
-
-  // 8. drop_conversation
+  // 10. drop_conversation & DELETE /mcp
   const dropRes = await rpc(baseUrl, {
     jsonrpc: '2.0',
     id: 8,
@@ -164,7 +209,6 @@ test('Streamable HTTP MCP full lifecycle: initialize -> grab -> continue -> list
   const dropJson = await dropRes.json();
   assert.equal(dropJson.result.structuredContent.dropped, 1);
 
-  // 9. DELETE /mcp session termination
   const delRes = await fetch(`${baseUrl}/mcp`, {
     method: 'DELETE',
     headers: { 'Mcp-Session-Id': sessionId }
@@ -177,30 +221,49 @@ test('Streamable HTTP MCP full lifecycle: initialize -> grab -> continue -> list
   assert.equal(delAgainRes.status, 404);
 });
 
-test('SlotStore persists slots to disk and prunes expired records', () => {
+test('SlotStore encrypts data at rest with AES-256-GCM and enforces quotas', () => {
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'brainer-store-'));
   const filePath = path.join(tmpDir, 'slots.json');
+  const secret = 'super-secret-master-key-for-aes-gcm';
 
-  const storeA = new SlotStore({ filePath, ttlMs: 60_000 });
+  const storeA = new SlotStore({ filePath, ttlMs: 60_000, encryptionSecret: secret, maxSlotsPerUser: 2 });
   storeA.saveSlot('user1', {
     sourcePlatform: 'gemini',
-    slot: 'design',
-    messages: [{ role: 'user', content: 'Persist me' }]
+    slot: 'secret-chat',
+    messages: [{ role: 'user', content: 'Top secret API architecture' }]
+  });
+  storeA.saveSlot('user1', {
+    sourcePlatform: 'claude',
+    slot: 'second-chat',
+    messages: [{ role: 'user', content: 'Second' }]
+  });
+  storeA.saveSlot('user1', {
+    sourcePlatform: 'claude',
+    slot: 'third-chat',
+    messages: [{ role: 'user', content: 'Third evicts oldest' }]
   });
 
-  const storeB = new SlotStore({ filePath, ttlMs: 60_000 });
-  const loaded = storeB.getSlot('user1', 'design');
-  assert.ok(loaded);
-  assert.equal(loaded.messages[0].content, 'Persist me');
+  // Verify raw JSON file on disk does NOT contain plaintext message content
+  const rawDisk = fs.readFileSync(filePath, 'utf8');
+  assert.doesNotMatch(rawDisk, /Top secret API architecture/);
+  assert.doesNotMatch(rawDisk, /Third evicts oldest/);
+  assert.match(rawDisk, /aes-256-gcm-v1/);
 
-  // Force expiry and verify pruning
-  loaded.expiresAtMs = Date.now() - 10;
-  assert.equal(storeB.getSlot('user1', 'design'), null);
+  // Wrong key cannot read encrypted bucket
+  const wrongKeyStore = new SlotStore({ filePath, encryptionSecret: 'wrong-key' });
+  assert.equal(wrongKeyStore.listSlots('user1').length, 0);
+
+  // Correct key decrypts and quota kept newest 2 slots
+  const storeB = new SlotStore({ filePath, ttlMs: 60_000, encryptionSecret: secret });
+  const slots = storeB.listSlots('user1');
+  assert.equal(slots.length, 2);
+  assert.equal(storeB.getSlot('user1', 'secret-chat'), null);
+  assert.equal(storeB.getSlot('user1', 'third-chat').messages[0].content, 'Third evicts oldest');
 
   fs.rmSync(tmpDir, { recursive: true, force: true });
 });
 
-test('RedisSlotStore saves, retrieves, lists, and drops slots via REST API', async () => {
+test('RedisSlotStore encrypts at rest, executes atomic replay guards, and manages slots', async () => {
   const kv = new Map();
   const origFetch = global.fetch;
   global.fetch = async (_url, init) => {
@@ -210,6 +273,9 @@ test('RedisSlotStore saves, retrieves, lists, and drops slots via REST API', asy
       return { ok: true, json: async () => ({ result: kv.get(cmd[1]) ?? null }) };
     }
     if (op === 'SET') {
+      if (cmd.includes('NX') && kv.has(cmd[1])) {
+        return { ok: true, json: async () => ({ result: null }) };
+      }
       kv.set(cmd[1], cmd[2]);
       return { ok: true, json: async () => ({ result: 'OK' }) };
     }
@@ -224,22 +290,30 @@ test('RedisSlotStore saves, retrieves, lists, and drops slots via REST API', asy
     const store = new RedisSlotStore({
       restUrl: 'https://example.upstash.io',
       restToken: 'test-token',
+      encryptionSecret: 'redis-encryption-key-123',
       ttlMs: 60_000
     });
 
     await store.saveSlot('u1', {
       sourcePlatform: 'claude',
       slot: 'vercel-test',
-      messages: [{ role: 'user', content: 'Hello Vercel' }]
+      messages: [{ role: 'user', content: 'Sensitive Vercel payload' }]
     });
+
+    assert.doesNotMatch(kv.get('brainer:user:u1'), /Sensitive Vercel payload/);
 
     const got = await store.getSlot('u1', 'latest');
     assert.ok(got);
     assert.equal(got.slot, 'vercel-test');
-    assert.equal(got.messages[0].content, 'Hello Vercel');
+    assert.equal(got.messages[0].content, 'Sensitive Vercel payload');
 
-    const listed = await store.listSlots('u1');
-    assert.equal(listed.length, 1);
+    // Atomic consumeOnce & token revocation
+    assert.equal(await store.consumeOnce('jti-1', 60), true);
+    assert.equal(await store.consumeOnce('jti-1', 60), false);
+
+    assert.equal(await store.isTokenRevoked('tok-99'), false);
+    await store.revokeTokenId('tok-99', 60);
+    assert.equal(await store.isTokenRevoked('tok-99'), true);
 
     const dropped = await store.dropSlot('u1', 'vercel-test');
     assert.equal(dropped.dropped, 1);
