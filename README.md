@@ -75,6 +75,9 @@ For complete architecture and deployment details:
 ## Running Locally & Tests
 
 ```powershell
+npm install
 npm test
-npm start
+npm run build
+npm start        # Serves MCP server + built macOS Sequoia landing page on http://localhost:3847
+npm run dev      # Vite HMR frontend dev server on http://localhost:5173 (proxies /mcp, /oauth, /api)
 ```

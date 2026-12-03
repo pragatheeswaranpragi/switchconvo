@@ -1,8 +1,48 @@
 const http = require('http');
+const fs = require('fs');
+const path = require('path');
 const { URL, URLSearchParams } = require('url');
 const { createSlotStore } = require('./store');
 const { AuthManager } = require('./auth');
 const { McpHandler, SUPPORTED_VERSIONS } = require('./mcp-handler');
+
+const DIST_DIR = path.resolve(__dirname, '..', 'dist');
+const MIME_TYPES = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'application/javascript; charset=utf-8',
+  '.mjs': 'application/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.svg': 'image/svg+xml',
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.ico': 'image/x-icon',
+  '.json': 'application/json; charset=utf-8',
+  '.woff2': 'font/woff2'
+};
+
+function tryServeDistFile(res, relPath, isHtml = false) {
+  const safePath = path.resolve(DIST_DIR, relPath.replace(/^\/+/, ''));
+  if (!safePath.startsWith(DIST_DIR + path.sep) && safePath !== DIST_DIR) {
+    return false;
+  }
+  if (!fs.existsSync(safePath) || !fs.statSync(safePath).isFile()) {
+    return false;
+  }
+  const ext = path.extname(safePath).toLowerCase();
+  const contentType = MIME_TYPES[ext] || 'application/octet-stream';
+  const headers = {
+    'Content-Type': contentType,
+    'Cache-Control': isHtml ? 'no-cache' : 'public, max-age=31536000, immutable',
+    ...BASE_SECURITY_HEADERS
+  };
+  if (isHtml) {
+    headers['Content-Security-Policy'] =
+      "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'";
+  }
+  res.writeHead(200, headers);
+  fs.createReadStream(safePath).pipe(res);
+  return true;
+}
 
 const APP_VERSION = '2.1.0';
 const DEFAULT_PORT = Number(process.env.PORT || 3847);
@@ -436,10 +476,16 @@ function createRequestHandler(options = {}) {
       return;
     }
 
-    // Landing dashboard
-    if (req.method === 'GET' && pathname === '/') {
-      sendHtml(res, 200, renderDashboardHtml(auth.getBaseUrl(req), auth, store));
-      return;
+    // Built Vite landing page & static assets (falls back to built-in HTML dashboard if dist/ is absent)
+    if (req.method === 'GET') {
+      if (pathname === '/' || pathname === '/index.html') {
+        if (tryServeDistFile(res, 'index.html', true)) return;
+        sendHtml(res, 200, renderDashboardHtml(auth.getBaseUrl(req), auth, store));
+        return;
+      }
+      if (pathname.startsWith('/assets/') || pathname === '/favicon.ico' || pathname === '/favicon.svg') {
+        if (tryServeDistFile(res, pathname, false)) return;
+      }
     }
 
     sendJson(res, 404, { error: 'NOT_FOUND' });

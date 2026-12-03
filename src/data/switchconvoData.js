@@ -1,0 +1,301 @@
+export const ENDPOINT_URL = 'https://switchconvo.vercel.app/mcp';
+export const BASE_URL = 'https://switchconvo.vercel.app';
+export const APP_VERSION = '2.1.0';
+export const PROTOCOL_VERSION = '2025-06-18';
+
+export const SPRING_PHYSICS = {
+  type: 'spring',
+  stiffness: 300,
+  damping: 30
+};
+
+export const VIEWPORT_CONFIG = {
+  once: true,
+  amount: 0.2
+};
+
+export const INSTALL_PLATFORMS = [
+  {
+    id: 'claude',
+    label: 'Claude',
+    badge: 'Web · Desktop · Mobile',
+    summary:
+      'Connect SwitchConvo directly inside Claude using Remote MCP connectors with OAuth 2.1 + PKCE.',
+    steps: [
+      {
+        title: 'Open Connectors Settings',
+        body: 'In Claude Web, Desktop, iOS, or Android, navigate to Settings → Connectors. Remove any older tunnel connector if present.'
+      },
+      {
+        title: 'Add Custom MCP Connector',
+        body: 'Click Add custom connector and paste the production SwitchConvo Streamable HTTP endpoint below.'
+      },
+      {
+        title: 'Authorize Your Encrypted Vault',
+        body: 'Sign in with Google, GitHub, or your personal BRAINER_PIN. Your email maps to an isolated AES-256-GCM slot bucket.'
+      },
+      {
+        title: 'Grab or Continue Anywhere',
+        body: 'Say "Brainer grab this" to snapshot only the current conversation, or "Brainer continue" to resume a thread from Gemini or your IDE.'
+      }
+    ],
+    snippetTitle: 'Claude Custom Connector URL',
+    snippetLang: 'text',
+    snippet: ENDPOINT_URL,
+    tip: 'Use the exact same Google/GitHub account or workspace name across Claude and Gemini so both clients unlock the same encrypted slot vault.'
+  },
+  {
+    id: 'gemini',
+    label: 'Gemini',
+    badge: 'Web · Mobile',
+    summary:
+      'Continue deep coding or research sessions seamlessly in Gemini without pasting screenshots or leaking unrelated global memory.',
+    steps: [
+      {
+        title: 'Open Connected Services',
+        body: 'In Gemini Web or Mobile, open Customization → Connected Services.'
+      },
+      {
+        title: 'Register SwitchConvo MCP',
+        body: 'Select Add custom MCP connector and paste the live SwitchConvo endpoint.'
+      },
+      {
+        title: 'Match Your Identity',
+        body: 'Complete OAuth 2.1 authorization with the same verified Google/GitHub email (or matching Workspace + PIN) used on Claude.'
+      },
+      {
+        title: 'Resume With Strict Isolation',
+        body: 'Type "Brainer continue" (or "Brainer continue auth-flow" for a named slot). Gemini receives verbatim code artifacts, decisions, and recent turns.'
+      }
+    ],
+    snippetTitle: 'Gemini Custom MCP Connector URL',
+    snippetLang: 'text',
+    snippet: ENDPOINT_URL,
+    tip: 'Need to bounce back to Claude later? Say "Brainer grab this" in Gemini with append mode to increment the revision lineage (v1 → v2 → v3).'
+  },
+  {
+    id: 'ide',
+    label: 'IDE & CLI',
+    badge: 'Antigravity · Cursor · Desktop',
+    summary:
+      'Drop SwitchConvo into mcp_config.json or mint a 90-day Personal Access Token for headless CLI and local IDE workflows.',
+    steps: [
+      {
+        title: 'Add to mcp_config.json',
+        body: 'Configure SwitchConvo in Antigravity, Cursor, or Claude Desktop using Streamable HTTP transport.'
+      },
+      {
+        title: 'Attach Slots as MCP Resources',
+        body: 'IDE clients can read brainer://slots/{slot} directly via resources/list and resources/read without copy-pasting.'
+      },
+      {
+        title: 'Optional: Mint a 90-Day Personal Token',
+        body: 'For non-interactive CLI environments, exchange your BRAINER_PIN at POST /oauth/personal-token for a scoped Bearer token.'
+      }
+    ],
+    snippetTitle: 'mcp_config.json',
+    snippetLang: 'json',
+    snippet: `{
+  "mcpServers": {
+    "switchconvo": {
+      "url": "${ENDPOINT_URL}"
+    }
+  }
+}`,
+    secondarySnippetTitle: 'Mint 90-Day Personal Access Token (PowerShell)',
+    secondarySnippetLang: 'powershell',
+    secondarySnippet: `Invoke-RestMethod -Method Post -Uri "${BASE_URL}/oauth/personal-token" \`
+  -ContentType "application/json" \`
+  -Body '{"pin":"YOUR_PIN","workspace":"default"}'`,
+    tip: 'Static URL token shortcuts (/mcp/<token>) are also supported when BRAINER_ACCESS_TOKEN is configured on your deployment.'
+  },
+  {
+    id: 'vercel',
+    label: 'Self-Host Vercel',
+    badge: 'Serverless · Zero-Dep',
+    summary:
+      'Deploy your own private SwitchConvo edge server on Vercel with Upstash Redis and optional Google/GitHub OAuth 2.0 SSO.',
+    steps: [
+      {
+        title: 'Generate Master Secret (BRAINER_AUTH_SECRET)',
+        body: 'Generate a 64-char hex secret and add it in Vercel → Settings → Environment Variables. It signs stateless OAuth tokens and derives per-user AES-256-GCM encryption keys.'
+      },
+      {
+        title: 'Attach Upstash Redis / Vercel KV',
+        body: 'Open Vercel Storage → Create Database → Upstash Redis and connect it. Vercel populates KV_REST_API_URL and KV_REST_API_TOKEN automatically.'
+      },
+      {
+        title: 'Configure PIN & Optional Social SSO',
+        body: 'Set BRAINER_PIN for PIN consent, or add GOOGLE_CLIENT_ID / GITHUB_CLIENT_ID with callback URLs /oauth/callback/google and /oauth/callback/github.'
+      },
+      {
+        title: 'Verify Production Health',
+        body: 'Redeploy and inspect /api/health to confirm status: "healthy", encryptedAtRest: true, and backend: "redis".'
+      }
+    ],
+    snippetTitle: 'Generate 256-bit Master Secret & Verify Health',
+    snippetLang: 'bash',
+    snippet: `# 1. Generate 64-character hex master secret
+node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
+
+# 2. Optional Google & GitHub OAuth Callback URLs
+https://switchconvo.vercel.app/oauth/callback/google
+https://switchconvo.vercel.app/oauth/callback/github
+
+# 3. Verify deployment readiness
+curl https://switchconvo.vercel.app/api/health`,
+    tip: 'Set BRAINER_ALLOWED_EMAILS=you@domain.com to lock Google/GitHub SSO exclusively to your own verified email address.'
+  }
+];
+
+export const MCP_TOOLS = [
+  {
+    name: 'grab_conversation',
+    command: '"Brainer grab this"',
+    badge: 'Write · Idempotent',
+    color: 'blue',
+    description:
+      'Captures ONLY the active conversation — ordered messages, verbatim code artifacts, architectural decisions, tags, and open questions — into an encrypted slot.',
+    params: [
+      { name: 'source_ai', type: 'string', required: true, desc: 'Origin platform (claude, gemini, chatgpt, cursor, antigravity).' },
+      { name: 'messages', type: 'Array<{role, content}>', required: true, desc: 'Ordered turns from ONLY the current conversation.' },
+      { name: 'artifacts', type: 'Array<{name, language, content}>', required: false, desc: 'Verbatim code files, SQL schemas, or diffs to pin.' },
+      { name: 'decisions', type: 'string[]', required: false, desc: 'Concrete engineering or product decisions agreed in this chat.' },
+      { name: 'slot', type: 'string', required: false, desc: 'Named slot (defaults to "latest", e.g. "auth-flow").' },
+      { name: 'mode', type: '"overwrite" | "append"', required: false, desc: 'Use "append" for multi-hop Claude → Gemini → Claude lineage.' },
+      { name: 'ttl_hours', type: 'number', required: false, desc: 'Auto-expiration TTL from 0.08h (5 min) up to 168h (7 days). Default 24h.' }
+    ],
+    example: `{
+  "jsonrpc": "2.0",
+  "id": 3,
+  "method": "tools/call",
+  "params": {
+    "name": "grab_conversation",
+    "arguments": {
+      "source_ai": "claude",
+      "slot": "auth-flow",
+      "mode": "append",
+      "tags": ["security", "oauth2"],
+      "decisions": ["Rotate refresh tokens on every exchange"],
+      "artifacts": [{ "name": "token.js", "language": "js", "content": "export const ACCESS_TTL = 900;" }],
+      "messages": [
+        { "role": "user", "content": "How long should access tokens live?" },
+        { "role": "assistant", "content": "15 minutes is standard." }
+      ]
+    }
+  }
+}`
+  },
+  {
+    name: 'continue_conversation',
+    command: '"Brainer continue"',
+    badge: 'Read-Only',
+    color: 'teal',
+    description:
+      'Retrieves a grabbed conversation slot and constructs a strictly isolated continuation prompt with pinned artifacts, decisions, and lineage metadata.',
+    params: [
+      { name: 'target_ai', type: 'string', required: true, desc: 'Destination AI platform continuing the conversation.' },
+      { name: 'slot', type: 'string', required: false, desc: 'Slot name to resume (defaults to "latest").' },
+      { name: 'max_turns', type: 'number', required: false, desc: 'Optional cap on recent messages returned (0 returns all).' },
+      { name: 'consume', type: 'boolean', required: false, desc: 'Deletes the slot immediately after retrieval when true.' }
+    ],
+    example: `{
+  "jsonrpc": "2.0",
+  "id": 4,
+  "method": "tools/call",
+  "params": {
+    "name": "continue_conversation",
+    "arguments": {
+      "target_ai": "gemini",
+      "slot": "auth-flow",
+      "consume": false
+    }
+  }
+}`
+  },
+  {
+    name: 'search_conversations',
+    command: '"/search <query>"',
+    badge: 'Read-Only',
+    color: 'indigo',
+    description:
+      'Full-text and #tag search across your encrypted slots — inspect summaries, tags, and open questions without loading full transcripts into context.',
+    params: [
+      { name: 'query', type: 'string', required: false, desc: 'Keyword matched across titles, messages, artifacts, and state.' },
+      { name: 'tag', type: 'string', required: false, desc: 'Filter slots by exact tag (e.g. "security").' },
+      { name: 'limit', type: 'number', required: false, desc: 'Max slots returned (default 10, max 50).' }
+    ],
+    example: `{
+  "jsonrpc": "2.0",
+  "id": 5,
+  "method": "tools/call",
+  "params": {
+    "name": "search_conversations",
+    "arguments": { "query": "ACCESS_TTL", "tag": "security" }
+  }
+}`
+  },
+  {
+    name: 'list_grabbed_conversations',
+    command: '"List Brainer slots"',
+    badge: 'Read-Only',
+    color: 'green',
+    description:
+      'Lists all active conversation slots in your vault with revision counters, source platform lineage, artifact counts, and timestamps.',
+    params: [],
+    example: `{
+  "jsonrpc": "2.0",
+  "id": 6,
+  "method": "tools/call",
+  "params": {
+    "name": "list_grabbed_conversations",
+    "arguments": {}
+  }
+}`
+  },
+  {
+    name: 'drop_conversation',
+    command: '"Drop slot <name>"',
+    badge: 'Destructive',
+    color: 'orange',
+    description:
+      'Permanently deletes a specific grabbed conversation slot or wipes every active slot in your vault by passing "all".',
+    params: [
+      { name: 'slot', type: 'string', required: false, desc: 'Slot name to delete, or "all" to purge all slots. Defaults to "latest".' }
+    ],
+    example: `{
+  "jsonrpc": "2.0",
+  "id": 7,
+  "method": "tools/call",
+  "params": {
+    "name": "drop_conversation",
+    "arguments": { "slot": "auth-flow" }
+  }
+}`
+  }
+];
+
+export const OAUTH_ENDPOINTS = [
+  { method: 'POST/GET/DEL', path: '/mcp', spec: 'MCP 2025-06-18', desc: 'Streamable HTTP JSON-RPC 2.0 endpoint, batching, Mcp-Session-Id, SSE stream & termination.' },
+  { method: 'GET', path: '/.well-known/oauth-protected-resource', spec: 'RFC 9728', desc: 'Protected resource metadata advertised via 401 WWW-Authenticate header.' },
+  { method: 'GET', path: '/.well-known/oauth-authorization-server', spec: 'RFC 8414', desc: 'OAuth 2.1 authorization server metadata (also aliased at openid-configuration).' },
+  { method: 'POST', path: '/oauth/register', spec: 'RFC 7591', desc: 'Stateless HMAC-signed Dynamic Client Registration with strict redirect_uri validation.' },
+  { method: 'GET/POST', path: '/oauth/authorize', spec: 'PKCE S256', desc: 'CSRF-hardened consent screen supporting Google SSO, GitHub SSO, or Workspace + PIN.' },
+  { method: 'GET', path: '/oauth/login/{google|github}', spec: 'OAuth 2.0', desc: 'Upstream SSO login deriving per-email isolated vaults (acct_<sha256>).' },
+  { method: 'POST', path: '/oauth/token', spec: 'OAuth 2.1', desc: 'Authorization code exchange (atomic replay guard) & rotating refresh tokens.' },
+  { method: 'POST', path: '/oauth/revoke', spec: 'RFC 7009', desc: 'Cross-instance token revocation persisted in Redis.' },
+  { method: 'POST', path: '/oauth/personal-token', spec: 'IDE / CLI', desc: 'Mints 90-day personal Bearer tokens for local IDE/CLI mcp_config.json.' },
+  { method: 'GET', path: '/api/health', spec: 'Diagnostics', desc: 'Live JSON health report covering auth mode, storage backend, encryption, and warnings.' }
+];
+
+export const ENV_VARS = [
+  { name: 'BRAINER_AUTH_SECRET', defaultVal: 'random / boot', required: true, purpose: 'Master secret for HMAC-SHA256 stateless OAuth tokens & HKDF-SHA256 AES-256-GCM encryption at rest.' },
+  { name: 'BRAINER_PIN', defaultVal: '(empty)', required: false, purpose: 'Personal passcode protecting /oauth/authorize PIN login and /oauth/personal-token.' },
+  { name: 'UPSTASH_REDIS_REST_URL', defaultVal: 'KV_REST_API_URL', required: true, purpose: 'Upstash Redis / Vercel KV REST endpoint for cross-instance serverless persistence.' },
+  { name: 'UPSTASH_REDIS_REST_TOKEN', defaultVal: 'KV_REST_API_TOKEN', required: true, purpose: 'Upstash Redis / Vercel KV REST bearer token.' },
+  { name: 'GOOGLE_CLIENT_ID / SECRET', defaultVal: '(optional)', required: false, purpose: 'Enables Continue with Google OAuth 2.0 SSO on /oauth/authorize.' },
+  { name: 'GITHUB_CLIENT_ID / SECRET', defaultVal: '(optional)', required: false, purpose: 'Enables Continue with GitHub OAuth 2.0 SSO on /oauth/authorize.' },
+  { name: 'BRAINER_ALLOWED_EMAILS', defaultVal: '(optional)', required: false, purpose: 'Comma-separated verified email allowlist for private single-user or team vaults.' },
+  { name: 'BRAINER_ACCESS_TOKEN', defaultVal: '(optional)', required: false, purpose: 'Static Bearer token; also activates /mcp/<token> shortcut URLs.' },
+  { name: 'PORT', defaultVal: '3847', required: false, purpose: 'Local Node.js / Docker HTTP listening port.' }
+];
