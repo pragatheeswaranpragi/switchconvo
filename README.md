@@ -1,4 +1,4 @@
-# SwitchConvo (Brainer v2.1) — Production Remote MCP Connector
+# SwitchConvo (Brainer v1) — Production Remote MCP Connector
 
 A **production-grade Remote Streamable HTTP MCP server** (`v2.1.0`, zero external dependencies) for **bidirectional, conversation-only handoff** across **Claude**, **Gemini**, **ChatGPT**, **Cursor**, and **Antigravity** on Web, Desktop, and Mobile apps.
 
