@@ -19,25 +19,25 @@ import { SPRING_PHYSICS, VIEWPORT_CONFIG } from '../../data/switchconvoData';
 
 const QUICK_COMMANDS = [
   {
-    phrase: 'Brainer grab this',
+    phrase: 'convo grab this',
     tool: 'grab_conversation',
     slot: 'latest',
     effect: 'Snapshots ONLY this active conversation — recent turns, verbatim code files, decisions, and open question.'
   },
   {
-    phrase: 'Brainer grab this as auth-flow',
+    phrase: 'convo grab this as auth-flow',
     tool: 'grab_conversation',
     slot: 'auth-flow',
     effect: 'Saves the thread into a named encrypted slot so you can juggle up to 50 parallel projects.'
   },
   {
-    phrase: 'Brainer continue',
+    phrase: 'convo continue',
     tool: 'continue_conversation',
     slot: 'latest',
     effect: 'Resumes your most recently grabbed thread in the new AI with strict zero-memory-bleed isolation.'
   },
   {
-    phrase: 'Brainer continue auth-flow',
+    phrase: 'convo continue auth-flow',
     tool: 'continue_conversation',
     slot: 'auth-flow',
     effect: 'Loads a specific named slot along with all pinned verbatim artifacts and revision history.'
@@ -49,7 +49,7 @@ const QUICK_COMMANDS = [
     effect: 'Searches titles, tags, code snippets, and open questions across your vault without bloating context.'
   },
   {
-    phrase: 'List Brainer slots',
+    phrase: 'List SwitchConvo slots',
     tool: 'list_grabbed_conversations',
     slot: 'all',
     effect: 'Displays every active slot with revision count, platform lineage, artifact count, and expiration TTL.'
@@ -58,7 +58,7 @@ const QUICK_COMMANDS = [
     phrase: 'Drop slot auth-flow',
     tool: 'drop_conversation',
     slot: 'delete',
-    effect: 'Permanently purges one slot from your encrypted vault (or say "Drop all Brainer slots" to wipe everything).'
+    effect: 'Permanently purges one slot from your encrypted vault (or say "Drop all SwitchConvo slots" to wipe everything).'
   }
 ];
 
@@ -72,12 +72,12 @@ const USER_PLAYBOOKS = [
     steps: [
       {
         actor: 'In Claude (Web / Desktop / iOS)',
-        action: 'Type: "Brainer grab this as checkout-fix"',
+        action: 'Type: "convo grab this as checkout-fix"',
         detail: 'Claude packages your last turns, verbatim code diffs, and architectural decisions into AES-256-GCM encrypted slot checkout-fix (rev v1).'
       },
       {
         actor: 'Open Gemini (Web / Mobile)',
-        action: 'Type: "Brainer continue checkout-fix"',
+        action: 'Type: "convo continue checkout-fix"',
         detail: 'Gemini fetches only that encrypted thread. Unrelated chats and global profile memory are explicitly blocked.'
       },
       {
@@ -96,17 +96,17 @@ const USER_PLAYBOOKS = [
     steps: [
       {
         actor: 'Hop 1 · Claude',
-        action: 'Say "Brainer grab this as oauth-v2"',
+        action: 'Say "convo grab this as oauth-v2"',
         detail: 'Creates revision v1 with handoffChain: ["claude"] and pins server/auth.js verbatim.'
       },
       {
         actor: 'Hop 2 · Gemini',
-        action: 'Continue, refine, then say "Brainer grab this as oauth-v2 in append mode"',
+        action: 'Continue, refine, then say "convo grab this as oauth-v2 in append mode"',
         detail: 'mode: "append" merges new turns, deduplicates decisions, updates modified files by name, and bumps to revision v2 (["claude", "gemini"]).'
       },
       {
         actor: 'Hop 3 · Antigravity / Cursor IDE',
-        action: 'Attach MCP resource brainer://slots/oauth-v2',
+        action: 'Attach MCP resource switchconvo://slots/oauth-v2',
         detail: 'Your IDE reads the entire clean revision lineage natively as an MCP resource so you can apply edits directly to your repo.'
       }
     ]
@@ -125,12 +125,12 @@ const USER_PLAYBOOKS = [
       },
       {
         actor: 'Grab Before Locking Laptop',
-        action: 'Say "Brainer grab this" in Desktop or IDE',
+        action: 'Say "convo grab this" in Desktop or IDE',
         detail: 'Stored in Upstash Redis / Vercel KV with automatic TTL (default 24h, configurable up to 7 days).'
       },
       {
         actor: 'Resume on Phone',
-        action: 'Open Claude iOS or Gemini Mobile → "Brainer continue"',
+        action: 'Open Claude iOS or Gemini Mobile → "convo continue"',
         detail: 'No browser extension needed — works natively inside official mobile apps via Streamable HTTP MCP.'
       }
     ]
@@ -144,7 +144,7 @@ const FAQS = [
   },
   {
     q: 'How are my grabbed conversations encrypted and isolated?',
-    a: 'Every user vault is encrypted at rest using AES-256-GCM (96-bit IV + 128-bit auth tag) with a unique per-account 256-bit key derived via HKDF-SHA256 from BRAINER_AUTH_SECRET. Even raw Redis storage only holds ciphertext.'
+    a: 'Every user vault is encrypted at rest using AES-256-GCM (96-bit IV + 128-bit auth tag) with a unique per-account 256-bit key derived via HKDF-SHA256 from SWITCHCONVO_AUTH_SECRET. Even raw Redis storage only holds ciphertext.'
   },
   {
     q: 'How long do saved conversation slots stay stored?',

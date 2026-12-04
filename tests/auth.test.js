@@ -1,12 +1,12 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
-const { createBrainerServer } = require('../server/server');
+const { createSwitchConvoServer } = require('../server/server');
 const { AuthManager, base64UrlEncode, isSafeRedirectUri } = require('../server/auth');
 
 function startProtectedServer(extraAuthOptions = {}) {
   return new Promise((resolve) => {
-    const server = createBrainerServer({
+    const server = createSwitchConvoServer({
       storePath: null,
       authOptions: {
         requireAuth: true,
@@ -78,7 +78,7 @@ test('OAuth 2.1 PKCE discovery, registration, refresh rotation, revocation, and 
   });
   assert.equal(regRes.status, 201);
   const client = await regRes.json();
-  assert.ok(client.client_id.startsWith('brainer_'));
+  assert.ok(client.client_id.startsWith('switchconvo_'));
 
   // Mismatched redirect_uri against registered client_id is rejected
   const mismatchAuthRes = await fetch(`${baseUrl}/oauth/authorize`, {
@@ -388,7 +388,7 @@ test('Browser SSO enables 0-click re-auth across Claude & Gemini and enforces st
   });
   assert.equal(firstAuthRes.status, 302);
   const setCookie = firstAuthRes.headers.get('set-cookie');
-  assert.ok(setCookie && setCookie.includes('brainer_session='));
+  assert.ok(setCookie && setCookie.includes('switchconvo_session='));
   assert.match(setCookie, /HttpOnly/i);
   const sessionCookieHeader = setCookie.split(';')[0];
 

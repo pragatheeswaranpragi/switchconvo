@@ -1,5 +1,5 @@
-export const ENDPOINT_URL = 'https://switchconvo.vercel.app/mcp';
-export const BASE_URL = 'https://switchconvo.vercel.app';
+export const ENDPOINT_URL = 'https://switchconvo-342930770242.us-central1.run.app/mcp';
+export const BASE_URL = 'https://switchconvo-342930770242.us-central1.run.app';
 export const APP_VERSION = '2.1.0';
 export const PROTOCOL_VERSION = '2025-06-18';
 
@@ -32,11 +32,11 @@ export const INSTALL_PLATFORMS = [
       },
       {
         title: 'Authorize Your Encrypted Vault',
-        body: 'Sign in with Google, GitHub, or your personal BRAINER_PIN. Your email maps to an isolated AES-256-GCM slot bucket.'
+        body: 'Sign in with Google, GitHub, or your personal SWITCHCONVO_PIN. Your email maps to an isolated AES-256-GCM slot bucket.'
       },
       {
         title: 'Grab or Continue Anywhere',
-        body: 'Say "Brainer grab this" to snapshot only the current conversation, or "Brainer continue" to resume a thread from Gemini or your IDE.'
+        body: 'Say "convo grab this" to snapshot only the current conversation, or "convo continue" to resume a thread from Gemini or your IDE.'
       }
     ],
     snippetTitle: 'Claude Custom Connector URL',
@@ -65,13 +65,13 @@ export const INSTALL_PLATFORMS = [
       },
       {
         title: 'Resume With Strict Isolation',
-        body: 'Type "Brainer continue" (or "Brainer continue auth-flow" for a named slot). Gemini receives verbatim code artifacts, decisions, and recent turns.'
+        body: 'Type "convo continue" (or "convo continue auth-flow" for a named slot). Gemini receives verbatim code artifacts, decisions, and recent turns.'
       }
     ],
     snippetTitle: 'Gemini Custom MCP Connector URL',
     snippetLang: 'text',
     snippet: ENDPOINT_URL,
-    tip: 'Need to bounce back to Claude later? Say "Brainer grab this" in Gemini with append mode to increment the revision lineage (v1 → v2 → v3).'
+    tip: 'Need to bounce back to Claude later? Say "convo grab this" in Gemini with append mode to increment the revision lineage (v1 → v2 → v3).'
   },
   {
     id: 'ide',
@@ -86,11 +86,11 @@ export const INSTALL_PLATFORMS = [
       },
       {
         title: 'Attach Slots as MCP Resources',
-        body: 'IDE clients can read brainer://slots/{slot} directly via resources/list and resources/read without copy-pasting.'
+        body: 'IDE clients can read switchconvo://slots/{slot} directly via resources/list and resources/read without copy-pasting.'
       },
       {
         title: 'Optional: Mint a 90-Day Personal Token',
-        body: 'For non-interactive CLI environments, exchange your BRAINER_PIN at POST /oauth/personal-token for a scoped Bearer token.'
+        body: 'For non-interactive CLI environments, exchange your SWITCHCONVO_PIN at POST /oauth/personal-token for a scoped Bearer token.'
       }
     ],
     snippetTitle: 'mcp_config.json',
@@ -107,51 +107,51 @@ export const INSTALL_PLATFORMS = [
     secondarySnippet: `Invoke-RestMethod -Method Post -Uri "${BASE_URL}/oauth/personal-token" \`
   -ContentType "application/json" \`
   -Body '{"pin":"YOUR_PIN","workspace":"default"}'`,
-    tip: 'Static URL token shortcuts (/mcp/<token>) are also supported when BRAINER_ACCESS_TOKEN is configured on your deployment.'
+    tip: 'Static URL token shortcuts (/mcp/<token>) are also supported when SWITCHCONVO_ACCESS_TOKEN is configured on your deployment.'
   },
   {
-    id: 'vercel',
-    label: 'Self-Host Vercel',
-    badge: 'Serverless · Zero-Dep',
+    id: 'cloudrun',
+    label: 'Self-Host Cloud Run',
+    badge: 'Docker · Zero-Dep',
     summary:
-      'Deploy your own private SwitchConvo edge server on Vercel with Upstash Redis and optional Google/GitHub OAuth 2.0 SSO.',
+      'Deploy your own private SwitchConvo MCP server on Google Cloud Run with Upstash Redis and Google/GitHub OAuth 2.0 SSO.',
     steps: [
       {
-        title: 'Generate Master Secret (BRAINER_AUTH_SECRET)',
-        body: 'Generate a 64-char hex secret and add it in Vercel → Settings → Environment Variables. It signs stateless OAuth tokens and derives per-user AES-256-GCM encryption keys.'
+        title: 'Generate Master Secret (SWITCHCONVO_AUTH_SECRET)',
+        body: 'Generate a 64-char hex secret and add it to your Cloud Run service environment variables. It signs stateless OAuth tokens and derives per-user AES-256-GCM encryption keys.'
       },
       {
-        title: 'Attach Upstash Redis / Vercel KV',
-        body: 'Open Vercel Storage → Create Database → Upstash Redis and connect it. Vercel populates KV_REST_API_URL and KV_REST_API_TOKEN automatically.'
+        title: 'Attach Upstash Redis',
+        body: 'Create an Upstash Redis database and set UPSTASH_REDIS_REST_URL and UPSTASH_REDIS_REST_TOKEN on Cloud Run for persistent encrypted slots.'
       },
       {
-        title: 'Configure PIN & Optional Social SSO',
-        body: 'Set BRAINER_PIN for PIN consent, or add GOOGLE_CLIENT_ID / GITHUB_CLIENT_ID with callback URLs /oauth/callback/google and /oauth/callback/github.'
+        title: 'Configure Google / GitHub SSO or PIN',
+        body: 'Set GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET (or GITHUB_CLIENT_ID / SWITCHCONVO_PIN) with callback URLs /oauth/callback/google and /oauth/callback/github.'
       },
       {
-        title: 'Verify Production Health',
-        body: 'Redeploy and inspect /api/health to confirm status: "healthy", encryptedAtRest: true, and backend: "redis".'
+        title: 'Deploy & Verify Production Health',
+        body: 'Deploy from source using the included Dockerfile and inspect /api/health to confirm status: "healthy", encryptedAtRest: true, and backend: "redis".'
       }
     ],
-    snippetTitle: 'Generate 256-bit Master Secret & Verify Health',
+    snippetTitle: 'Deploy to Google Cloud Run & Verify Health',
     snippetLang: 'bash',
-    snippet: `# 1. Generate 64-character hex master secret
-node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
+    snippet: `# 1. Deploy container directly to Google Cloud Run
+gcloud run deploy switchconvo --source . --region us-central1 --allow-unauthenticated
 
-# 2. Optional Google & GitHub OAuth Callback URLs
-https://switchconvo.vercel.app/oauth/callback/google
-https://switchconvo.vercel.app/oauth/callback/github
+# 2. Google & GitHub OAuth Callback URLs
+https://switchconvo-342930770242.us-central1.run.app/oauth/callback/google
+https://switchconvo-342930770242.us-central1.run.app/oauth/callback/github
 
 # 3. Verify deployment readiness
-curl https://switchconvo.vercel.app/api/health`,
-    tip: 'Set BRAINER_ALLOWED_EMAILS=you@domain.com to lock Google/GitHub SSO exclusively to your own verified email address.'
+curl https://switchconvo-342930770242.us-central1.run.app/api/health`,
+    tip: 'Set SWITCHCONVO_ALLOWED_EMAILS=you@domain.com to lock Google/GitHub SSO exclusively to your own verified email address.'
   }
 ];
 
 export const MCP_TOOLS = [
   {
     name: 'grab_conversation',
-    command: '"Brainer grab this"',
+    command: '"convo grab this"',
     badge: 'Write · Idempotent',
     color: 'blue',
     description:
@@ -188,7 +188,7 @@ export const MCP_TOOLS = [
   },
   {
     name: 'continue_conversation',
-    command: '"Brainer continue"',
+    command: '"convo continue"',
     badge: 'Read-Only',
     color: 'teal',
     description:
@@ -237,7 +237,7 @@ export const MCP_TOOLS = [
   },
   {
     name: 'list_grabbed_conversations',
-    command: '"List Brainer slots"',
+    command: '"List SwitchConvo slots"',
     badge: 'Read-Only',
     color: 'green',
     description:
@@ -289,13 +289,13 @@ export const OAUTH_ENDPOINTS = [
 ];
 
 export const ENV_VARS = [
-  { name: 'BRAINER_AUTH_SECRET', defaultVal: 'random / boot', required: true, purpose: 'Master secret for HMAC-SHA256 stateless OAuth tokens & HKDF-SHA256 AES-256-GCM encryption at rest.' },
-  { name: 'BRAINER_PIN', defaultVal: '(empty)', required: false, purpose: 'Personal passcode protecting /oauth/authorize PIN login and /oauth/personal-token.' },
+  { name: 'SWITCHCONVO_AUTH_SECRET', defaultVal: 'random / boot', required: true, purpose: 'Master secret for HMAC-SHA256 stateless OAuth tokens & HKDF-SHA256 AES-256-GCM encryption at rest.' },
+  { name: 'SWITCHCONVO_PIN', defaultVal: '(empty)', required: false, purpose: 'Personal passcode protecting /oauth/authorize PIN login and /oauth/personal-token.' },
   { name: 'UPSTASH_REDIS_REST_URL', defaultVal: 'KV_REST_API_URL', required: true, purpose: 'Upstash Redis / Vercel KV REST endpoint for cross-instance serverless persistence.' },
   { name: 'UPSTASH_REDIS_REST_TOKEN', defaultVal: 'KV_REST_API_TOKEN', required: true, purpose: 'Upstash Redis / Vercel KV REST bearer token.' },
   { name: 'GOOGLE_CLIENT_ID / SECRET', defaultVal: '(optional)', required: false, purpose: 'Enables Continue with Google OAuth 2.0 SSO on /oauth/authorize.' },
   { name: 'GITHUB_CLIENT_ID / SECRET', defaultVal: '(optional)', required: false, purpose: 'Enables Continue with GitHub OAuth 2.0 SSO on /oauth/authorize.' },
-  { name: 'BRAINER_ALLOWED_EMAILS', defaultVal: '(optional)', required: false, purpose: 'Comma-separated verified email allowlist for private single-user or team vaults.' },
-  { name: 'BRAINER_ACCESS_TOKEN', defaultVal: '(optional)', required: false, purpose: 'Static Bearer token; also activates /mcp/<token> shortcut URLs.' },
+  { name: 'SWITCHCONVO_ALLOWED_EMAILS', defaultVal: '(optional)', required: false, purpose: 'Comma-separated verified email allowlist for private single-user or team vaults.' },
+  { name: 'SWITCHCONVO_ACCESS_TOKEN', defaultVal: '(optional)', required: false, purpose: 'Static Bearer token; also activates /mcp/<token> shortcut URLs.' },
   { name: 'PORT', defaultVal: '3847', required: false, purpose: 'Local Node.js / Docker HTTP listening port.' }
 ];

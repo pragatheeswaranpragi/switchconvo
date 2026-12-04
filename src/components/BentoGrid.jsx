@@ -67,7 +67,7 @@ const TTL_DATA = {
 const LINEAGE_STEPS = [
   { id: 'v1', rev: 'v1', ai: 'Claude', note: 'Initial architecture + token.js artifact' },
   { id: 'v2', rev: 'v2', ai: 'Gemini', note: 'mode: "append" · Added RFC 7009 revocation' },
-  { id: 'v3', rev: 'v3', ai: 'Antigravity', note: 'Attached brainer://slots/auth-flow in IDE' }
+  { id: 'v3', rev: 'v3', ai: 'Antigravity', note: 'Attached switchconvo://slots/auth-flow in IDE' }
 ];
 
 const AUTH_MODES = {
@@ -97,7 +97,7 @@ const CAPABILITY_PILLS = [
   { id: 'grab', label: '/grab', kind: 'Prompt', preview: 'Packages ONLY current thread messages, code artifacts, decisions & open_question.' },
   { id: 'continue', label: '/continue', kind: 'Prompt', preview: 'Resumes exact slot with strict isolation directives — zero unrelated memory.' },
   { id: 'search', label: '/search', kind: 'Prompt', preview: 'Searches active slots by keyword or #tag without bloating context.' },
-  { id: 'resource', label: 'brainer://slots/{slot}', kind: 'Resource', preview: 'Directly attach grabbed conversations as native MCP resources in IDEs.' }
+  { id: 'resource', label: 'switchconvo://slots/{slot}', kind: 'Resource', preview: 'Directly attach grabbed conversations as native MCP resources in IDEs.' }
 ];
 
 export default function BentoGrid() {

@@ -145,7 +145,7 @@ export default function Hero({ health }) {
               </div>
               <div className="hidden sm:flex items-center gap-1.5 rounded-full bg-black/[0.04] border border-black/[0.06] px-3 py-1 text-[11px] font-mono text-[#6E6E73]">
                 <ShieldCheck className="h-3 w-3 text-[#248A3D]" />
-                <span>switchconvo.vercel.app/mcp</span>
+                <span>switchconvo-342930770242.us-central1.run.app/mcp</span>
               </div>
             </div>
 
@@ -233,7 +233,7 @@ export default function Hero({ health }) {
                       <div className="mt-3 space-y-2.5 text-xs">
                         <div className="rounded-xl bg-black/[0.035] border border-black/[0.06] px-3 py-2 text-[#1D1D1F]">
                           <span className="text-[#6E6E73] mr-1.5">You:</span>
-                          “Brainer grab this as{' '}
+                          “convo grab this as{' '}
                           <code className="font-semibold text-[#0066CC]">{currentRoute.slot}</code>”
                         </div>
                         <div className="rounded-xl bg-[#007AFF]/[0.07] border border-[#007AFF]/20 px-3 py-2.5 text-[#1D1D1F]">
@@ -267,7 +267,7 @@ export default function Hero({ health }) {
                       <div className="mt-3 space-y-2.5 text-xs">
                         <div className="rounded-xl bg-black/[0.035] border border-black/[0.06] px-3 py-2 text-[#1D1D1F]">
                           <span className="text-[#6E6E73] mr-1.5">You:</span>
-                          “Brainer continue{' '}
+                          “convo continue{' '}
                           <code className="font-semibold text-[#0066CC]">{currentRoute.slot}</code>”
                         </div>
                         <div className="rounded-xl bg-[#34C759]/[0.06] border border-[#34C759]/22 px-3 py-2.5 font-mono text-[11px] leading-relaxed text-[#1D1D1F]">
@@ -302,7 +302,7 @@ export default function Hero({ health }) {
                 >
                   <div className="md:col-span-2 rounded-2xl bg-[#FBFBFD] border border-black/[0.08] p-4 font-mono text-xs leading-relaxed text-[#1D1D1F]">
                     <div className="mb-2 flex items-center justify-between text-[11px] text-[#6E6E73]">
-                      <span>Redis Key: brainer:user:acct_9f4b2c…</span>
+                      <span>Redis Key: switchconvo:user:acct_9f4b2c…</span>
                       <span className="font-sans font-medium text-[#1E7E34]">Encrypted at Rest</span>
                     </div>
                     <pre className="overflow-x-auto text-[11.5px] text-[#0066CC]">

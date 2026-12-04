@@ -6,7 +6,7 @@ const UPSTREAM_STATE_TTL_SEC = 10 * 60; // 10 minutes
 const DEFAULT_ACCESS_TOKEN_TTL_SEC = 30 * 24 * 60 * 60; // 30 days (avoids frequent MCP re-auth prompts)
 const DEFAULT_REFRESH_TOKEN_TTL_SEC = 180 * 24 * 60 * 60; // 180 days
 const SESSION_COOKIE_TTL_SEC = 30 * 24 * 60 * 60; // 30 days browser SSO session
-const SESSION_COOKIE_NAME = 'brainer_session';
+const SESSION_COOKIE_NAME = 'switchconvo_session';
 const PERSONAL_TOKEN_TTL_SEC = 90 * 24 * 60 * 60; // 90 days
 const SUPPORTED_SCOPES = ['mcp:tools', 'mcp:prompts', 'mcp:resources', 'offline_access'];
 
@@ -166,23 +166,38 @@ class SlidingWindowRateLimiter {
 
 class AuthManager {
   constructor(options = {}) {
-    const explicitSecret = options.secret || process.env.BRAINER_AUTH_SECRET || '';
+    const explicitSecret =
+      options.secret ||
+      process.env.SWITCHCONVO_AUTH_SECRET ||
+      process.env.BRAINER_AUTH_SECRET ||
+      '';
     this.secretConfigured = Boolean(explicitSecret);
     this.secret = explicitSecret || crypto.randomBytes(32).toString('hex');
 
-    this.pin = options.pin !== undefined ? options.pin : (process.env.BRAINER_PIN || '');
+    this.pin =
+      options.pin !== undefined
+        ? options.pin
+        : (process.env.SWITCHCONVO_PIN || process.env.BRAINER_PIN || '');
     this.staticToken = options.staticToken !== undefined
       ? options.staticToken
-      : (process.env.BRAINER_ACCESS_TOKEN || '');
+      : (process.env.SWITCHCONVO_ACCESS_TOKEN || process.env.BRAINER_ACCESS_TOKEN || '');
     this.requireAuth = options.requireAuth !== undefined
       ? Boolean(options.requireAuth)
-      : process.env.BRAINER_NO_AUTH !== '1';
+      : (process.env.SWITCHCONVO_NO_AUTH !== '1' && process.env.BRAINER_NO_AUTH !== '1');
 
     this.accessTokenTtlSec =
-      Number(options.accessTokenTtlSec || process.env.BRAINER_ACCESS_TOKEN_TTL_SEC) ||
+      Number(
+        options.accessTokenTtlSec ||
+          process.env.SWITCHCONVO_ACCESS_TOKEN_TTL_SEC ||
+          process.env.BRAINER_ACCESS_TOKEN_TTL_SEC
+      ) ||
       DEFAULT_ACCESS_TOKEN_TTL_SEC;
     this.refreshTokenTtlSec =
-      Number(options.refreshTokenTtlSec || process.env.BRAINER_REFRESH_TOKEN_TTL_SEC) ||
+      Number(
+        options.refreshTokenTtlSec ||
+          process.env.SWITCHCONVO_REFRESH_TOKEN_TTL_SEC ||
+          process.env.BRAINER_REFRESH_TOKEN_TTL_SEC
+      ) ||
       DEFAULT_REFRESH_TOKEN_TTL_SEC;
 
     // Optional Upstream Social OAuth 2.0 Providers (Google & GitHub)
@@ -191,7 +206,11 @@ class AuthManager {
     this.githubClientId = options.githubClientId || process.env.GITHUB_CLIENT_ID || '';
     this.githubClientSecret = options.githubClientSecret || process.env.GITHUB_CLIENT_SECRET || '';
 
-    const rawAllowedEmails = options.allowedEmails || process.env.BRAINER_ALLOWED_EMAILS || '';
+    const rawAllowedEmails =
+      options.allowedEmails ||
+      process.env.SWITCHCONVO_ALLOWED_EMAILS ||
+      process.env.BRAINER_ALLOWED_EMAILS ||
+      '';
     this.allowedEmails = new Set(
       String(rawAllowedEmails)
         .split(',')
@@ -361,7 +380,7 @@ class AuthManager {
 
   getBrowserSession(req) {
     const cookies = parseCookies(req);
-    const raw = cookies.get(SESSION_COOKIE_NAME);
+    const raw = cookies.get(SESSION_COOKIE_NAME) || cookies.get('brainer_session');
     if (!raw) return null;
     const claims = this.verifySignedToken(raw);
     if (!claims || claims.kind !== 'browser_session' || !claims.sub) return null;
@@ -461,7 +480,7 @@ class AuthManager {
       status: 200,
       body: {
         resource: `${baseUrl}/mcp`,
-        resource_name: 'SwitchConvo / Brainer MCP Server',
+        resource_name: 'SwitchConvo MCP Server',
         authorization_servers: [baseUrl],
         bearer_methods_supported: ['header'],
         scopes_supported: SUPPORTED_SCOPES
@@ -506,7 +525,7 @@ class AuthManager {
     const nowSec = Math.floor(Date.now() / 1000);
     // Stateless HMAC-signed client_id so Vercel multi-instance deployments verify redirect_uris without shared RAM
     const clientId =
-      'brainer_' +
+      'switchconvo_' +
       this.signToken({
         kind: 'oauth_client',
         name: clientName,
@@ -531,8 +550,14 @@ class AuthManager {
     if (!isSafeRedirectUri(redirectUri)) {
       return { ok: false, error: 'Invalid or unsafe redirect_uri' };
     }
-    if (clientId && clientId.startsWith('brainer_')) {
-      const signedPart = clientId.slice('brainer_'.length);
+    const prefix =
+      clientId && clientId.startsWith('switchconvo_')
+        ? 'switchconvo_'
+        : clientId && clientId.startsWith('brainer_')
+          ? 'brainer_'
+          : '';
+    if (prefix) {
+      const signedPart = clientId.slice(prefix.length);
       const decoded = this.verifySignedToken(signedPart);
       if (decoded && decoded.kind === 'oauth_client' && Array.isArray(decoded.uris)) {
         if (!decoded.uris.includes(redirectUri)) {
@@ -709,7 +734,7 @@ class AuthManager {
       <input id="workspace" name="workspace" type="text" maxlength="120" value="${escapeHtml(workspace)}" placeholder="e.g. you@gmail.com or personal" />
       ${
         requiresPin
-          ? '<label for="pin">Personal Access PIN</label><input id="pin" name="pin" type="password" placeholder="Enter your BRAINER_PIN" required autofocus />'
+          ? '<label for="pin">Personal Access PIN</label><input id="pin" name="pin" type="password" placeholder="Enter your SWITCHCONVO_PIN" required autofocus />'
           : ''
       }
       <label class="check-row"><input type="checkbox" name="auto_approve" value="1" checked /> Keep me signed in &amp; auto-approve AI connectors for 30 days</label>
@@ -721,7 +746,7 @@ class AuthManager {
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Authorize SwitchConvo (Brainer MCP)</title>
+  <title>Authorize SwitchConvo MCP</title>
   <style>
     body { margin:0; font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; background:#090d16; color:#eef2f8; display:flex; align-items:center; justify-content:center; min-height:100vh; padding:16px; }
     .card { width:100%; max-width:440px; background:#121927; border:1px solid #24324a; border-radius:18px; padding:26px; box-shadow:0 20px 50px rgba(0,0,0,.55); }
@@ -1040,7 +1065,7 @@ class AuthManager {
       const ghHeaders = {
         Authorization: `Bearer ${tokenData.access_token}`,
         Accept: 'application/vnd.github+json',
-        'User-Agent': 'SwitchConvo-Brainer-MCP/2.1'
+        'User-Agent': 'SwitchConvo-MCP/2.1'
       };
       const userRes = await fetch('https://api.github.com/user', { headers: ghHeaders });
       if (!userRes.ok) {
@@ -1301,11 +1326,11 @@ class AuthManager {
     if (!this.pin) {
       return {
         status: 403,
-        body: { error: 'pin_not_configured', message: 'Set BRAINER_PIN on the server to mint personal access tokens.' }
+        body: { error: 'pin_not_configured', message: 'Set SWITCHCONVO_PIN on the server to mint personal access tokens.' }
       };
     }
     if (!timingSafeEqualStr(String(pin || ''), this.pin)) {
-      return { status: 403, body: { error: 'invalid_pin', message: 'Invalid BRAINER_PIN.' } };
+      return { status: 403, body: { error: 'invalid_pin', message: 'Invalid SWITCHCONVO_PIN.' } };
     }
     const nowSec = Math.floor(Date.now() / 1000);
     const identity = resolveUserIdentity(workspace);

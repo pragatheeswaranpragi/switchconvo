@@ -91,7 +91,7 @@ export default function Navbar({ currentPage, onNavigate }) {
               SwitchConvo
             </span>
             <span className="hidden sm:inline-flex items-center rounded-full bg-black/[0.05] border border-black/[0.06] px-2 py-0.5 text-[10px] font-medium text-[#6E6E73]">
-              v2.1
+              v1.0
             </span>
           </div>
         </button>
@@ -112,9 +112,8 @@ export default function Navbar({ currentPage, onNavigate }) {
                     e.preventDefault();
                     onNavigate(tab.path);
                   }}
-                  className={`relative inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors ${
-                    isActive ? 'text-[#1D1D1F]' : 'text-[#6E6E73] hover:text-[#1D1D1F]'
-                  }`}
+                  className={`relative inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors ${isActive ? 'text-[#1D1D1F]' : 'text-[#6E6E73] hover:text-[#1D1D1F]'
+                    }`}
                 >
                   {isActive && (
                     <motion.span
@@ -124,9 +123,8 @@ export default function Navbar({ currentPage, onNavigate }) {
                     />
                   )}
                   <Icon
-                    className={`relative z-10 h-3.5 w-3.5 ${
-                      isActive ? 'text-[#007AFF]' : 'text-[#86868B]'
-                    }`}
+                    className={`relative z-10 h-3.5 w-3.5 ${isActive ? 'text-[#007AFF]' : 'text-[#86868B]'
+                      }`}
                   />
                   <span className="relative z-10">{tab.label}</span>
                 </a>
@@ -145,11 +143,10 @@ export default function Navbar({ currentPage, onNavigate }) {
                   key={item.id}
                   type="button"
                   onClick={() => handleSectionClick(item.id)}
-                  className={`rounded-full px-2.5 py-1 text-xs font-medium transition-colors ${
-                    active
+                  className={`rounded-full px-2.5 py-1 text-xs font-medium transition-colors ${active
                       ? 'bg-[#007AFF]/10 text-[#0066CC]'
                       : 'text-[#6E6E73] hover:text-[#1D1D1F] hover:bg-black/[0.04]'
-                  }`}
+                    }`}
                 >
                   {item.label}
                 </button>
@@ -215,11 +212,10 @@ export default function Navbar({ currentPage, onNavigate }) {
                       setMobileOpen(false);
                       onNavigate(tab.path);
                     }}
-                    className={`inline-flex items-center justify-center gap-1.5 rounded-xl py-2 text-xs font-semibold transition-colors ${
-                      isActive
+                    className={`inline-flex items-center justify-center gap-1.5 rounded-xl py-2 text-xs font-semibold transition-colors ${isActive
                         ? 'bg-white text-[#007AFF] shadow-sm border border-black/[0.06]'
                         : 'text-[#6E6E73]'
-                    }`}
+                      }`}
                   >
                     <Icon className="h-3.5 w-3.5" />
                     <span>{tab.label}</span>

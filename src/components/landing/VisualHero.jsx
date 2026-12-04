@@ -491,7 +491,7 @@ export default function VisualHero({ health, onNavigate }) {
                       <span className="font-mono text-[10px] text-[#6E6E73]">{route.turns}</span>
                     </div>
                     <div className="mt-2 rounded-xl bg-black/[0.03] px-3 py-1.5 text-xs font-medium text-[#1D1D1F]">
-                      “Brainer grab this as <span className="font-mono text-[#0066CC]">{route.slot}</span>”
+                      “convo grab this as <span className="font-mono text-[#0066CC]">{route.slot}</span>”
                     </div>
                   </motion.div>
 

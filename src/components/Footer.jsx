@@ -26,7 +26,7 @@ export default function Footer({ onNavigate }) {
               Antigravity.
             </p>
             <div className="text-[11px] font-mono text-[#86868B]">
-              Brainer Engine v{APP_VERSION} · MCP {PROTOCOL_VERSION}
+              SwitchConvo Engine v{APP_VERSION} · MCP {PROTOCOL_VERSION}
             </div>
           </div>
 

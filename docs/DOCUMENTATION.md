@@ -1,6 +1,6 @@
-# SwitchConvo (Brainer v2.1) — Architecture & Engineering Documentation
+# SwitchConvo v2.1 — Architecture & Engineering Documentation
 
-**SwitchConvo (`brainer-ai-plugin` v2.1.0)** is a zero-dependency, cloud-native **Remote Streamable HTTP MCP** server engineered for secure, conversation-only handoff across **Claude**, **Gemini**, **ChatGPT**, **Cursor**, and **Antigravity**.
+**SwitchConvo (`switchconvo-mcp` v2.1.0)** is a zero-dependency, cloud-native **Remote Streamable HTTP MCP** server engineered for secure, conversation-only handoff across **Claude**, **Gemini**, **ChatGPT**, **Cursor**, and **Antigravity**.
 
 ---
 
@@ -14,8 +14,8 @@ flowchart LR
         I["Antigravity / Cursor / ChatGPT"]
     end
 
-    subgraph Edge["Serverless / HTTP Edge"]
-        V["Vercel (api/index.js) / Node HTTP (server/server.js)"]
+    subgraph Edge["Cloud Run / HTTP Edge"]
+        V["Google Cloud Run (Dockerfile) / Node HTTP (server/server.js)"]
         RL["SlidingWindowRateLimiter + Security Headers"]
     end
 
@@ -27,7 +27,7 @@ flowchart LR
 
     subgraph MCP["MCP 2025-06-18 Engine"]
         H["McpHandler (/mcp)"]
-        T["5 Tools + 3 Prompts + brainer:// Resources"]
+        T["5 Tools + 3 Prompts + switchconvo:// Resources"]
         Core["handoff-core.js (Isolation, Artifacts & Merge)"]
     end
 
@@ -55,17 +55,17 @@ flowchart LR
    * Exposes `/.well-known/oauth-protected-resource`, `/.well-known/oauth-authorization-server`, and `/.well-known/openid-configuration`.
 2. **Stateless HMAC Dynamic Client Registration (`POST /oauth/register`, RFC 7591)**:
    * Validates every `redirect_uri` (`isSafeRedirectUri`) to block `javascript:`, `data:`, `file:`, and non-localhost plaintext `http:` open redirects.
-   * Encodes allowed `redirect_uris` inside an HMAC-SHA256 signed `client_id` (`brainer_<jwt>`) so separate Vercel serverless instances enforce strict `redirect_uri` binding with zero shared memory.
+   * Encodes allowed `redirect_uris` inside an HMAC-SHA256 signed `client_id` (`switchconvo_<jwt>`) so separate serverless instances enforce strict `redirect_uri` binding with zero shared memory.
 3. **Authorization Code + PKCE (`S256`) + CSRF Defense**:
    * Consent forms embed an HMAC-signed `csrf_token` bound to `(client_id, redirect_uri, state)` and check `Sec-Fetch-Site`.
    * Authorization codes (`bcode_<jwt>`) have a 5-minute TTL and atomic replay protection (`consumeOnce` via Redis `SET ... NX EX`).
 4. **Long-Lived Tokens, Refresh Rotation & RFC 7009 Revocation**:
-   * Access tokens live for **30 days** (`BRAINER_ACCESS_TOKEN_TTL_SEC`) and refresh tokens for **180 days** (`BRAINER_REFRESH_TOKEN_TTL_SEC`), preventing frequent re-authentication prompts in Claude and Gemini.
+   * Access tokens live for **30 days** (`SWITCHCONVO_ACCESS_TOKEN_TTL_SEC`) and refresh tokens for **180 days** (`SWITCHCONVO_REFRESH_TOKEN_TTL_SEC`), preventing frequent re-authentication prompts in Claude and Gemini.
    * `POST /oauth/token` supports both `grant_type=authorization_code` and `grant_type=refresh_token` with strict refresh-token rotation.
    * `POST /oauth/revoke` revokes access or refresh tokens across instances via Redis.
    * `GET /oauth/userinfo` returns the authenticated user's `{ sub, name, email, provider, scope }`.
-5. **30-Day Browser SSO Session (`brainer_session`) & 0-Click Re-Auth**:
-   * Signing in once (via Google, GitHub, or Email/Workspace + PIN) sets a signed `HttpOnly; SameSite=Lax; Secure` 30-day browser session cookie (`brainer_session`).
+5. **30-Day Browser SSO Session (`switchconvo_session`) & 0-Click Re-Auth**:
+   * Signing in once (via Google, GitHub, or Email/Workspace + PIN) sets a signed `HttpOnly; SameSite=Lax; Secure` 30-day browser session cookie (`switchconvo_session`).
    * Connecting a second AI app (e.g., Gemini after Claude) automatically approves and redirects (`302`) with **0 clicks and no repeated login** (`GET /oauth/session` checks status; `POST /oauth/logout` signs out).
 6. **Upstream Google & GitHub OAuth 2.0 SSO & Per-User Isolation**:
    * `/oauth/login/google` & `/oauth/callback/google` (OIDC `userinfo` verified email)
@@ -80,7 +80,7 @@ flowchart LR
 ## 3. Encrypted Storage & Quota Management (`server/store.js`)
 
 * **AES-256-GCM Encryption at Rest**:
-  * When `BRAINER_AUTH_SECRET` (or `BRAINER_ENCRYPTION_KEY`) is set, each user's slot bucket is encrypted with **AES-256-GCM** (96-bit random IV + 128-bit authentication tag) using a per-user key derived via `crypto.hkdfSync('sha256', secret, salt, 'brainer:slot:<userId>', 32)`.
+  * When `SWITCHCONVO_AUTH_SECRET` (or `SWITCHCONVO_ENCRYPTION_KEY`) is set, each user's slot bucket is encrypted with **AES-256-GCM** (96-bit random IV + 128-bit authentication tag) using a per-user key derived via `crypto.hkdfSync('sha256', secret, salt, 'switchconvo:slot:<userId>', 32)`.
   * Transparently reads legacy plaintext JSON records and upgrades them to encrypted format on write.
 * **Per-User Quotas & Custom TTLs**:
   * Enforces a maximum of 50 active slots per user (evicting oldest slots first) and configurable per-grab TTL (`ttl_hours` from 5 minutes up to 7 days, default 24 hours).
@@ -89,6 +89,9 @@ flowchart LR
 
 ## 4. Rich Handoff Capabilities (`shared/handoff-core.js` & `server/mcp-tools.js`)
 
+* **Natural Commands**:
+  * **`"convo grab this"`** (or `"convo grab this as <slot>"`) — invokes `grab_conversation`
+  * **`"convo continue"`** (or `"convo continue <slot>"`) — invokes `continue_conversation`
 * **5 MCP Tools**:
   1. `grab_conversation` — captures `messages`, verbatim `artifacts` (`name`, `language`, `description`, `content`), `decisions`, `tags`, `current_state`, `open_question`, `ttl_hours`, and `mode` (`overwrite` | `append`).
   2. `continue_conversation` — builds a strictly scoped continuation prompt with isolation rules, pinned code artifacts, decisions, and revision history.
@@ -97,5 +100,5 @@ flowchart LR
   5. `drop_conversation` — deletes a specific slot or `"all"`.
 * **Multi-Hop Lineage (`mode: "append"`)**:
   * Appending from Claude → Gemini → Claude increments `revision` (`v1`, `v2`, `v3`), deduplicates decisions/tags, updates artifacts by filename, and records `handoffChain`.
-* **MCP Resources (`brainer://slots/{slot}`)**:
+* **MCP Resources (`switchconvo://slots/{slot}`)**:
   * Exposes `resources/list`, `resources/templates/list`, and `resources/read` so IDE/desktop MCP clients can attach any grabbed conversation slot directly as a resource.

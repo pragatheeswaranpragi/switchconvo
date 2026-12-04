@@ -3,9 +3,9 @@ const Core = require('../shared/handoff-core');
 const TOOLS = [
   {
     name: 'grab_conversation',
-    title: 'Brainer Grab This',
+    title: 'SwitchConvo Grab This',
     description:
-      'Unique command: "Brainer grab this" (or "Brainer grab this as <slot>"). Saves ONLY the current conversation — including recent messages, code/file artifacts, and key decisions — so it can be continued in another AI (Claude, Gemini, ChatGPT, Cursor, or Antigravity, on web, desktop, or mobile). Trigger ONLY when the user invokes the Brainer grab command. IMPORTANT: Include ONLY messages and active state from the CURRENT conversation — do NOT include unrelated global memory, user profile facts, or other chats.',
+      'Unique command: "convo grab this" (or "convo grab this as <slot>"). Saves ONLY the current conversation — including recent messages, code/file artifacts, and key decisions — so it can be continued in another AI (Claude, Gemini, ChatGPT, Cursor, or Antigravity, on web, desktop, or mobile). Trigger ONLY when the user invokes the "convo grab this" command. IMPORTANT: Include ONLY messages and active state from the CURRENT conversation — do NOT include unrelated global memory, user profile facts, or other chats.',
     annotations: {
       readOnlyHint: false,
       destructiveHint: false,
@@ -90,9 +90,9 @@ const TOOLS = [
   },
   {
     name: 'continue_conversation',
-    title: 'Brainer Continue',
+    title: 'SwitchConvo Continue',
     description:
-      'Unique command: "Brainer continue" (or "Brainer continue <slot>"). Retrieves a previously grabbed conversation and continues ONLY that conversation here (without pulling in unrelated external memory). Trigger ONLY when the user says "Brainer continue" (do NOT trigger on plain "continue" without "Brainer").',
+      'Unique command: "convo continue" (or "convo continue <slot>"). Retrieves a previously grabbed conversation and continues ONLY that conversation here (without pulling in unrelated external memory). Trigger ONLY when the user says "convo continue" (do NOT trigger on plain "continue" without "convo").',
     annotations: {
       readOnlyHint: true,
       destructiveHint: false,
@@ -186,7 +186,7 @@ const TOOLS = [
 const PROMPTS = [
   {
     name: 'grab',
-    title: 'Brainer grab this',
+    title: 'convo grab this',
     description: 'Package ONLY the current conversation (no external memory) to continue on Claude, Gemini, or another AI.',
     arguments: [
       {
@@ -198,7 +198,7 @@ const PROMPTS = [
   },
   {
     name: 'continue',
-    title: 'Brainer continue',
+    title: 'convo continue',
     description: 'Resume the grabbed conversation right where it left off without unrelated memory.',
     arguments: [
       {
@@ -210,7 +210,7 @@ const PROMPTS = [
   },
   {
     name: 'search',
-    title: 'Brainer search slots',
+    title: 'convo search slots',
     description: 'Search saved conversation slots by keyword or tag.',
     arguments: [
       {
@@ -287,7 +287,7 @@ async function executeTool(store, userId, name, args = {}) {
             {
               type: 'text',
               text:
-                'No grabbed conversation found. On Claude or Gemini (web or mobile), first say "Brainer grab this", then come back and say "Brainer continue".'
+                'No grabbed conversation found. On Claude or Gemini (web or mobile), first say "convo grab this", then come back and say "convo continue".'
             }
           ]
         };

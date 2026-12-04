@@ -2,7 +2,7 @@
   if (typeof module === 'object' && module.exports) {
     module.exports = factory();
   } else {
-    root.BrainerCore = factory();
+    root.SwitchConvoCore = factory();
   }
 })(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
@@ -375,7 +375,7 @@
       `Grabbed ${payload.messageCount} message${payload.messageCount === 1 ? '' : 's'}${artifactNote} from ${sourceLabel}${titlePart} ` +
       `into slot "${payload.slot}"${revNote} (conversation-only, no external memory).\n\n` +
       `To continue in ${otherTarget} (Web or Mobile App), open a chat and say: ` +
-      (payload.slot === DEFAULT_SLOT ? `"Brainer continue"` : `"Brainer continue ${payload.slot}"`)
+      (payload.slot === DEFAULT_SLOT ? `"convo continue"` : `"convo continue ${payload.slot}"`)
     );
   }
 

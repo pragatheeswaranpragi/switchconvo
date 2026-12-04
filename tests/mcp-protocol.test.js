@@ -3,12 +3,12 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { createBrainerServer } = require('../server/server');
+const { createSwitchConvoServer } = require('../server/server');
 const { SlotStore, RedisSlotStore } = require('../server/store');
 
 function startTestServer(options = {}) {
   return new Promise((resolve) => {
-    const server = createBrainerServer({
+    const server = createSwitchConvoServer({
       storePath: null,
       authOptions: { requireAuth: false },
       ...options
@@ -162,14 +162,14 @@ test('Streamable HTTP MCP full lifecycle: initialize -> grab -> append -> search
   // 7. MCP resources/list & resources/read
   const resList = await (await rpc(baseUrl, { jsonrpc: '2.0', id: 33, method: 'resources/list' })).json();
   assert.equal(resList.result.resources.length, 1);
-  assert.equal(resList.result.resources[0].uri, 'brainer://slots/auth-flow');
+  assert.equal(resList.result.resources[0].uri, 'switchconvo://slots/auth-flow');
 
   const resRead = await (
     await rpc(baseUrl, {
       jsonrpc: '2.0',
       id: 34,
       method: 'resources/read',
-      params: { uri: 'brainer://slots/auth-flow' }
+      params: { uri: 'switchconvo://slots/auth-flow' }
     })
   ).json();
   assert.match(resRead.result.contents[0].text, /ACCESS_TTL = 900/);
@@ -222,7 +222,7 @@ test('Streamable HTTP MCP full lifecycle: initialize -> grab -> append -> search
 });
 
 test('SlotStore encrypts data at rest with AES-256-GCM and enforces quotas', () => {
-  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'brainer-store-'));
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'switchconvo-store-'));
   const filePath = path.join(tmpDir, 'slots.json');
   const secret = 'super-secret-master-key-for-aes-gcm';
 
@@ -300,7 +300,7 @@ test('RedisSlotStore encrypts at rest, executes atomic replay guards, and manage
       messages: [{ role: 'user', content: 'Sensitive Vercel payload' }]
     });
 
-    assert.doesNotMatch(kv.get('brainer:user:u1'), /Sensitive Vercel payload/);
+    assert.doesNotMatch(kv.get('switchconvo:user:u1'), /Sensitive Vercel payload/);
 
     const got = await store.getSlot('u1', 'latest');
     assert.ok(got);

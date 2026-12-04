@@ -22,7 +22,7 @@ const PLATFORM_ICONS = {
   claude: MessageSquare,
   gemini: Sparkles,
   ide: Laptop,
-  vercel: Cloud
+  cloudrun: Cloud
 };
 
 export default function InstallationGuide({ health }) {
@@ -61,7 +61,7 @@ export default function InstallationGuide({ health }) {
             </h2>
             <p className="mt-3 text-base text-[#6E6E73]">
               Paste the SwitchConvo Streamable HTTP endpoint once — or deploy your own private
-              Vercel + Upstash Redis instance.
+              Google Cloud Run + Upstash Redis instance.
             </p>
           </div>
 

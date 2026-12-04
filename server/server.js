@@ -153,7 +153,7 @@ function buildHealthReport(auth, store) {
 
   const warnings = [];
   if (process.env.VERCEL && !authDiag.secretConfigured) {
-    warnings.push('Set BRAINER_AUTH_SECRET in Vercel Environment Variables so OAuth tokens persist across cold starts.');
+    warnings.push('Set SWITCHCONVO_AUTH_SECRET in your environment variables so OAuth tokens persist across cold starts.');
   }
   if (process.env.VERCEL && storeDiag.backend !== 'redis') {
     warnings.push('Connect Upstash Redis / Vercel KV so grabbed conversations persist across all serverless instances.');
@@ -162,7 +162,7 @@ function buildHealthReport(auth, store) {
   return {
     ok: true,
     status: warnings.length === 0 ? 'healthy' : 'needs-env-config',
-    service: 'brainer-ai-plugin',
+    service: 'switchconvo-mcp',
     version: APP_VERSION,
     protocol: 'mcp-streamable-http',
     supportedProtocolVersions: SUPPORTED_VERSIONS,
@@ -197,7 +197,7 @@ function renderDashboardHtml(baseUrl, auth, store) {
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>SwitchConvo (Brainer) — Cloud MCP Connector</title>
+  <title>SwitchConvo — Cloud MCP Connector</title>
   <style>
     :root { --bg:#090d16; --card:#121927; --border:#24324a; --text:#eef2f8; --muted:#94a3b8; }
     * { box-sizing:border-box; }
@@ -224,7 +224,7 @@ function renderDashboardHtml(baseUrl, auth, store) {
 <body>
   <main class="wrap">
     <div class="hero">
-      <h1>SwitchConvo · Brainer MCP v${APP_VERSION}</h1>
+      <h1>SwitchConvo MCP v${APP_VERSION}</h1>
       <p>Production Streamable HTTP MCP Server for Bidirectional Conversation-Only Handoff across Claude, Gemini, ChatGPT, Cursor &amp; Antigravity</p>
       <div class="badges">
         <span class="pill">Online · ${authBadge}</span>
@@ -249,7 +249,7 @@ function renderDashboardHtml(baseUrl, auth, store) {
       <ol>
         <li><strong>Claude (Web / Desktop / iOS &amp; Android):</strong> Open <em>Settings → Connectors → Add custom connector</em>, paste <code>${mcpUrl}</code>, and sign in via OAuth 2.1.</li>
         <li><strong>Gemini (Web &amp; Mobile):</strong> Open <em>Customization → Connected Services → Add custom MCP connector</em>, paste <code>${mcpUrl}</code>, and authorize.</li>
-        <li><strong>Grab &amp; Continue:</strong> Say <code>"Brainer grab this"</code> in one AI, then open the other AI and say <code>"Brainer continue"</code> — transfers messages, code artifacts, and decisions with strict isolation.</li>
+        <li><strong>Grab &amp; Continue:</strong> Say <code>"convo grab this"</code> in one AI, then open the other AI and say <code>"convo continue"</code> — transfers messages, code artifacts, and decisions with strict isolation.</li>
       </ol>
       <pre>{
   "mcpServers": {
@@ -572,20 +572,21 @@ function createRequestHandler(options = {}) {
   };
 }
 
-function createBrainerServer(options = {}) {
+function createSwitchConvoServer(options = {}) {
   return http.createServer(createRequestHandler(options));
 }
 
 if (require.main === module) {
-  const server = createBrainerServer();
+  const server = createSwitchConvoServer();
   server.listen(DEFAULT_PORT, '0.0.0.0', () => {
-    console.log(`SwitchConvo (Brainer v${APP_VERSION}) listening at http://localhost:${DEFAULT_PORT}`);
+    console.log(`SwitchConvo MCP v${APP_VERSION} listening at http://localhost:${DEFAULT_PORT}`);
     console.log(`MCP Endpoint: http://localhost:${DEFAULT_PORT}/mcp`);
   });
 }
 
 module.exports = {
   APP_VERSION,
-  createBrainerServer,
+  createSwitchConvoServer,
+  createBrainerServer: createSwitchConvoServer,
   createRequestHandler
 };

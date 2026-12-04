@@ -163,11 +163,11 @@ export default function DocumentationHub() {
                         <div className="rounded-2xl bg-[#FBFBFD] border border-black/[0.07] p-4">
                           <div className="flex items-center gap-2 text-xs font-semibold text-[#0066CC]">
                             <Server className="h-4 w-4" />
-                            <span>1. Serverless Edge (api/index.js)</span>
+                            <span>1. Cloud Run / Node HTTP (server/server.js)</span>
                           </div>
                           <p className="mt-1.5 text-xs leading-relaxed text-[#6E6E73]">
-                            Vercel serverless handler & Node HTTP server with sliding-window rate
-                            limiting (429 + Retry-After) and hardened CSP / X-Frame-Options headers.
+                            Zero-dependency Node HTTP server on Google Cloud Run (with Vercel
+                            serverless support), sliding-window rate limiting, and hardened CSP headers.
                           </p>
                         </div>
 
@@ -211,7 +211,7 @@ export default function DocumentationHub() {
                         code={`{
   "ok": true,
   "status": "healthy",
-  "service": "brainer-ai-plugin",
+  "service": "switchconvo-mcp",
   "version": "2.1.0",
   "protocol": "mcp-streamable-http",
   "supportedProtocolVersions": ["2025-06-18", "2025-03-26", "2024-11-05"],
@@ -341,7 +341,7 @@ export default function DocumentationHub() {
                         </h3>
                         <p className="mt-1.5 text-sm text-[#6E6E73]">
                           Beyond tool calls, SwitchConvo exposes slash prompts and directly attachable{' '}
-                          <code className="font-medium text-[#0066CC]">brainer://</code> resources
+                          <code className="font-medium text-[#0066CC]">switchconvo://</code> resources
                           for IDE and desktop MCP clients.
                         </p>
                       </div>
@@ -370,13 +370,13 @@ export default function DocumentationHub() {
                       <CodeBlock
                         title="Read a Grabbed Conversation as an MCP Resource"
                         language="json"
-                        code={`// 1. Discover resources via resources/list or template brainer://slots/{slot}
+                        code={`// 1. Discover resources via resources/list or template switchconvo://slots/{slot}
 {
   "jsonrpc": "2.0",
   "id": 34,
   "method": "resources/read",
   "params": {
-    "uri": "brainer://slots/auth-flow"
+    "uri": "switchconvo://slots/auth-flow"
   }
 }`}
                       />
@@ -453,7 +453,7 @@ export default function DocumentationHub() {
                           Environment Variables & Local Development
                         </h3>
                         <p className="mt-1.5 text-sm text-[#6E6E73]">
-                          Configure production variables in Vercel Dashboard or run locally with Node 18+.
+                          Configure production variables in Google Cloud Run (or Vercel) or run locally with Node 18+.
                         </p>
                       </div>
 

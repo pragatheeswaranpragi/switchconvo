@@ -1,0 +1,14 @@
+.git/
+.gcloudignore
+node_modules/
+dist/
+.vercel/
+.env
+.env.local
+.hyperframes/
+video/
+compositions/
+assets/
+data/
+*.mp4
+*.wav

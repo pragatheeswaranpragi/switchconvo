@@ -21,7 +21,7 @@ const SHOWCASE_VIEWS = [
     eyebrow: 'Conversation-Only Boundary',
     title: 'Transfer this chat. Leave global memory behind.',
     description:
-      'When you invoke "Brainer grab this", SwitchConvo captures only the active thread’s recent turns, verbatim code files, architectural decisions, and open question — with explicit isolation directives so the destination AI never bleeds unrelated personal memory.',
+      'When you invoke "convo grab this", SwitchConvo captures only the active thread’s recent turns, verbatim code files, architectural decisions, and open question — with explicit isolation directives so the destination AI never bleeds unrelated personal memory.',
     highlights: [
       'Preserves verbatim code files, SQL schemas & diffs in artifacts[]',
       'Blocks cross-chat memory pollution via strict system isolation rules',
@@ -48,7 +48,7 @@ const SHOWCASE_VIEWS = [
     highlights: [
       'mode: "append" increments revision lineage (v1 → v2 → v3)',
       'Tracks full platform chain: ["claude", "gemini", "antigravity"]',
-      'Attach directly in IDEs via brainer://slots/{slot} MCP resources'
+      'Attach directly in IDEs via switchconvo://slots/{slot} MCP resources'
     ],
     visual: {
       header: 'Slot Revision Chain · auth-flow',
@@ -57,7 +57,7 @@ const SHOWCASE_VIEWS = [
       chain: [
         { rev: 'v1', platform: 'Claude Web', detail: 'Created initial JWT refresh architecture + token.js' },
         { rev: 'v2', platform: 'Gemini Mobile', detail: 'Appended RFC 7009 revocation endpoint + security tags' },
-        { rev: 'v3', platform: 'Antigravity IDE', detail: 'Read brainer://slots/auth-flow & updated auth.test.js' }
+        { rev: 'v3', platform: 'Antigravity IDE', detail: 'Read switchconvo://slots/auth-flow & updated auth.test.js' }
       ]
     }
   },
@@ -82,7 +82,7 @@ const SHOWCASE_VIEWS = [
         { step: '1. Discovery & DCR', detail: 'HMAC-signed client_id binds redirect_uris statelessly' },
         { step: '2. Auth & PKCE S256', detail: 'Google/GitHub SSO or PIN + CSRF token verification' },
         { step: '3. Token Rotation', detail: 'Old refresh jti revoked atomically on every exchange' },
-        { step: '4. Encrypted Vault', detail: 'HKDF(BRAINER_AUTH_SECRET, acct_<sha256>) → AES-256-GCM' }
+        { step: '4. Encrypted Vault', detail: 'HKDF(SWITCHCONVO_AUTH_SECRET, acct_<sha256>) → AES-256-GCM' }
       ]
     }
   }

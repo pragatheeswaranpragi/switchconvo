@@ -22,9 +22,9 @@ const SOURCES = ['Claude', 'Gemini', 'Cursor', 'ChatGPT'];
 const TARGETS = ['Gemini', 'Claude', 'Antigravity', 'Mobile'];
 
 const STEPS = [
-  { id: 0, label: '1. Grab', subtitle: '“Brainer grab this”', color: '#D97757' },
+  { id: 0, label: '1. Grab', subtitle: '“convo grab this”', color: '#D97757' },
   { id: 1, label: '2. Encrypt Vault', subtitle: 'AES-256-GCM · HKDF', color: '#34C759' },
-  { id: 2, label: '3. Continue', subtitle: '“Brainer continue”', color: '#007AFF' }
+  { id: 2, label: '3. Continue', subtitle: '“convo continue”', color: '#007AFF' }
 ];
 
 export default function HowItWorksVisual() {
@@ -181,7 +181,7 @@ export default function HowItWorksVisual() {
 
                 <div className="space-y-2.5">
                   <div className="rounded-2xl bg-[#FBFBFD] border border-black/[0.06] px-3.5 py-2.5 text-xs font-semibold text-[#1D1D1F]">
-                    “Brainer grab this as{' '}
+                    “convo grab this as{' '}
                     <span className="text-[#0066CC] font-mono">auth-flow</span>”
                   </div>
 
@@ -290,7 +290,7 @@ export default function HowItWorksVisual() {
 
                 <div className="space-y-2.5">
                   <div className="rounded-2xl bg-[#FBFBFD] border border-black/[0.06] px-3.5 py-2.5 text-xs font-semibold text-[#1D1D1F]">
-                    “Brainer continue{' '}
+                    “convo continue{' '}
                     <span className="text-[#0066CC] font-mono">auth-flow</span>”
                   </div>
 

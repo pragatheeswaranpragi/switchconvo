@@ -73,12 +73,12 @@ class McpHandler {
               resources: { subscribe: false, listChanged: false }
             },
             serverInfo: {
-              name: 'brainer-ai-plugin',
-              title: 'SwitchConvo (Brainer) — Cross-AI Conversation Handoff',
+              name: 'switchconvo-mcp',
+              title: 'SwitchConvo — Cross-AI Conversation Handoff',
               version: '2.1.0'
             },
             instructions:
-              'Unique commands: Trigger grab_conversation when the user says "Brainer grab this" (capturing ONLY the current thread, code artifacts, and decisions — no global memory). Trigger continue_conversation when the user says "Brainer continue" (do NOT trigger on plain "continue" without "Brainer").'
+              'Unique commands: Trigger grab_conversation when the user says "convo grab this" (capturing ONLY the current thread, code artifacts, and decisions — no global memory). Trigger continue_conversation when the user says "convo continue" (do NOT trigger on plain "continue" without "convo").'
           })
         };
       }
@@ -113,7 +113,7 @@ class McpHandler {
       case 'resources/list': {
         const slots = await this.store.listSlots(userId);
         const resources = slots.map((s) => ({
-          uri: `brainer://slots/${s.slot}`,
+          uri: `switchconvo://slots/${s.slot}`,
           name: s.title ? `${s.slot} — ${s.title}` : `Slot: ${s.slot}`,
           description: `${Core.getPlatformMeta(s.sourcePlatform).label} (${s.messageCount} msgs, v${s.revision || 1})`,
           mimeType: 'text/markdown'
@@ -127,7 +127,7 @@ class McpHandler {
           response: jsonRpcResult(msg.id, {
             resourceTemplates: [
               {
-                uriTemplate: 'brainer://slots/{slot}',
+                uriTemplate: 'switchconvo://slots/{slot}',
                 name: 'Grabbed Conversation Slot',
                 description: 'Read a specific grabbed conversation slot (or "latest") as an isolated continuation markdown document.',
                 mimeType: 'text/markdown'
@@ -139,7 +139,7 @@ class McpHandler {
 
       case 'resources/read': {
         const uri = String(params.uri || '');
-        const match = uri.match(/^brainer:\/\/slots\/([^/?#]+)$/i);
+        const match = uri.match(/^(?:switchconvo|brainer):\/\/slots\/([^/?#]+)$/i);
         if (!match) {
           return { isNotification, response: jsonRpcError(msg.id, -32602, `Invalid resource URI: ${uri}`) };
         }
@@ -154,7 +154,7 @@ class McpHandler {
           response: jsonRpcResult(msg.id, {
             contents: [
               {
-                uri: `brainer://slots/${record.slot}`,
+                uri: `switchconvo://slots/${record.slot}`,
                 mimeType: 'text/markdown',
                 text
               }

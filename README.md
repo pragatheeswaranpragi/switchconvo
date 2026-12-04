@@ -1,10 +1,10 @@
-# SwitchConvo (Brainer v1) — Production Remote MCP Connector
+# SwitchConvo — Production Remote MCP Connector
 
 A **production-grade Remote Streamable HTTP MCP server** (`v2.1.0`, zero external dependencies) for **bidirectional, conversation-only handoff** across **Claude**, **Gemini**, **ChatGPT**, **Cursor**, and **Antigravity** on Web, Desktop, and Mobile apps.
 
-* **Live Cloud MCP Endpoint**: `https://switchconvo.vercel.app/mcp`
-* **In Claude (Web / Desktop / Mobile)**: Say **`"Brainer grab this"`**
-* **In Gemini (Web / Mobile)**: Say **`"Brainer continue"`**
+* **Live Cloud MCP Endpoint**: `https://switchconvo-342930770242.us-central1.run.app/mcp`
+* **In Claude (Web / Desktop / Mobile)**: Say **`"convo grab this"`**
+* **In Gemini (Web / Mobile)**: Say **`"convo continue"`**
 * Transfers **only that specific conversation** — recent turns, verbatim code/file artifacts, architectural decisions, and open questions — with **AES-256-GCM encryption at rest** and strict isolation directives so unrelated global memory is never imported.
 
 ---
@@ -27,24 +27,24 @@ A **production-grade Remote Streamable HTTP MCP server** (`v2.1.0`, zero externa
   * `search_conversations` — searches active slots by keyword or `#tag`
   * `list_grabbed_conversations` & `drop_conversation`
   * **MCP Prompts**: `/grab`, `/continue`, `/search`
-  * **MCP Resources**: `brainer://slots/{slot}` (`resources/list`, `resources/templates/list`, `resources/read`)
+  * **MCP Resources**: `switchconvo://slots/{slot}` (`resources/list`, `resources/templates/list`, `resources/read`)
 
 ---
 
-## Connect `https://switchconvo.vercel.app/mcp`
+## Connect `https://switchconvo-342930770242.us-central1.run.app/mcp`
 
 1. **Claude (Web / Desktop / iOS & Android)**:
    * Open **Settings → Connectors → Add custom connector**
-   * Paste `https://switchconvo.vercel.app/mcp` and sign in via Google/GitHub OAuth or PIN.
+   * Paste `https://switchconvo-342930770242.us-central1.run.app/mcp` and sign in via Google/GitHub OAuth or PIN.
 2. **Gemini (Web / Mobile)**:
    * Open **Customization → Connected Services → Add custom MCP connector**
-   * Paste `https://switchconvo.vercel.app/mcp` and authorize with the same account/workspace.
+   * Paste `https://switchconvo-342930770242.us-central1.run.app/mcp` and authorize with the same account/workspace.
 3. **Antigravity / Cursor / Claude Desktop (`mcp_config.json`)**:
    ```json
    {
      "mcpServers": {
        "switchconvo": {
-         "url": "https://switchconvo.vercel.app/mcp"
+         "url": "https://switchconvo-342930770242.us-central1.run.app/mcp"
        }
      }
    }
@@ -52,23 +52,25 @@ A **production-grade Remote Streamable HTTP MCP server** (`v2.1.0`, zero externa
 
 ---
 
-## Environment Variables (Vercel / Docker / Local)
+## Environment Variables (Google Cloud Run / Docker / Local)
 
 | Variable | Default | Purpose |
 | :--- | :--- | :--- |
-| `BRAINER_AUTH_SECRET` | *(random per boot)* | **Required on Vercel.** Master secret for HMAC-SHA256 OAuth tokens & AES-256-GCM encryption at rest |
-| `BRAINER_PIN` | *(empty)* | Personal PIN for `/oauth/authorize` & `/oauth/personal-token` |
+| `SWITCHCONVO_AUTH_SECRET` | *(random per boot)* | **Required in production.** Master secret for HMAC-SHA256 OAuth tokens & AES-256-GCM encryption at rest |
+| `SWITCHCONVO_ENCRYPTION_KEY` | *(falls back to auth secret)* | Optional dedicated key for HKDF-SHA256 AES-256-GCM slot encryption |
+| `SWITCHCONVO_TTL_HOURS` | `24` | Default slot auto-expiration TTL in hours (max `168`) |
+| `SWITCHCONVO_PIN` | *(empty)* | Personal PIN for `/oauth/authorize` & `/oauth/personal-token` |
 | `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | *(optional)* | Enables **Continue with Google** OAuth 2.0 SSO on `/oauth/authorize` |
 | `GITHUB_CLIENT_ID` / `GITHUB_CLIENT_SECRET` | *(optional)* | Enables **Continue with GitHub** OAuth 2.0 SSO on `/oauth/authorize` |
-| `BRAINER_ALLOWED_EMAILS` | *(optional)* | Comma-separated allowlist of verified emails permitted via Google/GitHub SSO |
+| `SWITCHCONVO_ALLOWED_EMAILS` | *(optional)* | Comma-separated allowlist of verified emails permitted via Google/GitHub SSO |
 | `UPSTASH_REDIS_REST_URL` / `KV_REST_API_URL` | *(optional)* | Upstash Redis / Vercel KV REST URL for persistent serverless storage |
 | `UPSTASH_REDIS_REST_TOKEN` / `KV_REST_API_TOKEN` | *(optional)* | Upstash Redis / Vercel KV REST bearer token |
-| `BRAINER_ACCESS_TOKEN` | *(optional)* | Static Bearer token (also enables `/mcp/<token>`) |
+| `SWITCHCONVO_ACCESS_TOKEN` | *(optional)* | Static Bearer token (also enables `/mcp/<token>`) |
 | `PORT` | `3847` | Local/Docker HTTP port |
 
 For complete architecture and deployment details:
-* [Full Engineering Documentation](file:///D:/Projects/brainer/docs/DOCUMENTATION.md)
-* [Vercel & OAuth Setup Guide](file:///D:/Projects/brainer/docs/INSTALLATION.md)
+* [Full Engineering Documentation](docs/DOCUMENTATION.md)
+* [Cloud Run & OAuth Setup Guide](docs/INSTALLATION.md)
 
 ---
 

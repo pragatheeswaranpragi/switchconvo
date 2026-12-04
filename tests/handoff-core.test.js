@@ -100,12 +100,12 @@ test('buildContinuationPrompt respects maxTurns slicing and unanswered user turn
   assert.match(prompt, /has not been answered yet/);
 });
 
-test('formatGrabConfirmation guides user to say Brainer continue on target AI', () => {
+test('formatGrabConfirmation guides user to say convo continue on target AI', () => {
   const payload = Core.createHandoffPayload({
     sourcePlatform: 'claude',
     messages: [{ role: 'user', content: 'Hi' }]
   });
   const msg = Core.formatGrabConfirmation(payload);
   assert.match(msg, /Grabbed 1 message from Claude/);
-  assert.match(msg, /To continue in Gemini.*say: "Brainer continue"/);
+  assert.match(msg, /To continue in Gemini.*say: "convo continue"/);
 });

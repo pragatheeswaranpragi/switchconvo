@@ -211,7 +211,7 @@ export default function RealTimeProblems() {
                             <span>1. Claude</span>
                           </span>
                           <span className="rounded-full bg-[#007AFF]/[0.09] px-2.5 py-0.5 font-mono text-[10px] font-semibold text-[#0066CC]">
-                            “Brainer grab this”
+                            “convo grab this”
                           </span>
                         </div>
                         <div className="flex flex-wrap gap-1.5 font-mono text-[10px]">
@@ -253,7 +253,7 @@ export default function RealTimeProblems() {
                             <span>2. Gemini</span>
                           </span>
                           <span className="rounded-full bg-[#34C759]/12 px-2.5 py-0.5 font-mono text-[10px] font-semibold text-[#1E7E34]">
-                            “Brainer continue”
+                            “convo continue”
                           </span>
                         </div>
                         <div className="flex items-center justify-between rounded-xl bg-[#007AFF]/[0.06] border border-[#007AFF]/12 px-3 py-2 font-mono text-[11px] text-[#1D1D1F]">

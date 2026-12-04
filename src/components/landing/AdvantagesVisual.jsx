@@ -32,7 +32,7 @@ const CONSTELLATION_NODES = [
 const LINEAGE_HOPS = [
   { rev: 'v1', ai: 'Claude', detail: 'Architecture + token.js pinned', slot: 'auth-flow' },
   { rev: 'v2', ai: 'Gemini', detail: 'append · Edge cases + RFC 7009', slot: 'auth-flow' },
-  { rev: 'v3', ai: 'Antigravity', detail: 'brainer://slots/auth-flow in IDE', slot: 'auth-flow' }
+  { rev: 'v3', ai: 'Antigravity', detail: 'switchconvo://slots/auth-flow in IDE', slot: 'auth-flow' }
 ];
 
 const TTL_PROFILES = {

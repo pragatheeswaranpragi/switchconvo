@@ -9,13 +9,13 @@ const MAX_TTL_MS = 7 * 24 * 60 * 60 * 1000; // 7 days
 const MIN_TTL_MS = 5 * 60 * 1000; // 5 minutes
 const DEFAULT_MAX_SLOTS_PER_USER = 50;
 
-function deriveUserCipherKey(masterSecret, userId) {
+function deriveUserCipherKey(masterSecret, userId, legacy = false) {
   return Buffer.from(
     crypto.hkdfSync(
       'sha256',
       Buffer.from(String(masterSecret), 'utf8'),
-      Buffer.from('brainer-storage-salt-v2', 'utf8'),
-      Buffer.from(`brainer:slot:${String(userId || 'default')}`, 'utf8'),
+      Buffer.from(legacy ? 'brainer-storage-salt-v2' : 'switchconvo-storage-salt-v2', 'utf8'),
+      Buffer.from(`${legacy ? 'brainer' : 'switchconvo'}:slot:${String(userId || 'default')}`, 'utf8'),
       32
     )
   );
@@ -44,8 +44,8 @@ function decryptBucketPayload(storedObj, masterSecret, userId) {
     return storedObj;
   }
   if (!masterSecret) return null;
-  try {
-    const key = deriveUserCipherKey(masterSecret, userId);
+  const tryDecrypt = (legacy) => {
+    const key = deriveUserCipherKey(masterSecret, userId, legacy);
     const iv = Buffer.from(String(storedObj.iv || ''), 'base64url');
     const tag = Buffer.from(String(storedObj.tag || ''), 'base64url');
     const ciphertext = Buffer.from(String(storedObj.data || ''), 'base64url');
@@ -53,8 +53,15 @@ function decryptBucketPayload(storedObj, masterSecret, userId) {
     decipher.setAuthTag(tag);
     const decrypted = Buffer.concat([decipher.update(ciphertext), decipher.final()]);
     return JSON.parse(decrypted.toString('utf8'));
+  };
+  try {
+    return tryDecrypt(false);
   } catch (_err) {
-    return null;
+    try {
+      return tryDecrypt(true);
+    } catch (_legacyErr) {
+      return null;
+    }
   }
 }
 
@@ -72,18 +79,25 @@ class SlotStore {
   constructor(options = {}) {
     if (options.filePath === undefined) {
       this.filePath = process.env.VERCEL
-        ? path.join(os.tmpdir(), 'brainer-slots.json')
+        ? path.join(os.tmpdir(), 'switchconvo-slots.json')
         : path.join(__dirname, '..', 'data', 'slots.json');
     } else {
       this.filePath = options.filePath;
     }
-    this.ttlMs = Number(options.ttlMs) > 0 ? Number(options.ttlMs) : DEFAULT_TTL_MS;
+    const envTtlMs = resolveTtlMs(process.env.SWITCHCONVO_TTL_HOURS, DEFAULT_TTL_MS);
+    this.ttlMs = Number(options.ttlMs) > 0 ? Number(options.ttlMs) : envTtlMs;
     this.maxSlotsPerUser =
       Number(options.maxSlotsPerUser) > 0 ? Number(options.maxSlotsPerUser) : DEFAULT_MAX_SLOTS_PER_USER;
     this.encryptionSecret =
       options.encryptionSecret !== undefined
         ? String(options.encryptionSecret || '')
-        : String(process.env.BRAINER_ENCRYPTION_KEY || process.env.BRAINER_AUTH_SECRET || '');
+        : String(
+            process.env.SWITCHCONVO_ENCRYPTION_KEY ||
+              process.env.SWITCHCONVO_AUTH_SECRET ||
+              process.env.BRAINER_ENCRYPTION_KEY ||
+              process.env.BRAINER_AUTH_SECRET ||
+              ''
+          );
 
     this.users = new Map(); // userId -> { lastSlot: string|null, slots: Map<string, record> }
     this.onceKeys = new Map(); // key -> expiresAtMs
@@ -343,14 +357,21 @@ class RedisSlotStore {
       process.env.KV_REST_API_TOKEN ||
       process.env.UPSTASH_REDIS_REST_TOKEN ||
       '';
-    this.ttlMs = Number(options.ttlMs) > 0 ? Number(options.ttlMs) : DEFAULT_TTL_MS;
+    const envTtlMs = resolveTtlMs(process.env.SWITCHCONVO_TTL_HOURS, DEFAULT_TTL_MS);
+    this.ttlMs = Number(options.ttlMs) > 0 ? Number(options.ttlMs) : envTtlMs;
     this.maxSlotsPerUser =
       Number(options.maxSlotsPerUser) > 0 ? Number(options.maxSlotsPerUser) : DEFAULT_MAX_SLOTS_PER_USER;
     this.encryptionSecret =
       options.encryptionSecret !== undefined
         ? String(options.encryptionSecret || '')
-        : String(process.env.BRAINER_ENCRYPTION_KEY || process.env.BRAINER_AUTH_SECRET || '');
-    this.prefix = options.prefix || 'brainer:user:';
+        : String(
+            process.env.SWITCHCONVO_ENCRYPTION_KEY ||
+              process.env.SWITCHCONVO_AUTH_SECRET ||
+              process.env.BRAINER_ENCRYPTION_KEY ||
+              process.env.BRAINER_AUTH_SECRET ||
+              ''
+          );
+    this.prefix = options.prefix || 'switchconvo:user:';
   }
 
   getDiagnostics() {
@@ -537,20 +558,20 @@ class RedisSlotStore {
   }
 
   async consumeOnce(key, ttlSec = 300) {
-    const redisKey = `brainer:once:${String(key)}`;
+    const redisKey = `switchconvo:once:${String(key)}`;
     const res = await this._cmd(['SET', redisKey, '1', 'NX', 'EX', Math.max(1, Math.ceil(ttlSec))]);
     return res === 'OK';
   }
 
   async revokeTokenId(jti, ttlSec = 30 * 24 * 3600) {
     if (!jti) return;
-    const redisKey = `brainer:revoked:${String(jti)}`;
+    const redisKey = `switchconvo:revoked:${String(jti)}`;
     await this._cmd(['SET', redisKey, '1', 'EX', Math.max(60, Math.ceil(ttlSec))]);
   }
 
   async isTokenRevoked(jti) {
     if (!jti) return false;
-    const redisKey = `brainer:revoked:${String(jti)}`;
+    const redisKey = `switchconvo:revoked:${String(jti)}`;
     const res = await this._cmd(['GET', redisKey]);
     return Boolean(res);
   }
