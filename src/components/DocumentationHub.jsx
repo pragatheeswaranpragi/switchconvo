@@ -131,7 +131,6 @@ export default function DocumentationHub() {
 
               {/* Documentation Content Pane */}
               <div className="lg:col-span-8 xl:col-span-9 p-5 sm:p-7">
-                <AnimatePresence mode="wait">
                   {activeDoc === 'architecture' && (
                     <motion.div
                       key="architecture"
@@ -502,7 +501,6 @@ npm run dev`}
                       />
                     </motion.div>
                   )}
-                </AnimatePresence>
               </div>
             </div>
           </SpotlightCard>

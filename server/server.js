@@ -553,7 +553,12 @@ function createRequestHandler(options = {}) {
 
     // Built Vite landing page & static assets (falls back to built-in HTML dashboard if dist/ is absent)
     if (req.method === 'GET') {
-      if (pathname === '/' || pathname === '/index.html') {
+      if (
+        pathname === '/' ||
+        pathname === '/index.html' ||
+        pathname === '/docs' ||
+        pathname === '/docs/'
+      ) {
         if (tryServeDistFile(res, 'index.html', true)) return;
         sendHtml(res, 200, renderDashboardHtml(auth.getBaseUrl(req), auth, store));
         return;

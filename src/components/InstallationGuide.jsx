@@ -137,15 +137,13 @@ export default function InstallationGuide({ health }) {
           transition={SPRING_PHYSICS}
         >
           <SpotlightCard hoverLift={false} className="p-6 sm:p-8">
-            <AnimatePresence mode="wait">
-              <motion.div
-                key={active.id}
-                initial={{ opacity: 0, y: 12 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: -12 }}
-                transition={SPRING_PHYSICS}
-                className="space-y-6"
-              >
+            <motion.div
+              key={active.id}
+              initial={{ opacity: 0, y: 10 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.22, ease: 'easeOut' }}
+              className="space-y-6"
+            >
                 <div className="flex flex-wrap items-center justify-between gap-3 border-b border-black/[0.07] pb-5">
                   <div>
                     <div className="flex items-center gap-2.5">
@@ -219,7 +217,6 @@ export default function InstallationGuide({ health }) {
                   </span>
                 </div>
               </motion.div>
-            </AnimatePresence>
           </SpotlightCard>
         </motion.div>
       </div>

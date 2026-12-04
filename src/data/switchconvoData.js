@@ -11,7 +11,7 @@ export const SPRING_PHYSICS = {
 
 export const VIEWPORT_CONFIG = {
   once: true,
-  amount: 0.2
+  amount: 0.05
 };
 
 export const INSTALL_PLATFORMS = [
