@@ -2,7 +2,7 @@
   if (typeof module === 'object' && module.exports) {
     module.exports = factory();
   } else {
-    root.BrainerCore = factory();
+    root.SwitchconvoCore = factory();
   }
 })(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
@@ -10,6 +10,7 @@
   const PLATFORMS = {
     claude: { id: 'claude', label: 'Claude' },
     gemini: { id: 'gemini', label: 'Gemini' },
+    antigravity: { id: 'antigravity', label: 'Antigravity' },
     unknown: { id: 'unknown', label: 'AI Chat' }
   };
 
@@ -39,6 +40,7 @@
       r === 'ai' ||
       r === 'claude' ||
       r === 'gemini' ||
+      r === 'antigravity' ||
       r === 'bot'
     ) {
       return 'assistant';
@@ -78,18 +80,44 @@
     return normalized.slice(normalized.length - limit);
   }
 
+  function deriveAutoTitle(messages, currentState) {
+    const firstUser = (messages || []).find((m) => m.role === 'user' && m.content);
+    const seed = firstUser ? firstUser.content : (messages && messages[0] && messages[0].content) || currentState || '';
+    const firstLine = String(seed).split('\n')[0].replace(/\s+/g, ' ').trim();
+    if (!firstLine) return '';
+    return firstLine.length > 60 ? firstLine.slice(0, 57).trimEnd() + '...' : firstLine;
+  }
+
+  function formatDuration(ms) {
+    const totalSec = Math.max(0, Math.floor(Number(ms || 0) / 1000));
+    if (totalSec < 60) return `${totalSec}s`;
+    const totalMin = Math.floor(totalSec / 60);
+    if (totalMin < 60) return `${totalMin}m`;
+    const hours = Math.floor(totalMin / 60);
+    const mins = totalMin % 60;
+    return mins > 0 ? `${hours}h ${mins}m` : `${hours}h`;
+  }
+
+  function formatRelativeAge(timestampMs, now = Date.now()) {
+    const diff = Math.max(0, now - Number(timestampMs || now));
+    if (diff < 60_000) return 'just now';
+    return `${formatDuration(diff)} ago`;
+  }
+
   function createHandoffPayload(input) {
     const data = input || {};
     const messages = normalizeMessages(data.messages);
     const sourceMeta = getPlatformMeta(data.sourcePlatform || data.source_ai);
     const currentState = cleanText(data.currentState || data.current_state || '');
     const openQuestion = cleanText(data.openQuestion || data.open_question || '');
+    const explicitTitle = cleanText(data.title || '');
+    const title = explicitTitle || deriveAutoTitle(messages, currentState);
 
     return {
       id: data.id || generateId(),
       slot: sanitizeSlotName(data.slot),
       sourcePlatform: sourceMeta.id,
-      title: cleanText(data.title || ''),
+      title,
       currentState,
       openQuestion,
       messages,
@@ -156,27 +184,39 @@
     return parts.join('\n\n');
   }
 
-  function formatGrabConfirmation(payload) {
+  function formatGrabConfirmation(payload, now = Date.now()) {
     const sourceLabel = getPlatformMeta(payload.sourcePlatform).label;
     const titlePart = payload.title ? ` ("${payload.title}")` : '';
-    const otherTarget = payload.sourcePlatform === 'claude' ? 'Gemini' : 'Claude';
+    const otherTarget =
+      payload.sourcePlatform === 'claude'
+        ? 'Gemini or Antigravity'
+        : payload.sourcePlatform === 'antigravity'
+          ? 'Gemini or Claude'
+          : 'Antigravity or Claude';
+    const expiryPart =
+      payload.expiresAtMs && payload.expiresAtMs > now
+        ? ` · auto-expires in ${formatDuration(payload.expiresAtMs - now)}`
+        : '';
+    const continueCmd =
+      payload.slot === DEFAULT_SLOT ? `"convo continue this"` : `"convo continue ${payload.slot}"`;
     return (
       `Grabbed ${payload.messageCount} message${payload.messageCount === 1 ? '' : 's'} from ${sourceLabel}${titlePart} ` +
-      `into slot "${payload.slot}" (conversation-only, no external memory).\n\n` +
-      `To continue in ${otherTarget} (Web or Mobile App), open a chat and say: ` +
-      (payload.slot === DEFAULT_SLOT ? `"Brainer continue"` : `"Brainer continue ${payload.slot}"`)
+      `into slot "${payload.slot}" (conversation-only, encrypted${expiryPart}).\n\n` +
+      `Open ${otherTarget} (Web or Mobile) and say: ${continueCmd}`
     );
   }
 
-  function formatSlotList(slots) {
+  function formatSlotList(slots, now = Date.now()) {
     if (!Array.isArray(slots) || slots.length === 0) {
-      return 'No grabbed conversations currently saved.';
+      return 'No grabbed conversations saved. Say "convo grab this" in Claude or Gemini to save a chat.';
     }
     return slots
       .map((s) => {
         const label = getPlatformMeta(s.sourcePlatform).label;
         const title = s.title ? ` — "${s.title}"` : '';
-        return `• slot "${s.slot}" | ${label} | ${s.messageCount} msgs${title} | grabbed ${s.grabbedAt}`;
+        const age = s.updatedAtMs ? formatRelativeAge(s.updatedAtMs, now) : s.grabbedAt;
+        const ttl = s.expiresAtMs && s.expiresAtMs > now ? ` · ${formatDuration(s.expiresAtMs - now)} left` : '';
+        return `• slot "${s.slot}" | ${label} | ${s.messageCount} msgs${title} | ${age}${ttl}`;
       })
       .join('\n');
   }
@@ -203,6 +243,9 @@
     buildContinuationPrompt,
     formatGrabConfirmation,
     formatSlotList,
+    deriveAutoTitle,
+    formatDuration,
+    formatRelativeAge,
     generateId
   };
 });

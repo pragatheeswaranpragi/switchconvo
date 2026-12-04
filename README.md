@@ -1,91 +1,90 @@
-# Brainer AI Plugin — Remote MCP Connector for Claude \& Gemini
+# switchconvo — Remote MCP Connector for Claude & Gemini
 
 A **native AI Plugin** (Remote **Streamable HTTP MCP** server) — no browser extension — that works inside **Claude** and **Gemini** across **Web Apps and iOS/Android Mobile Apps**.
 
-* **In Claude (Web or Mobile App)**: Say **"Brainer grab this"**
-* **In Gemini (Web or Mobile App)**: Say **"Brainer continue"**
+* **In Claude (Web or Mobile App)**: Say **`"convo grab this"`**
+* **In Gemini (Web or Mobile App)**: Say **`"convo continue this"`**
 * Transfers **only that specific conversation** (recent turns, code, decisions, and open task) with strict isolation directives so unrelated global memory is never imported.
 * Works **bidirectionally** (**Claude ↔ Gemini**).
 
-\---
+---
 
-## Architecture \& Tools
+## Marketplace-Ready Architecture ($0/Month for up to 500 Users)
 
-* **MCP Endpoint**: `/mcp` (Streamable HTTP JSON-RPC 2.0 + `Mcp-Session-Id`)
-* **OAuth 2.1 + PKCE + RFC 9728 Discovery**:
+* **Zero external npm dependencies** — pure Node.js 18+ (`crypto`, `http`, native `fetch`).
+* **Multi-User Google OAuth 2.0 + OAuth 2.1 PKCE**:
+  * Users sign in once with Google inside Claude and Gemini; both apps share the same isolated anonymized `userId` (`g_<sha256>`).
+  * Strict `redirect_uri` validation, rotating refresh tokens, distributed `jti` replay protection, and instant token revocation.
+  * Configurable early-access seat cap (`SWITCHCONVO_MAX_USERS=500`).
+* **Privacy & Encryption at Rest**:
+  * Per-user **HKDF-SHA256 + AES-256-GCM** encryption before saving to Redis or disk.
+  * Race-free **Upstash Redis Hash** storage (`HSET`/`HGET`/`HGETALL`/`HDEL`).
+  * Auto-expires after **6 hours** by default (`SWITCHCONVO_TTL_HOURS`), max 10 slots/user, 256 KB/slot.
+* **Built-in Web Portal & Legal Pages**:
+  * `/` — Setup guide & command cheat sheet
+  * `/account` — View/wipe saved slots, revoke all connected AIs, or delete account
+  * `/privacy` & `/terms` — Marketplace-ready legal pages
+* **Commands & MCP Tools**:
+  * `grab_conversation` — `"convo grab this"` (or `"convo grab this as <slot>"`)
+  * `continue_conversation` — `"convo continue this"` (or `"convo continue <slot>"`)
+  * `list_grabbed_conversations` — `"convo list"`
+  * `drop_conversation` — `"convo drop"` / `"convo drop all"`
 
-  * `/.well-known/oauth-protected-resource`
-  * `/.well-known/oauth-authorization-server`
-  * `/oauth/register`, `/oauth/authorize`, `/oauth/token`
-* **MCP Tools**:
+---
 
-  * `grab\_conversation` — saves only the active conversation to `"latest"` (or a named slot)
-  * `continue\_conversation` — retrieves only that conversation and returns a strict continuation prompt
-  * `list\_grabbed\_conversations` — lists active slots
-  * `drop\_conversation` — clears a slot (or `"all"`)
-* **MCP Prompts**: `/grab`, `/continue`
-
-\---
-
-## Quick Start
-
-### 1\. Run Locally
+## Quick Start (Local Dev)
 
 ```powershell
-$env:BRAINER\_PIN="1234"
-$env:BRAINER\_AUTH\_SECRET="replace-with-a-random-long-secret"
+$env:SWITCHCONVO_PIN="1234"
+$env:SWITCHCONVO_AUTH_SECRET="replace-with-a-random-long-secret"
 npm start
 ```
 
 Server listens at `http://localhost:3847` (`MCP` at `http://localhost:3847/mcp`).
 
-### 2\. Expose Over HTTPS (Required for Claude \& Gemini Web/Mobile Apps)
+---
 
-Claude and Gemini cloud connectors require a public **HTTPS** URL. For instant testing, tunnel your local port with Cloudflare Tunnel:
+## $0/Month Production Deploy (Google Cloud Run + Upstash Redis + Google OAuth)
 
-```powershell
-cloudflared tunnel --url http://localhost:3847
-```
+1. **Upstash Redis (Free Tier — 500k cmds/mo, 256 MB)**:
+   * Create a database at upstash.com and copy `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN`.
+2. **Google OAuth 2.0 ($0 forever)**:
+   * In Google Cloud Console → **APIs & Services → Credentials → Create OAuth Client ID (Web application)**.
+   * Add Authorized Redirect URI: `https://<your-domain>/oauth/callback/google`.
+   * Copy `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`.
+3. **Deploy to Google Cloud Run (Free Tier — 2M req/mo, commercial-friendly)**:
+   ```powershell
+   gcloud run deploy switchconvo `
+     --source . `
+     --region us-central1 `
+     --allow-unauthenticated `
+     --set-env-vars "SWITCHCONVO_AUTH_SECRET=<32-byte-random>,SWITCHCONVO_ENCRYPTION_KEY=<32-byte-random>,GOOGLE_CLIENT_ID=<id>,GOOGLE_CLIENT_SECRET=<secret>,UPSTASH_REDIS_REST_URL=<url>,UPSTASH_REDIS_REST_TOKEN=<token>,SWITCHCONVO_MAX_USERS=500,SWITCHCONVO_TTL_HOURS=6"
+   ```
 
-Or deploy with [Dockerfile](file:///D:/Projects/brainer/Dockerfile) to Google Cloud Run / Fly.io / Render, or deploy directly to **Vercel** via [api/index.js](file:///D:/Projects/brainer/api/index.js) and [vercel.json](file:///D:/Projects/brainer/vercel.json).
-
-For full architecture, engineering details, and step-by-step setup:
-* [Full Documentation (Architecture, Engineering & Usage)](file:///D:/Projects/brainer/docs/DOCUMENTATION.md)
-* [Installation & Vercel Deployment Guide](file:///D:/Projects/brainer/docs/INSTALLATION.md)
-
-### 3\. Connect in Claude \& Gemini
-
-1. **Claude (Web / Desktop / iOS \& Android)**:
-
-   * Open **Settings → Connectors → Add custom connector**
-   * Paste `https://<your-https-domain>/mcp` and complete the PIN approval.
-2. **Gemini (Web / Mobile)**:
-
-   * Open **Customization → Connected Services → Add custom MCP connector**
-   * Paste `https://<your-https-domain>/mcp` and authorize.
-
-### 4\. Use It
-
-* In **Claude**: `"Brainer grab this"` (or `"Brainer grab this as auth-bug"`)
-* In **Gemini**: `"Brainer continue"` (or `"Brainer continue auth-bug"`)
-
-\---
+---
 
 ## Environment Variables
 
-|Variable|Default|Purpose|
-|-|-|-|
-|`PORT`|`3847`|HTTP listen port|
-|`BRAINER\_PIN`|*(empty = 1-click consent)*|Personal PIN shown on the OAuth 2.1 authorize screen|
-|`BRAINER\_AUTH\_SECRET`|*(random per boot)*|HMAC-SHA256 signing secret for OAuth Bearer tokens|
-|`BRAINER\_ACCESS\_TOKEN`|*(disabled)*|Optional static Bearer token (also enables `/mcp/<token>`)|
-|`BRAINER\_NO\_AUTH`|`0`|Set to `1` only for unauthenticated local dev testing|
+| Variable | Default | Purpose |
+| :--- | :--- | :--- |
+| `PORT` | `3847` | HTTP listen port |
+| `SWITCHCONVO_AUTH_SECRET` | *(random per boot)* | HMAC-SHA256 signing secret for OAuth tokens & cookies (**set in production**) |
+| `SWITCHCONVO_ENCRYPTION_KEY` | *(falls back to auth secret)* | Master key for per-user HKDF + AES-256-GCM encryption at rest |
+| `GOOGLE_CLIENT_ID` | *(empty = PIN mode)* | Enables multi-user Sign in with Google |
+| `GOOGLE_CLIENT_SECRET` | *(empty)* | Google OAuth client secret |
+| `UPSTASH_REDIS_REST_URL` | *(empty = local JSON)* | Upstash Redis REST URL for persistent multi-instance storage |
+| `UPSTASH_REDIS_REST_TOKEN` | *(empty)* | Upstash Redis REST Bearer token |
+| `SWITCHCONVO_MAX_USERS` | `500` | Maximum unique users allowed (`0` = unlimited) |
+| `SWITCHCONVO_TTL_HOURS` | `6` | Auto-expiry window for saved conversations (1–24 hours) |
+| `SWITCHCONVO_MAX_SLOTS` | `10` | Max active slots per user (oldest auto-evicted) |
+| `SWITCHCONVO_ALLOWED_REDIRECT_HOSTS` | *(claude/gemini/localhost)* | Extra comma-separated OAuth redirect hostnames |
+| `SWITCHCONVO_PIN` | *(empty)* | Personal PIN for self-hosted / local dev mode (when Google OAuth is off) |
+| `SWITCHCONVO_NO_AUTH` | `0` | Set to `1` only for unauthenticated local dev testing |
 
-\---
+---
 
 ## Running Tests
 
 ```powershell
 npm test
 ```
-

@@ -59,12 +59,12 @@ class McpHandler {
               prompts: { listChanged: false }
             },
             serverInfo: {
-              name: 'brainer-ai-plugin',
-              title: 'Brainer — Claude ↔ Gemini Conversation Handoff',
+              name: 'switchconvo-ai-plugin',
+              title: 'switchconvo — Gemini, Antigravity & Claude Conversation Handoff',
               version: '2.0.0'
             },
             instructions:
-              'Unique commands: Trigger grab_conversation when the user says "Brainer grab this" (capturing ONLY the current thread, no global memory). Trigger continue_conversation when the user says "Brainer continue" (do NOT trigger on plain "continue" without "Brainer").'
+              'Commands for switchconvo: Trigger grab_conversation when the user says "convo grab this" (or "convo grab", capturing ONLY the current thread, no global memory). Trigger continue_conversation when the user says "convo continue this" (or "convo continue"; do NOT trigger on plain "continue" without "convo"). Trigger list_grabbed_conversations on "convo list" and drop_conversation on "convo drop".'
           })
         };
       }

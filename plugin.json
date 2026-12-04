@@ -1,0 +1,13 @@
+{
+  "name": "switchconvo",
+  "version": "2.0.0",
+  "description": "Move any single conversation between Gemini, Antigravity, and Claude with 'convo grab this' and 'convo continue this'. Encrypted at rest, auto-expires in 6 hours, zero unrelated memory.",
+  "author": {
+    "name": "switchconvo"
+  },
+  "homepage": "https://switchconvo-342930770242.us-central1.run.app",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/pragatheeswaranpragi/switchconvo"
+  }
+}

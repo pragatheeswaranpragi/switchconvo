@@ -3,9 +3,9 @@ const Core = require('../shared/handoff-core');
 const TOOLS = [
   {
     name: 'grab_conversation',
-    title: 'Brainer Grab This',
+    title: 'convo grab this (switchconvo)',
     description:
-      'Unique command: "Brainer grab this" (or "Brainer grab this as <slot>"). Saves ONLY the current conversation so it can be continued in another AI (Claude or Gemini, on web or mobile). Trigger this ONLY when the user invokes the Brainer grab command (e.g., "Brainer grab this"). IMPORTANT: Include ONLY messages and active state from the CURRENT conversation — do NOT include unrelated global memory, user profile facts, or other chats.',
+      'Command: "convo grab this" (or "convo grab", "convo grab this as <slot>", or "switchconvo grab this"). Saves ONLY the current conversation so it can be continued in another AI (Claude or Gemini, on web or mobile). Trigger this ONLY when the user invokes the convo grab command. IMPORTANT: Include ONLY messages and active state from the CURRENT conversation — do NOT include unrelated global memory, user profile facts, or other chats.',
     annotations: {
       readOnlyHint: false,
       destructiveHint: false,
@@ -16,8 +16,8 @@ const TOOLS = [
       properties: {
         source_ai: {
           type: 'string',
-          enum: ['claude', 'gemini'],
-          description: 'Which AI platform this conversation is being grabbed from ("claude" or "gemini").'
+          enum: ['claude', 'gemini', 'antigravity'],
+          description: 'Which AI platform this conversation is being grabbed from ("gemini", "antigravity", or "claude").'
         },
         title: {
           type: 'string',
@@ -58,9 +58,9 @@ const TOOLS = [
   },
   {
     name: 'continue_conversation',
-    title: 'Brainer Continue',
+    title: 'convo continue this (switchconvo)',
     description:
-      'Unique command: "Brainer continue" (or "Brainer continue <slot>"). Retrieves a previously grabbed conversation from Claude or Gemini and continues ONLY that conversation here (without pulling in unrelated external memory). Trigger this ONLY when the user says "Brainer continue" (do NOT trigger on plain "continue" without "Brainer").',
+      'Command: "convo continue this" (or "convo continue", "convo continue <slot>", or "switchconvo continue"). Retrieves a previously grabbed conversation from Claude or Gemini and continues ONLY that conversation here (without pulling in unrelated external memory). Trigger this ONLY when the user says "convo continue" / "convo continue this" (do NOT trigger on plain "continue" without "convo").',
     annotations: {
       readOnlyHint: true,
       destructiveHint: false,
@@ -71,8 +71,8 @@ const TOOLS = [
       properties: {
         target_ai: {
           type: 'string',
-          enum: ['claude', 'gemini'],
-          description: 'Which AI platform is continuing the conversation ("claude" or "gemini").'
+          enum: ['claude', 'gemini', 'antigravity'],
+          description: 'Which AI platform is continuing the conversation ("gemini", "antigravity", or "claude").'
         },
         slot: {
           type: 'string',
@@ -92,8 +92,8 @@ const TOOLS = [
   },
   {
     name: 'list_grabbed_conversations',
-    title: 'List Grabbed Conversations',
-    description: 'List all currently saved conversation handoff slots ready to continue.',
+    title: 'convo list (switchconvo)',
+    description: 'Command: "convo list". List all currently saved conversation handoff slots ready to continue.',
     annotations: {
       readOnlyHint: true,
       destructiveHint: false,
@@ -106,8 +106,8 @@ const TOOLS = [
   },
   {
     name: 'drop_conversation',
-    title: 'Drop Grabbed Conversation',
-    description: 'Clear/delete a grabbed conversation slot (or "all") when you are done with it.',
+    title: 'convo drop (switchconvo)',
+    description: 'Command: "convo drop" (or "convo drop <slot>" / "convo drop all"). Clear/delete a grabbed conversation slot when you are done with it.',
     annotations: {
       readOnlyHint: false,
       destructiveHint: true,
@@ -128,7 +128,7 @@ const TOOLS = [
 const PROMPTS = [
   {
     name: 'grab',
-    title: 'Brainer grab this',
+    title: 'convo grab this',
     description: 'Package ONLY the current conversation (no external memory) to continue on Claude or Gemini.',
     arguments: [
       {
@@ -140,7 +140,7 @@ const PROMPTS = [
   },
   {
     name: 'continue',
-    title: 'Brainer continue',
+    title: 'convo continue this',
     description: 'Resume the grabbed conversation right where it left off without unrelated memory.',
     arguments: [
       {
@@ -176,7 +176,18 @@ async function executeTool(store, userId, name, args = {}) {
         };
       }
 
-      const saved = await store.saveSlot(userId, payload);
+      let saved;
+      try {
+        saved = await store.saveSlot(userId, payload);
+      } catch (err) {
+        if (err && err.code === 'SLOT_TOO_LARGE') {
+          return {
+            isError: true,
+            content: [{ type: 'text', text: `${err.message} Try summarizing older turns or passing only the most recent messages.` }]
+          };
+        }
+        throw err;
+      }
       return {
         isError: false,
         content: [
@@ -190,7 +201,8 @@ async function executeTool(store, userId, name, args = {}) {
           sourcePlatform: saved.sourcePlatform,
           messageCount: saved.messageCount,
           title: saved.title,
-          grabbedAt: saved.grabbedAt
+          grabbedAt: saved.grabbedAt,
+          expiresAtMs: saved.expiresAtMs
         }
       };
     }
@@ -204,7 +216,7 @@ async function executeTool(store, userId, name, args = {}) {
             {
               type: 'text',
               text:
-                'No grabbed conversation found. On Claude or Gemini (web or mobile), first say "Brainer grab this", then come back and say "Brainer continue".'
+                'No grabbed conversation found. On Gemini, Antigravity, or Claude, first say "convo grab this", then come back and say "convo continue this".'
             }
           ]
         };

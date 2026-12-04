@@ -1,14 +1,35 @@
+const fs = require('fs');
+const path = require('path');
 const http = require('http');
 const { URL, URLSearchParams } = require('url');
-const { createSlotStore } = require('./store');
+const { createSlotStore, DEFAULT_TTL_HOURS } = require('./store');
 const { AuthManager } = require('./auth');
 const { McpHandler } = require('./mcp-handler');
+const Pages = require('./pages');
 
 const DEFAULT_PORT = Number(process.env.PORT || 3847);
-const MAX_BODY_BYTES = 2 * 1024 * 1024; // 2 MB
+const MAX_BODY_BYTES = 300 * 1024; // 300 KB
+const DEFAULT_MCP_RATE_LIMIT = 30; // requests per minute per user
+const DEFAULT_OAUTH_RATE_LIMIT = 20; // requests per minute per IP
+
+const BASE_SECURITY_HEADERS = {
+  'X-Content-Type-Options': 'nosniff',
+  'X-Frame-Options': 'DENY',
+  'Referrer-Policy': 'no-referrer'
+};
+
+const HTML_CSP =
+  "default-src 'self'; style-src 'unsafe-inline'; script-src 'none'; form-action 'self'; frame-ancestors 'none'; base-uri 'self'";
+
+function getClientIp(req) {
+  const fwd = req.headers['x-forwarded-for'];
+  if (fwd) return String(fwd).split(',')[0].trim();
+  return (req.socket && req.socket.remoteAddress) || 'unknown';
+}
 
 function sendJson(res, statusCode, data, extraHeaders = {}) {
   res.writeHead(statusCode, {
+    ...BASE_SECURITY_HEADERS,
     'Content-Type': 'application/json; charset=utf-8',
     'Access-Control-Allow-Origin': '*',
     'Access-Control-Allow-Methods': 'GET, POST, DELETE, OPTIONS',
@@ -18,12 +39,24 @@ function sendJson(res, statusCode, data, extraHeaders = {}) {
   res.end(JSON.stringify(data));
 }
 
-function sendHtml(res, statusCode, html) {
+function sendHtml(res, statusCode, html, extraHeaders = {}) {
   res.writeHead(statusCode, {
+    ...BASE_SECURITY_HEADERS,
+    'Content-Security-Policy': HTML_CSP,
     'Content-Type': 'text/html; charset=utf-8',
-    'Cache-Control': 'no-cache'
+    'Cache-Control': 'no-store',
+    ...extraHeaders
   });
   res.end(html);
+}
+
+function sendRedirect(res, location, extraHeaders = {}) {
+  res.writeHead(302, {
+    ...BASE_SECURITY_HEADERS,
+    Location: location,
+    ...extraHeaders
+  });
+  res.end();
 }
 
 function readRawBody(req) {
@@ -42,63 +75,6 @@ function readRawBody(req) {
     req.on('end', () => resolve(Buffer.concat(chunks).toString('utf8')));
     req.on('error', reject);
   });
-}
-
-function renderDashboardHtml(baseUrl, auth) {
-  const mcpUrl = `${baseUrl}/mcp`;
-  const authMode = !auth.requireAuth
-    ? 'Open (Local Dev)'
-    : auth.staticToken
-      ? 'OAuth 2.1 + Bearer Token'
-      : 'OAuth 2.1 (PKCE)';
-
-  return `<!DOCTYPE html>
-<html lang="en">
-<head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Brainer AI Plugin — Remote MCP Connector</title>
-  <style>
-    :root { --bg:#0b0f17; --card:#131a26; --border:#243147; --text:#eef2f8; --muted:#94a3b8; }
-    * { box-sizing:border-box; }
-    body { margin:0; font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; background:var(--bg); color:var(--text); line-height:1.5; padding:24px 16px; }
-    .wrap { max-width:680px; margin:0 auto; }
-    .hero { margin-bottom:20px; }
-    .hero h1 { margin:0 0 4px; font-size:24px; }
-    .hero p { margin:0; color:var(--muted); font-size:14px; }
-    .card { background:var(--card); border:1px solid var(--border); border-radius:14px; padding:18px; margin-bottom:16px; }
-    .card h2 { margin:0 0 10px; font-size:16px; }
-    code { background:#0a0f18; border:1px solid #26344b; padding:3px 7px; border-radius:6px; font-size:13px; color:#93c5fd; word-break:break-all; }
-    .pill { display:inline-block; font-size:12px; padding:3px 10px; border-radius:999px; background:rgba(34,197,94,.16); color:#86efac; border:1px solid rgba(34,197,94,.35); }
-    ol { margin:8px 0 0; padding-left:20px; color:#cbd5e1; font-size:14px; }
-    li { margin-bottom:6px; }
-  </style>
-</head>
-<body>
-  <main class="wrap">
-    <div class="hero">
-      <h1>Brainer AI Plugin</h1>
-      <p>Remote Streamable HTTP MCP Connector for Claude &amp; Gemini (Web + Mobile Apps)</p>
-    </div>
-
-    <section class="card">
-      <h2>Connector Endpoint</h2>
-      <p><span class="pill">Online · ${authMode}</span></p>
-      <p>MCP URL: <code>${mcpUrl}</code></p>
-      <p style="font-size:13px;color:#94a3b8;margin:0;">Note: Claude &amp; Gemini cloud apps require a public <strong>HTTPS</strong> URL (e.g. via <code>cloudflared tunnel --url http://localhost:3847</code> or Cloud Run / Render).</p>
-    </section>
-
-    <section class="card">
-      <h2>How to Connect (Works on Web &amp; Mobile Apps)</h2>
-      <ol>
-        <li><strong>Claude (Web / Desktop / Mobile):</strong> Open <em>Settings → Connectors → Add custom connector</em> and paste your HTTPS <code>/mcp</code> URL.</li>
-        <li><strong>Gemini (Web / Mobile):</strong> Open <em>Customization → Connected Services → Add custom MCP connector</em> and paste the same HTTPS <code>/mcp</code> URL.</li>
-        <li><strong>Grab &amp; Continue:</strong> In Claude say <code>"Brainer grab this"</code>, then open Gemini (Web or Mobile) and say <code>"Brainer continue"</code> — only that conversation transfers, with zero unrelated memory.</li>
-      </ol>
-    </section>
-  </main>
-</body>
-</html>`;
 }
 
 async function readBodyParams(req) {
@@ -128,8 +104,29 @@ async function readJsonBody(req) {
 
 function createRequestHandler(options = {}) {
   const store = options.store || createSlotStore({ filePath: options.storePath });
-  const auth = options.auth || new AuthManager(options.authOptions || {});
+  const auth = options.auth || new AuthManager({ store, ...(options.authOptions || {}) });
+  if (!auth.store) auth.store = store;
   const mcp = new McpHandler({ store });
+
+  const mcpRateLimit =
+    options.mcpRateLimit !== undefined ? Number(options.mcpRateLimit) : DEFAULT_MCP_RATE_LIMIT;
+  const oauthRateLimit =
+    options.oauthRateLimit !== undefined ? Number(options.oauthRateLimit) : DEFAULT_OAUTH_RATE_LIMIT;
+
+  async function checkRateLimit(res, key, limit) {
+    if (!limit || limit <= 0 || typeof store.incrementRateLimit !== 'function') return true;
+    const result = await store.incrementRateLimit(key, 60);
+    if (result.count > limit) {
+      sendJson(
+        res,
+        429,
+        { error: 'rate_limit_exceeded', message: 'Too many requests. Please slow down and try again shortly.' },
+        { 'Retry-After': String(result.retryAfterSec) }
+      );
+      return false;
+    }
+    return true;
+  }
 
   return async function handleRequest(req, res) {
     const urlObj = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
@@ -137,6 +134,7 @@ function createRequestHandler(options = {}) {
 
     if (req.method === 'OPTIONS') {
       res.writeHead(204, {
+        ...BASE_SECURITY_HEADERS,
         'Access-Control-Allow-Origin': '*',
         'Access-Control-Allow-Methods': 'GET, POST, DELETE, OPTIONS',
         'Access-Control-Allow-Headers': 'Content-Type, Authorization, Mcp-Session-Id, Mcp-Protocol-Version',
@@ -150,10 +148,127 @@ function createRequestHandler(options = {}) {
     if (req.method === 'GET' && pathname === '/api/health') {
       sendJson(res, 200, {
         ok: true,
-        service: 'brainer-ai-plugin',
+        service: 'switchconvo-ai-plugin',
         protocol: 'mcp-streamable-http',
-        authRequired: auth.requireAuth
+        authRequired: auth.requireAuth,
+        authMode: auth.getAuthModeLabel(),
+        storageMode: store.mode || 'custom',
+        encryptedAtRest: Boolean(store.encryptionSecret),
+        maxUsers: auth.maxUsers
       });
+      return;
+    }
+
+    // Branded icon for marketplace & MCP connectors
+    if (req.method === 'GET' && pathname === '/icon.svg') {
+      const iconPath = path.join(__dirname, '..', 'assets', 'icon.svg');
+      try {
+        const svg = fs.readFileSync(iconPath, 'utf8');
+        res.writeHead(200, {
+          ...BASE_SECURITY_HEADERS,
+          'Content-Type': 'image/svg+xml; charset=utf-8',
+          'Cache-Control': 'public, max-age=86400',
+          'Access-Control-Allow-Origin': '*'
+        });
+        res.end(svg);
+      } catch (_err) {
+        sendJson(res, 404, { error: 'NOT_FOUND' });
+      }
+      return;
+    }
+
+    // Legal pages
+    if (req.method === 'GET' && pathname === '/privacy') {
+      sendHtml(res, 200, Pages.renderPrivacyPage({ ttlHours: DEFAULT_TTL_HOURS }));
+      return;
+    }
+
+    if (req.method === 'GET' && pathname === '/terms') {
+      sendHtml(res, 200, Pages.renderTermsPage({ maxUsers: auth.maxUsers }));
+      return;
+    }
+
+    // Self-service Account & Data Portal
+    if (req.method === 'GET' && pathname === '/account') {
+      const session = auth.authenticateWebSession(req);
+      const notice = urlObj.searchParams.get('notice') || '';
+      if (!session) {
+        const googleSignInUrl = auth.isGoogleAuthEnabled()
+          ? auth.createGoogleAuthorizeUrl(req, { flow: 'account' })
+          : '';
+        sendHtml(
+          res,
+          200,
+          Pages.renderAccountPage({
+            userId: null,
+            slots: [],
+            googleSignInUrl,
+            isGoogleAuth: auth.isGoogleAuthEnabled(),
+            notice
+          })
+        );
+        return;
+      }
+
+      const slots = await store.listSlots(session.userId);
+      sendHtml(
+        res,
+        200,
+        Pages.renderAccountPage({
+          userId: session.userId,
+          slots,
+          googleSignInUrl: '',
+          isGoogleAuth: auth.isGoogleAuthEnabled(),
+          notice
+        })
+      );
+      return;
+    }
+
+    if (req.method === 'POST' && pathname === '/account/drop') {
+      const session = auth.authenticateWebSession(req);
+      if (!session) {
+        sendRedirect(res, '/account');
+        return;
+      }
+      const form = await readBodyParams(req);
+      const slot = form.get('slot') || 'all';
+      await store.dropSlot(session.userId, slot);
+      sendRedirect(res, `/account?notice=${encodeURIComponent(slot === 'all' ? 'All saved chats wiped.' : `Deleted slot "${slot}".`)}`);
+      return;
+    }
+
+    if (req.method === 'POST' && pathname === '/account/revoke') {
+      const session = auth.authenticateWebSession(req);
+      if (!session) {
+        sendRedirect(res, '/account');
+        return;
+      }
+      await auth.bumpTokenVersion(session.userId);
+      sendRedirect(res, `/account?notice=${encodeURIComponent('All connected AI tokens have been revoked.')}`);
+      return;
+    }
+
+    if (req.method === 'POST' && pathname === '/account/delete') {
+      const session = auth.authenticateWebSession(req);
+      if (!session) {
+        sendRedirect(res, '/account');
+        return;
+      }
+      if (typeof store.deleteUserAccount === 'function') {
+        await store.deleteUserAccount(session.userId);
+      } else {
+        await store.dropSlot(session.userId, 'all');
+        await auth.bumpTokenVersion(session.userId);
+      }
+      sendRedirect(res, `/account?notice=${encodeURIComponent('Your account and all saved data have been deleted.')}`, {
+        'Set-Cookie': auth.clearSessionCookie(req)
+      });
+      return;
+    }
+
+    if (req.method === 'POST' && pathname === '/account/logout') {
+      sendRedirect(res, '/account', { 'Set-Cookie': auth.clearSessionCookie(req) });
       return;
     }
 
@@ -163,7 +278,7 @@ function createRequestHandler(options = {}) {
       (pathname === '/.well-known/oauth-protected-resource' ||
         pathname === '/.well-known/oauth-protected-resource/mcp')
     ) {
-      const meta = auth.handleProtectedResourceMetadata(req, res);
+      const meta = auth.handleProtectedResourceMetadata(req);
       sendJson(res, meta.status, meta.body);
       return;
     }
@@ -174,10 +289,16 @@ function createRequestHandler(options = {}) {
       return;
     }
 
+    // OAuth Endpoints (IP rate limited)
+    if (pathname.startsWith('/oauth/')) {
+      const okRate = await checkRateLimit(res, `oauth:${getClientIp(req)}`, oauthRateLimit);
+      if (!okRate) return;
+    }
+
     if (req.method === 'POST' && pathname === '/oauth/register') {
       try {
         const body = (await readJsonBody(req)) || {};
-        const client = auth.registerClient(body);
+        const client = await auth.registerClient(body);
         sendJson(res, 201, client);
       } catch (err) {
         sendJson(res, 400, { error: 'invalid_client_metadata', message: err.message });
@@ -186,22 +307,47 @@ function createRequestHandler(options = {}) {
     }
 
     if (req.method === 'GET' && pathname === '/oauth/authorize') {
-      sendHtml(res, 200, auth.renderAuthorizePage(urlObj.searchParams));
+      const clientId = urlObj.searchParams.get('client_id') || '';
+      const redirectUri = urlObj.searchParams.get('redirect_uri') || '';
+      const check = await auth.validateRedirectUri(clientId, redirectUri);
+      if (!check.ok) {
+        sendJson(res, 400, { error: 'invalid_request', error_description: check.error });
+        return;
+      }
+      sendHtml(res, 200, auth.renderAuthorizePage(req, urlObj.searchParams));
       return;
     }
 
     if (req.method === 'POST' && pathname === '/oauth/authorize') {
       try {
         const form = await readBodyParams(req);
-        const result = auth.completeAuthorization(form);
+        const result = await auth.completeAuthorization(form);
         if (!result.ok) {
-          sendHtml(res, result.status, auth.renderAuthorizePage(form, result.error));
+          sendHtml(res, result.status, auth.renderAuthorizePage(req, form, result.error));
           return;
         }
-        res.writeHead(302, { Location: result.redirectTo });
-        res.end();
+        sendRedirect(res, result.redirectTo);
       } catch (_err) {
         sendJson(res, 400, { error: 'invalid_request' });
+      }
+      return;
+    }
+
+    if (req.method === 'GET' && pathname === '/oauth/callback/google') {
+      try {
+        const result = await auth.handleGoogleCallback(req, urlObj.searchParams);
+        if (!result.ok) {
+          if (result.capFull) {
+            sendHtml(res, 403, Pages.renderBetaFullPage({ maxUsers: result.maxUsers || auth.maxUsers }));
+            return;
+          }
+          sendHtml(res, result.status || 400, auth.renderAuthorizePage(req, new URLSearchParams(), result.error));
+          return;
+        }
+        const headers = result.setCookie ? { 'Set-Cookie': result.setCookie } : {};
+        sendRedirect(res, result.redirectTo, headers);
+      } catch (_err) {
+        sendJson(res, 500, { error: 'server_error', message: 'Failed to complete Google sign-in.' });
       }
       return;
     }
@@ -209,7 +355,7 @@ function createRequestHandler(options = {}) {
     if (req.method === 'POST' && pathname === '/oauth/token') {
       try {
         const params = await readBodyParams(req);
-        const result = auth.exchangeCodeForToken(params);
+        const result = await auth.exchangeCodeForToken(params);
         sendJson(res, result.status, result.body, { 'Cache-Control': 'no-store' });
       } catch (_err) {
         sendJson(res, 400, { error: 'invalid_request' });
@@ -221,11 +367,14 @@ function createRequestHandler(options = {}) {
     const mcpMatch = pathname.match(/^\/mcp(?:\/([^/]+))?$/);
     if (mcpMatch) {
       const urlToken = mcpMatch[1] ? decodeURIComponent(mcpMatch[1]) : null;
-      const authResult = auth.authenticateRequest(req, urlToken);
+      const authResult = await auth.authenticateRequest(req, urlToken);
       if (!authResult.ok) {
         auth.sendUnauthorized(req, res);
         return;
       }
+
+      const okRate = await checkRateLimit(res, `mcp:${authResult.userId}`, mcpRateLimit);
+      if (!okRate) return;
 
       if (req.method === 'POST') {
         let body;
@@ -236,7 +385,7 @@ function createRequestHandler(options = {}) {
           sendJson(res, status, {
             jsonrpc: '2.0',
             id: null,
-            error: { code: -32700, message: 'Parse error' }
+            error: { code: -32700, message: status === 413 ? 'Payload too large (300 KB max)' : 'Parse error' }
           });
           return;
         }
@@ -269,7 +418,16 @@ function createRequestHandler(options = {}) {
 
     // Landing setup guide
     if (req.method === 'GET' && pathname === '/') {
-      sendHtml(res, 200, renderDashboardHtml(auth.getBaseUrl(req), auth));
+      sendHtml(
+        res,
+        200,
+        Pages.renderLandingPage({
+          baseUrl: auth.getBaseUrl(req),
+          authMode: auth.getAuthModeLabel(),
+          maxUsers: auth.maxUsers,
+          ttlHours: DEFAULT_TTL_HOURS
+        })
+      );
       return;
     }
 
@@ -277,19 +435,19 @@ function createRequestHandler(options = {}) {
   };
 }
 
-function createBrainerServer(options = {}) {
+function createSwitchconvoServer(options = {}) {
   return http.createServer(createRequestHandler(options));
 }
 
 if (require.main === module) {
-  const server = createBrainerServer();
+  const server = createSwitchconvoServer();
   server.listen(DEFAULT_PORT, '0.0.0.0', () => {
-    console.log(`Brainer Remote MCP AI Plugin listening at http://localhost:${DEFAULT_PORT}`);
+    console.log(`switchconvo Remote MCP AI Plugin listening at http://localhost:${DEFAULT_PORT}`);
     console.log(`MCP Endpoint: http://localhost:${DEFAULT_PORT}/mcp`);
   });
 }
 
 module.exports = {
-  createBrainerServer,
+  createSwitchconvoServer,
   createRequestHandler
 };

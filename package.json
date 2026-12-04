@@ -1,5 +1,5 @@
 {
-  "name": "brainer",
+  "name": "switchconvo",
   "version": "2.0.0",
   "description": "Remote Streamable HTTP MCP AI plugin for bidirectional conversation-only handoff between Claude and Gemini across Web and Mobile apps.",
   "scripts": {
