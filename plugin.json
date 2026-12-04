@@ -1,6 +1,7 @@
 {
   "name": "switchconvo",
   "version": "2.0.0",
+  "logo": "assets/icon.svg",
   "description": "Move any single conversation between Gemini, Antigravity, and Claude with 'convo grab this' and 'convo continue this'. Encrypted at rest, auto-expires in 6 hours, zero unrelated memory.",
   "author": {
     "name": "switchconvo"

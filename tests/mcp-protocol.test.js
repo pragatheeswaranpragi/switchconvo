@@ -60,7 +60,7 @@ test('Streamable HTTP MCP full lifecycle + legal/account pages + security header
   assert.equal(pluginManifest.name, 'switchconvo');
   assert.ok(mcpConfig.mcpServers.switchconvo.url.endsWith('/mcp'));
   assert.equal(geminiExt.name, 'switchconvo');
-  assert.equal(geminiExt.contextFileName, 'GEMINI.md');
+  assert.equal(geminiExt.contextFileName, 'rules/GEMINI.md');
 
   // 1. Initialize
   const initRes = await rpc(baseUrl, {
