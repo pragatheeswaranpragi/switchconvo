@@ -1,7 +1,62 @@
 const crypto = require('crypto');
+const zlib = require('zlib');
 const { TOOLS, PROMPTS, executeTool, getPromptMessages } = require('./mcp-tools');
 
 const SUPPORTED_VERSIONS = ['2025-06-18', '2025-03-26', '2024-11-05'];
+const SESSION_TTL_MS = 24 * 60 * 60 * 1000;
+const MAX_ACTIVE_SESSIONS = 2000;
+const COMPRESS_MIN_BYTES = 1024;
+
+const TOOLS_LIST_RESULT = Object.freeze({ tools: TOOLS });
+const PROMPTS_LIST_RESULT = Object.freeze({ prompts: PROMPTS });
+const SERVER_CAPABILITIES = Object.freeze({
+  tools: { listChanged: false },
+  prompts: { listChanged: false }
+});
+const SERVER_INFO = Object.freeze({
+  name: 'switchconvo-ai-plugin',
+  title: 'switchconvo — Gemini, Antigravity & Claude Conversation Handoff',
+  version: '2.0.0'
+});
+const SERVER_INSTRUCTIONS =
+  'Commands: call grab_conversation ONLY on "convo grab this"/"convo grab" (current chat only — no global memory); call continue_conversation ONLY on "convo continue this"/"convo continue" (never plain "continue"); list_grabbed_conversations on "convo list"; drop_conversation on "convo drop".';
+
+const READ_ONLY_METHODS = new Set(['ping', 'tools/list', 'prompts/list', 'prompts/get']);
+
+function isParallelizableMessage(msg) {
+  if (!msg || typeof msg !== 'object' || typeof msg.method !== 'string') return false;
+  if (READ_ONLY_METHODS.has(msg.method)) return true;
+  if (msg.method === 'tools/call') {
+    const name = msg.params && msg.params.name;
+    if (name === 'list_grabbed_conversations') return true;
+    if (name === 'continue_conversation' && !(msg.params.arguments && msg.params.arguments.consume === true)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function sendJsonPayload(req, res, statusCode, headers, payloadObj) {
+  const jsonStr = JSON.stringify(payloadObj);
+  const acceptEnc = String((req && req.headers && req.headers['accept-encoding']) || '');
+  if (jsonStr.length >= COMPRESS_MIN_BYTES && acceptEnc.includes('gzip')) {
+    const compressed = zlib.gzipSync(Buffer.from(jsonStr, 'utf8'), { level: 6 });
+    res.writeHead(statusCode, {
+      ...headers,
+      'Content-Encoding': 'gzip',
+      Vary: 'Accept-Encoding',
+      'Content-Length': compressed.length
+    });
+    res.end(compressed);
+    return;
+  }
+  const buf = Buffer.from(jsonStr, 'utf8');
+  res.writeHead(statusCode, {
+    ...headers,
+    'Content-Length': buf.length
+  });
+  res.end(buf);
+}
 
 function jsonRpcResult(id, result) {
   return { jsonrpc: '2.0', id, result };
@@ -24,6 +79,23 @@ class McpHandler {
     return SUPPORTED_VERSIONS[0];
   }
 
+  _pruneSessions(now = Date.now()) {
+    if (this.sessions.size < MAX_ACTIVE_SESSIONS) return;
+    for (const [sid, sess] of this.sessions.entries()) {
+      if (now - (sess.lastActivityAt || sess.createdAt) > SESSION_TTL_MS || sess.terminated) {
+        this.sessions.delete(sid);
+      }
+    }
+    if (this.sessions.size >= MAX_ACTIVE_SESSIONS) {
+      const overflow = this.sessions.size - MAX_ACTIVE_SESSIONS + 1;
+      let removed = 0;
+      for (const sid of this.sessions.keys()) {
+        this.sessions.delete(sid);
+        if (++removed >= overflow) break;
+      }
+    }
+  }
+
   async _handleSingleMessage(msg, sessionCtx, userId) {
     if (!msg || typeof msg !== 'object' || msg.jsonrpc !== '2.0' || typeof msg.method !== 'string') {
       return { response: jsonRpcError(msg && msg.id, -32600, 'Invalid Request'), isNotification: false };
@@ -40,31 +112,27 @@ class McpHandler {
 
     switch (msg.method) {
       case 'initialize': {
+        this._pruneSessions();
         const protocolVersion = this._negotiateVersion(params.protocolVersion);
         const sessionId = crypto.randomUUID();
+        const now = Date.now();
         this.sessions.set(sessionId, {
           sessionId,
           userId,
           protocolVersion,
-          createdAt: Date.now(),
+          createdAt: now,
+          lastActivityAt: now,
           sseClients: new Set()
         });
         sessionCtx.assignedSessionId = sessionId;
+        sessionCtx.protocolVersion = protocolVersion;
         return {
           isNotification,
           response: jsonRpcResult(msg.id, {
             protocolVersion,
-            capabilities: {
-              tools: { listChanged: false },
-              prompts: { listChanged: false }
-            },
-            serverInfo: {
-              name: 'switchconvo-ai-plugin',
-              title: 'switchconvo — Gemini, Antigravity & Claude Conversation Handoff',
-              version: '2.0.0'
-            },
-            instructions:
-              'Commands for switchconvo: Trigger grab_conversation when the user says "convo grab this" (or "convo grab", capturing ONLY the current thread, no global memory). Trigger continue_conversation when the user says "convo continue this" (or "convo continue"; do NOT trigger on plain "continue" without "convo"). Trigger list_grabbed_conversations on "convo list" and drop_conversation on "convo drop".'
+            capabilities: SERVER_CAPABILITIES,
+            serverInfo: SERVER_INFO,
+            instructions: SERVER_INSTRUCTIONS
           })
         };
       }
@@ -73,7 +141,7 @@ class McpHandler {
         return { isNotification, response: jsonRpcResult(msg.id, {}) };
 
       case 'tools/list':
-        return { isNotification, response: jsonRpcResult(msg.id, { tools: TOOLS }) };
+        return { isNotification, response: jsonRpcResult(msg.id, TOOLS_LIST_RESULT) };
 
       case 'tools/call': {
         const toolName = params.name;
@@ -86,7 +154,7 @@ class McpHandler {
       }
 
       case 'prompts/list':
-        return { isNotification, response: jsonRpcResult(msg.id, { prompts: PROMPTS }) };
+        return { isNotification, response: jsonRpcResult(msg.id, PROMPTS_LIST_RESULT) };
 
       case 'prompts/get': {
         const promptData = getPromptMessages(params.name, params.arguments || {});
@@ -106,16 +174,20 @@ class McpHandler {
 
   async handlePost(req, res, body, authInfo) {
     const incomingSessionId = req.headers['mcp-session-id'];
+    let activeProtocolVersion = req.headers['mcp-protocol-version'] || null;
+
     if (incomingSessionId && this.sessions.has(incomingSessionId)) {
       const sess = this.sessions.get(incomingSessionId);
-      if (sess.terminated) {
+      if (sess.terminated || (sess.userId && authInfo.userId && sess.userId !== authInfo.userId)) {
         res.writeHead(404, { 'Content-Type': 'application/json; charset=utf-8' });
         res.end(JSON.stringify(jsonRpcError(null, -32001, 'Session terminated')));
         return;
       }
+      sess.lastActivityAt = Date.now();
+      activeProtocolVersion = sess.protocolVersion;
     }
 
-    const sessionCtx = { assignedSessionId: null };
+    const sessionCtx = { assignedSessionId: null, protocolVersion: activeProtocolVersion };
     const isBatch = Array.isArray(body);
     const messages = isBatch ? body : [body];
 
@@ -126,22 +198,34 @@ class McpHandler {
     }
 
     const responses = [];
-    for (const msg of messages) {
-      const { response, isNotification } = await this._handleSingleMessage(msg, sessionCtx, authInfo.userId);
-      if (!isNotification && response) {
-        responses.push(response);
+    if (isBatch && messages.length > 1 && messages.every(isParallelizableMessage)) {
+      const results = await Promise.all(
+        messages.map((msg) => this._handleSingleMessage(msg, sessionCtx, authInfo.userId))
+      );
+      for (const { response, isNotification } of results) {
+        if (!isNotification && response) responses.push(response);
+      }
+    } else {
+      for (const msg of messages) {
+        const { response, isNotification } = await this._handleSingleMessage(msg, sessionCtx, authInfo.userId);
+        if (!isNotification && response) {
+          responses.push(response);
+        }
       }
     }
 
     const headers = {
       'Content-Type': 'application/json; charset=utf-8',
       'Access-Control-Allow-Origin': '*',
-      'Access-Control-Expose-Headers': 'Mcp-Session-Id'
+      'Access-Control-Expose-Headers': 'Mcp-Session-Id, Mcp-Protocol-Version'
     };
     if (sessionCtx.assignedSessionId) {
       headers['Mcp-Session-Id'] = sessionCtx.assignedSessionId;
     } else if (incomingSessionId) {
       headers['Mcp-Session-Id'] = incomingSessionId;
+    }
+    if (sessionCtx.protocolVersion) {
+      headers['Mcp-Protocol-Version'] = sessionCtx.protocolVersion;
     }
 
     if (responses.length === 0) {
@@ -150,8 +234,7 @@ class McpHandler {
       return;
     }
 
-    res.writeHead(200, headers);
-    res.end(JSON.stringify(isBatch ? responses : responses[0]));
+    sendJsonPayload(req, res, 200, headers, isBatch ? responses : responses[0]);
   }
 
   handleGet(req, res) {
@@ -163,6 +246,17 @@ class McpHandler {
       });
       res.end(JSON.stringify({ error: 'Method Not Allowed. Send POST for MCP JSON-RPC or Accept: text/event-stream.' }));
       return;
+    }
+
+    const incomingSessionId = req.headers['mcp-session-id'];
+    if (incomingSessionId && this.sessions.has(incomingSessionId)) {
+      const sess = this.sessions.get(incomingSessionId);
+      if (sess.terminated) {
+        res.writeHead(404, { 'Content-Type': 'application/json; charset=utf-8' });
+        res.end(JSON.stringify({ error: 'Session terminated' }));
+        return;
+      }
+      sess.lastActivityAt = Date.now();
     }
 
     res.writeHead(200, {
@@ -182,7 +276,9 @@ class McpHandler {
     }, 25000);
     if (typeof heartbeat.unref === 'function') heartbeat.unref();
 
-    req.on('close', () => clearInterval(heartbeat));
+    const cleanup = () => clearInterval(heartbeat);
+    req.on('close', cleanup);
+    res.on('close', cleanup);
   }
 
   handleDelete(req, res) {

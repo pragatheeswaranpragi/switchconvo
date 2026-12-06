@@ -61,6 +61,12 @@ function sendRedirect(res, location, extraHeaders = {}) {
 
 function readRawBody(req) {
   return new Promise((resolve, reject) => {
+    const contentLength = Number(req.headers && req.headers['content-length']);
+    if (Number.isFinite(contentLength) && contentLength > MAX_BODY_BYTES) {
+      reject(new Error('PAYLOAD_TOO_LARGE'));
+      req.resume();
+      return;
+    }
     let size = 0;
     const chunks = [];
     req.on('data', (chunk) => {
@@ -138,7 +144,8 @@ function createRequestHandler(options = {}) {
         'Access-Control-Allow-Origin': '*',
         'Access-Control-Allow-Methods': 'GET, POST, DELETE, OPTIONS',
         'Access-Control-Allow-Headers': 'Content-Type, Authorization, Mcp-Session-Id, Mcp-Protocol-Version',
-        'Access-Control-Expose-Headers': 'Mcp-Session-Id'
+        'Access-Control-Expose-Headers': 'Mcp-Session-Id, Mcp-Protocol-Version',
+        'Access-Control-Max-Age': '86400'
       });
       res.end();
       return;
@@ -436,7 +443,10 @@ function createRequestHandler(options = {}) {
 }
 
 function createSwitchconvoServer(options = {}) {
-  return http.createServer(createRequestHandler(options));
+  const server = http.createServer(createRequestHandler(options));
+  server.keepAliveTimeout = 65_000;
+  server.headersTimeout = 66_000;
+  return server;
 }
 
 if (require.main === module) {
@@ -445,6 +455,14 @@ if (require.main === module) {
     console.log(`switchconvo Remote MCP AI Plugin listening at http://localhost:${DEFAULT_PORT}`);
     console.log(`MCP Endpoint: http://localhost:${DEFAULT_PORT}/mcp`);
   });
+
+  const shutdown = (signal) => {
+    console.log(`Received ${signal}, shutting down switchconvo MCP gracefully...`);
+    server.close(() => process.exit(0));
+    setTimeout(() => process.exit(0), 5000).unref();
+  };
+  process.on('SIGTERM', () => shutdown('SIGTERM'));
+  process.on('SIGINT', () => shutdown('SIGINT'));
 }
 
 module.exports = {

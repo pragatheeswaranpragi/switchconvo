@@ -1,7 +1,12 @@
 const crypto = require('crypto');
+const zlib = require('zlib');
 
 const HKDF_INFO = Buffer.from('switchconvo:slot-encryption:v1', 'utf8');
 const HKDF_SALT = Buffer.from('switchconvo-hkdf-salt-v1', 'utf8');
+const KEY_CACHE_MAX = 512;
+const COMPRESS_THRESHOLD_BYTES = 512;
+
+const derivedKeyCache = new Map();
 
 function toBase64Url(buf) {
   return Buffer.from(buf)
@@ -17,9 +22,21 @@ function fromBase64Url(str) {
 }
 
 function deriveUserKey(masterSecret, userId) {
-  const secretBuf = Buffer.from(String(masterSecret || ''), 'utf8');
-  const salt = Buffer.concat([HKDF_SALT, Buffer.from(`:${String(userId || 'default')}`, 'utf8')]);
-  return Buffer.from(crypto.hkdfSync('sha256', secretBuf, salt, HKDF_INFO, 32));
+  const secretStr = String(masterSecret || '');
+  const uid = String(userId || 'default');
+  const fingerprint = crypto.createHash('sha256').update(secretStr).digest('base64url').slice(0, 16);
+  const cacheKey = `${fingerprint}:${uid}`;
+  const cached = derivedKeyCache.get(cacheKey);
+  if (cached) return cached;
+
+  const secretBuf = Buffer.from(secretStr, 'utf8');
+  const salt = Buffer.concat([HKDF_SALT, Buffer.from(`:${uid}`, 'utf8')]);
+  const key = Buffer.from(crypto.hkdfSync('sha256', secretBuf, salt, HKDF_INFO, 32));
+  if (derivedKeyCache.size >= KEY_CACHE_MAX) {
+    derivedKeyCache.delete(derivedKeyCache.keys().next().value);
+  }
+  derivedKeyCache.set(cacheKey, key);
+  return key;
 }
 
 function encryptForUser(masterSecret, userId, value) {
@@ -31,17 +48,28 @@ function encryptForUser(masterSecret, userId, value) {
   const cipher = crypto.createCipheriv('aes-256-gcm', key, iv);
   cipher.setAAD(Buffer.from(String(userId || 'default'), 'utf8'));
 
-  const plaintext = Buffer.from(JSON.stringify(value), 'utf8');
+  const rawBuf = Buffer.from(JSON.stringify(value), 'utf8');
+  let plaintext = rawBuf;
+  let compressed = false;
+  if (rawBuf.length >= COMPRESS_THRESHOLD_BYTES) {
+    const deflated = zlib.deflateRawSync(rawBuf, { level: 6 });
+    if (deflated.length < rawBuf.length) {
+      plaintext = deflated;
+      compressed = true;
+    }
+  }
   const ciphertext = Buffer.concat([cipher.update(plaintext), cipher.final()]);
   const tag = cipher.getAuthTag();
 
-  return {
+  const envelope = {
     v: 1,
     alg: 'aes-256-gcm',
     iv: toBase64Url(iv),
     tag: toBase64Url(tag),
     ct: toBase64Url(ciphertext)
   };
+  if (compressed) envelope.z = 1;
+  return envelope;
 }
 
 function decryptForUser(masterSecret, userId, envelope) {
@@ -63,7 +91,8 @@ function decryptForUser(masterSecret, userId, envelope) {
   decipher.setAuthTag(tag);
 
   const decrypted = Buffer.concat([decipher.update(ct), decipher.final()]);
-  return JSON.parse(decrypted.toString('utf8'));
+  const jsonBuf = envelope.z === 1 ? zlib.inflateRawSync(decrypted) : decrypted;
+  return JSON.parse(jsonBuf.toString('utf8'));
 }
 
 function isEncryptedEnvelope(obj) {

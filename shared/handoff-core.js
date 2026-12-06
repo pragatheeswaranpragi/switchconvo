@@ -11,6 +11,9 @@
     claude: { id: 'claude', label: 'Claude' },
     gemini: { id: 'gemini', label: 'Gemini' },
     antigravity: { id: 'antigravity', label: 'Antigravity' },
+    chatgpt: { id: 'chatgpt', label: 'ChatGPT' },
+    cursor: { id: 'cursor', label: 'Cursor' },
+    opencode: { id: 'opencode', label: 'OpenCode' },
     unknown: { id: 'unknown', label: 'AI Chat' }
   };
 
@@ -131,10 +134,18 @@
    * conversation transcript and active thread state (explicitly excluding
    * unrelated cross-chat or global account memory).
    */
+  function estimateTokens(text) {
+    if (!text) return 0;
+    const len = typeof text === 'string' ? text.length : String(text).length;
+    return Math.ceil(len / 4);
+  }
+
   function buildContinuationPrompt(payload, options) {
     const opts = options || {};
     const sourceMeta = getPlatformMeta(payload && payload.sourcePlatform);
     const targetMeta = getPlatformMeta(opts.targetPlatform || (payload && payload.targetPlatform));
+    const maxTokens = Number(opts.maxTokens);
+    const hasTokenBudget = Number.isFinite(maxTokens) && maxTokens > 0;
     const messages = sliceConversation(payload && payload.messages, opts.maxTurns);
     const currentState = cleanText(payload && payload.currentState);
     const openQuestion = cleanText(payload && payload.openQuestion);
@@ -146,11 +157,6 @@
     const sourceLabel = sourceMeta.label;
     const targetLabel = targetMeta.id !== 'unknown' ? targetMeta.label : 'this chat';
     const lastRole = messages.length > 0 ? messages[messages.length - 1].role : 'assistant';
-
-    const transcriptLines = messages.map((msg) => {
-      const speaker = msg.role === 'user' ? 'User' : sourceLabel;
-      return `${speaker}:\n${msg.content}`;
-    });
 
     let tailInstruction =
       'Continue this exact conversation naturally right where it left off. Briefly acknowledge (1-2 sentences) that you have picked up the thread and are ready for the next message.';
@@ -174,7 +180,50 @@
     if (currentState) {
       parts.push(`Active Thread State (this chat only):\n${currentState}`);
     }
-    if (transcriptLines.length > 0) {
+    if (messages.length > 0) {
+      let selectedMessages = messages;
+      let omittedCount = 0;
+
+      if (hasTokenBudget) {
+        const fixedChars =
+          parts.reduce((sum, p) => sum + p.length + 2, 0) +
+          tailInstruction.length +
+          96;
+        const remainingChars = Math.max(256, Math.floor(maxTokens * 4) - fixedChars);
+        const kept = [];
+        let usedChars = 0;
+        for (let i = messages.length - 1; i >= 0; i--) {
+          const msg = messages[i];
+          const speaker = msg.role === 'user' ? 'User' : sourceLabel;
+          const entryLen = speaker.length + 2 + msg.content.length + 2;
+          if (kept.length > 0 && usedChars + entryLen > remainingChars) {
+            break;
+          }
+          if (kept.length === 0 && entryLen > remainingChars) {
+            const avail = Math.max(80, remainingChars - speaker.length - 20);
+            kept.push({
+              role: msg.role,
+              content: msg.content.slice(0, avail) + '\n...[truncated]'
+            });
+            usedChars += remainingChars;
+            break;
+          }
+          kept.push(msg);
+          usedChars += entryLen;
+        }
+        kept.reverse();
+        omittedCount = messages.length - kept.length;
+        selectedMessages = kept;
+      }
+
+      const transcriptLines = selectedMessages.map((msg) => {
+        const speaker = msg.role === 'user' ? 'User' : sourceLabel;
+        return `${speaker}:\n${msg.content}`;
+      });
+      if (omittedCount > 0) {
+        transcriptLines.unshift(`[${omittedCount} earlier turn(s) omitted to fit token budget]`);
+      }
+
       parts.push(`--- BEGIN CONVERSATION TRANSCRIPT ---`);
       parts.push(transcriptLines.join('\n\n'));
       parts.push(`--- END CONVERSATION TRANSCRIPT ---`);
@@ -246,6 +295,7 @@
     deriveAutoTitle,
     formatDuration,
     formatRelativeAge,
+    estimateTokens,
     generateId
   };
 });

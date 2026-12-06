@@ -5,7 +5,7 @@ const TOOLS = [
     name: 'grab_conversation',
     title: 'convo grab this (switchconvo)',
     description:
-      'Command: "convo grab this" (or "convo grab", "convo grab this as <slot>", or "switchconvo grab this"). Saves ONLY the current conversation so it can be continued in another AI (Claude or Gemini, on web or mobile). Trigger this ONLY when the user invokes the convo grab command. IMPORTANT: Include ONLY messages and active state from the CURRENT conversation — do NOT include unrelated global memory, user profile facts, or other chats.',
+      'Command: "convo grab this" (or "convo grab", "convo grab this as <slot>"). Saves ONLY the current chat for handoff to another AI. Trigger ONLY on convo grab. Exclude global memory, profile facts, and other chats.',
     annotations: {
       readOnlyHint: false,
       destructiveHint: false,
@@ -17,40 +17,35 @@ const TOOLS = [
         source_ai: {
           type: 'string',
           enum: ['claude', 'gemini', 'antigravity'],
-          description: 'Which AI platform this conversation is being grabbed from ("gemini", "antigravity", or "claude").'
+          description: 'Source AI platform ("gemini", "antigravity", or "claude").'
         },
         title: {
           type: 'string',
-          description: 'Short descriptive title of this specific conversation.'
+          description: 'Short title for this chat.'
         },
         messages: {
           type: 'array',
-          description: 'Ordered messages from ONLY the current conversation (include recent turns verbatim, preserving code snippets and exact details).',
+          description: 'Ordered turns from ONLY this chat (preserve code snippets verbatim).',
           items: {
             type: 'object',
             properties: {
-              role: {
-                type: 'string',
-                enum: ['user', 'assistant']
-              },
-              content: {
-                type: 'string'
-              }
+              role: { type: 'string', enum: ['user', 'assistant'] },
+              content: { type: 'string' }
             },
             required: ['role', 'content']
           }
         },
         current_state: {
           type: 'string',
-          description: 'Optional concise summary of key decisions, constraints, or code state established in THIS conversation only.'
+          description: 'Concise active state of this chat only.'
         },
         open_question: {
           type: 'string',
-          description: 'Optional exact unanswered request or next step to continue with.'
+          description: 'Exact unanswered request or next step.'
         },
         slot: {
           type: 'string',
-          description: 'Optional slot name (defaults to "latest"). Use a short name like "auth-bug" if keeping multiple separate threads.'
+          description: 'Slot name (default "latest").'
         }
       },
       required: ['source_ai', 'messages']
@@ -60,7 +55,7 @@ const TOOLS = [
     name: 'continue_conversation',
     title: 'convo continue this (switchconvo)',
     description:
-      'Command: "convo continue this" (or "convo continue", "convo continue <slot>", or "switchconvo continue"). Retrieves a previously grabbed conversation from Claude or Gemini and continues ONLY that conversation here (without pulling in unrelated external memory). Trigger this ONLY when the user says "convo continue" / "convo continue this" (do NOT trigger on plain "continue" without "convo").',
+      'Command: "convo continue this" (or "convo continue", "convo continue <slot>"). Loads a grabbed chat to resume ONLY that thread here without external memory. Trigger ONLY on "convo continue" (never plain "continue").',
     annotations: {
       readOnlyHint: true,
       destructiveHint: false,
@@ -72,19 +67,23 @@ const TOOLS = [
         target_ai: {
           type: 'string',
           enum: ['claude', 'gemini', 'antigravity'],
-          description: 'Which AI platform is continuing the conversation ("gemini", "antigravity", or "claude").'
+          description: 'Target AI platform ("gemini", "antigravity", or "claude").'
         },
         slot: {
           type: 'string',
-          description: 'Optional slot name to resume (defaults to "latest", which returns the most recently grabbed conversation).'
+          description: 'Slot name to resume (default "latest").'
         },
         max_turns: {
           type: 'number',
-          description: 'Optional limit on how many recent messages to include (0 or omitted returns all saved messages in the thread).'
+          description: 'Max recent turns to return (omit for all).'
+        },
+        max_tokens: {
+          type: 'number',
+          description: 'Optional approximate token budget; trims oldest turns first while keeping state and latest turns.'
         },
         consume: {
           type: 'boolean',
-          description: 'If true, deletes the slot immediately after retrieving it. Defaults to false.'
+          description: 'Delete slot after reading (default false).'
         }
       },
       required: ['target_ai']
@@ -93,7 +92,7 @@ const TOOLS = [
   {
     name: 'list_grabbed_conversations',
     title: 'convo list (switchconvo)',
-    description: 'Command: "convo list". List all currently saved conversation handoff slots ready to continue.',
+    description: 'Command: "convo list". List all saved handoff slots ready to continue.',
     annotations: {
       readOnlyHint: true,
       destructiveHint: false,
@@ -107,7 +106,7 @@ const TOOLS = [
   {
     name: 'drop_conversation',
     title: 'convo drop (switchconvo)',
-    description: 'Command: "convo drop" (or "convo drop <slot>" / "convo drop all"). Clear/delete a grabbed conversation slot when you are done with it.',
+    description: 'Command: "convo drop" (or "convo drop <slot>" / "convo drop all"). Delete a saved slot.',
     annotations: {
       readOnlyHint: false,
       destructiveHint: true,
@@ -118,7 +117,7 @@ const TOOLS = [
       properties: {
         slot: {
           type: 'string',
-          description: 'Slot name to delete, or "all" to clear all grabbed conversations. Defaults to "latest".'
+          description: 'Slot name or "all" (default "latest").'
         }
       }
     }
@@ -188,6 +187,11 @@ async function executeTool(store, userId, name, args = {}) {
         }
         throw err;
       }
+      const estimatedTokens = Core.estimateTokens(
+        (saved.currentState || '') +
+          (saved.openQuestion || '') +
+          (saved.messages || []).map((m) => m.content).join('')
+      );
       return {
         isError: false,
         content: [
@@ -200,6 +204,7 @@ async function executeTool(store, userId, name, args = {}) {
           slot: saved.slot,
           sourcePlatform: saved.sourcePlatform,
           messageCount: saved.messageCount,
+          estimatedTokens,
           title: saved.title,
           grabbedAt: saved.grabbedAt,
           expiresAtMs: saved.expiresAtMs
@@ -208,7 +213,11 @@ async function executeTool(store, userId, name, args = {}) {
     }
 
     case 'continue_conversation': {
-      const record = await store.getSlot(userId, args.slot);
+      const consume = args.consume === true;
+      const record =
+        consume && typeof store.getAndConsumeSlot === 'function'
+          ? await store.getAndConsumeSlot(userId, args.slot)
+          : await store.getSlot(userId, args.slot);
       if (!record) {
         return {
           isError: false,
@@ -224,10 +233,11 @@ async function executeTool(store, userId, name, args = {}) {
 
       const promptText = Core.buildContinuationPrompt(record, {
         targetPlatform: args.target_ai || args.targetPlatform,
-        maxTurns: args.max_turns || args.maxTurns
+        maxTurns: args.max_turns || args.maxTurns,
+        maxTokens: args.max_tokens || args.maxTokens
       });
 
-      if (args.consume === true) {
+      if (consume && typeof store.getAndConsumeSlot !== 'function') {
         await store.dropSlot(userId, record.slot);
       }
 
@@ -244,8 +254,9 @@ async function executeTool(store, userId, name, args = {}) {
           sourcePlatform: record.sourcePlatform,
           targetPlatform: Core.getPlatformMeta(args.target_ai).id,
           messageCount: record.messageCount,
+          estimatedTokens: Core.estimateTokens(promptText),
           title: record.title,
-          consumed: Boolean(args.consume)
+          consumed: consume
         }
       };
     }

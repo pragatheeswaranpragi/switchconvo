@@ -12,6 +12,8 @@ const DEFAULT_TTL_MS = DEFAULT_TTL_HOURS * 60 * 60 * 1000; // 6 hours default
 const MAX_SLOTS_PER_USER = Math.max(1, Number(process.env.SWITCHCONVO_MAX_SLOTS || 10) || 10);
 const MAX_SLOT_BYTES = Math.max(16 * 1024, Number(process.env.SWITCHCONVO_MAX_SLOT_BYTES || 256 * 1024) || 256 * 1024);
 const OAUTH_CLIENT_TTL_SEC = 30 * 24 * 60 * 60; // 30 days
+const GLOBAL_PRUNE_INTERVAL_MS = 30_000;
+const REDIS_TIMEOUT_MS = 8_000;
 
 function parseHgetallResult(raw) {
   const out = {};
@@ -86,6 +88,8 @@ class SlotStore {
     this.tokenVersions = new Map(); // userId -> number
     this.rateLimits = new Map(); // key -> { count, resetAtMs }
     this.mode = 'memory-file';
+    this._dirEnsured = false;
+    this._lastGlobalPruneMs = 0;
 
     this._load();
   }
@@ -119,8 +123,10 @@ class SlotStore {
 
   _persist() {
     if (!this.filePath) return;
-    const dir = path.dirname(this.filePath);
-    fs.mkdirSync(dir, { recursive: true });
+    if (!this._dirEnsured) {
+      fs.mkdirSync(path.dirname(this.filePath), { recursive: true });
+      this._dirEnsured = true;
+    }
     const serialized = { users: {} };
     for (const [userId, bucket] of this.users.entries()) {
       const slotsObj = {};
@@ -132,9 +138,34 @@ class SlotStore {
         slots: slotsObj
       };
     }
-    const tmpPath = `${this.filePath}.tmp`;
-    fs.writeFileSync(tmpPath, JSON.stringify(serialized, null, 2), 'utf8');
+    const tmpPath = `${this.filePath}.${process.pid}.tmp`;
+    fs.writeFileSync(tmpPath, JSON.stringify(serialized), 'utf8');
     fs.renameSync(tmpPath, this.filePath);
+  }
+
+  _pruneUserBucket(userId, now = Date.now()) {
+    const uid = String(userId || 'default');
+    const bucket = this.users.get(uid);
+    if (!bucket) return false;
+    let changed = false;
+    for (const [slotName, rec] of bucket.slots.entries()) {
+      if (rec.expiresAtMs && rec.expiresAtMs <= now) {
+        bucket.slots.delete(slotName);
+        if (bucket.lastSlot === slotName) bucket.lastSlot = null;
+        changed = true;
+      }
+    }
+    if (bucket.slots.size === 0) {
+      this.users.delete(uid);
+      changed = true;
+    }
+    return changed;
+  }
+
+  _maybeGlobalPrune(now = Date.now()) {
+    if (now - this._lastGlobalPruneMs >= GLOBAL_PRUNE_INTERVAL_MS) {
+      this.pruneExpired(now);
+    }
   }
 
   _getBucket(userId) {
@@ -148,6 +179,7 @@ class SlotStore {
   }
 
   pruneExpired(now = Date.now()) {
+    this._lastGlobalPruneMs = now;
     let changed = false;
     for (const [userId, bucket] of this.users.entries()) {
       for (const [slotName, rec] of bucket.slots.entries()) {
@@ -166,9 +198,10 @@ class SlotStore {
   }
 
   saveSlot(userId, input) {
-    this.pruneExpired();
-    const payload = Core.createHandoffPayload(input);
     const now = Date.now();
+    this._pruneUserBucket(userId, now);
+    this._maybeGlobalPrune(now);
+    const payload = Core.createHandoffPayload(input);
     const record = {
       ...payload,
       updatedAtMs: now,
@@ -193,7 +226,9 @@ class SlotStore {
   }
 
   getSlot(userId, requestedSlot) {
-    this.pruneExpired();
+    const now = Date.now();
+    if (this._pruneUserBucket(userId, now)) this._persist();
+    this._maybeGlobalPrune(now);
     const bucket = this.users.get(String(userId || 'default'));
     if (!bucket || bucket.slots.size === 0) return null;
 
@@ -218,18 +253,32 @@ class SlotStore {
     return newest;
   }
 
+  getAndConsumeSlot(userId, requestedSlot) {
+    const rec = this.getSlot(userId, requestedSlot);
+    if (!rec) return null;
+    this.dropSlot(userId, rec.slot);
+    return rec;
+  }
+
   listSlots(userId) {
-    this.pruneExpired();
+    const now = Date.now();
+    if (this._pruneUserBucket(userId, now)) this._persist();
+    this._maybeGlobalPrune(now);
     const bucket = this.users.get(String(userId || 'default'));
     if (!bucket) return [];
     return Array.from(bucket.slots.values()).sort((a, b) => b.updatedAtMs - a.updatedAtMs);
   }
 
   dropSlot(userId, requestedSlot) {
-    this.pruneExpired();
+    const now = Date.now();
+    const pruned = this._pruneUserBucket(userId, now);
+    this._maybeGlobalPrune(now);
     const uid = String(userId || 'default');
     const bucket = this.users.get(uid);
-    if (!bucket) return { dropped: 0 };
+    if (!bucket) {
+      if (pruned) this._persist();
+      return { dropped: 0 };
+    }
 
     const raw = String(requestedSlot || '').trim().toLowerCase();
     if (raw === 'all' || raw === '*') {
@@ -396,14 +445,18 @@ class RedisSlotStore {
   }
 
   async _cmd(args) {
-    const res = await fetch(this.restUrl, {
+    const fetchOpts = {
       method: 'POST',
       headers: {
         Authorization: `Bearer ${this.restToken}`,
         'Content-Type': 'application/json'
       },
       body: JSON.stringify(args)
-    });
+    };
+    if (typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function') {
+      fetchOpts.signal = AbortSignal.timeout(REDIS_TIMEOUT_MS);
+    }
+    const res = await fetch(this.restUrl, fetchOpts);
     if (!res.ok) {
       throw new Error(`Redis REST error: ${res.status}`);
     }
@@ -510,6 +563,13 @@ class RedisSlotStore {
       }
     }
     return newest;
+  }
+
+  async getAndConsumeSlot(userId, requestedSlot) {
+    const rec = await this.getSlot(userId, requestedSlot);
+    if (!rec) return null;
+    await this.dropSlot(userId, rec.slot);
+    return rec;
   }
 
   async listSlots(userId) {
