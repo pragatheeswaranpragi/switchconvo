@@ -11,9 +11,15 @@ const DIST_CANDIDATES = [
   path.resolve(process.cwd(), 'dist')
 ];
 
+let cachedDistDir = null;
+
 function resolveDistDir() {
+  if (cachedDistDir !== null) return cachedDistDir;
   for (const dir of DIST_CANDIDATES) {
-    if (fs.existsSync(path.join(dir, 'index.html'))) return dir;
+    if (fs.existsSync(path.join(dir, 'index.html'))) {
+      cachedDistDir = dir;
+      return dir;
+    }
   }
   return DIST_CANDIDATES[0];
 }
@@ -104,6 +110,12 @@ function sendRateLimited(res, retryAfterSec) {
 
 function readRawBody(req) {
   return new Promise((resolve, reject) => {
+    const contentLength = Number(req.headers && req.headers['content-length']);
+    if (Number.isFinite(contentLength) && contentLength > MAX_BODY_BYTES) {
+      reject(new Error('PAYLOAD_TOO_LARGE'));
+      req.resume();
+      return;
+    }
     let size = 0;
     const chunks = [];
     req.on('data', (chunk) => {
@@ -279,7 +291,8 @@ function createRequestHandler(options = {}) {
         'Access-Control-Allow-Origin': '*',
         'Access-Control-Allow-Methods': 'GET, POST, DELETE, OPTIONS',
         'Access-Control-Allow-Headers': 'Content-Type, Authorization, Mcp-Session-Id, Mcp-Protocol-Version',
-        'Access-Control-Expose-Headers': 'Mcp-Session-Id, WWW-Authenticate',
+        'Access-Control-Expose-Headers': 'Mcp-Session-Id, Mcp-Protocol-Version, WWW-Authenticate',
+        'Access-Control-Max-Age': '86400',
         ...BASE_SECURITY_HEADERS
       });
       res.end();
@@ -573,7 +586,11 @@ function createRequestHandler(options = {}) {
 }
 
 function createSwitchConvoServer(options = {}) {
-  return http.createServer(createRequestHandler(options));
+  const server = http.createServer(createRequestHandler(options));
+  // Match Cloud Run / ALB 60s idle timeouts cleanly to prevent 502 keep-alive races
+  server.keepAliveTimeout = 65_000;
+  server.headersTimeout = 66_000;
+  return server;
 }
 
 if (require.main === module) {
@@ -582,6 +599,14 @@ if (require.main === module) {
     console.log(`SwitchConvo MCP v${APP_VERSION} listening at http://localhost:${DEFAULT_PORT}`);
     console.log(`MCP Endpoint: http://localhost:${DEFAULT_PORT}/mcp`);
   });
+
+  const shutdown = (signal) => {
+    console.log(`Received ${signal}, shutting down SwitchConvo MCP gracefully...`);
+    server.close(() => process.exit(0));
+    setTimeout(() => process.exit(0), 5000).unref();
+  };
+  process.on('SIGTERM', () => shutdown('SIGTERM'));
+  process.on('SIGINT', () => shutdown('SIGINT'));
 }
 
 module.exports = {

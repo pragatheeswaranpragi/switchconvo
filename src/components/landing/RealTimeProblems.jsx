@@ -21,9 +21,9 @@ import { VIEWPORT_CONFIG } from '../../data/switchconvoData';
 const SILKY_EASE = [0.22, 1, 0.36, 1];
 
 const PROBLEMS = [
-  { id: 'rate-limit', label: 'Hit Rate Limit Mid-Debug', icon: Flame },
-  { id: 'mobile-switch', label: 'Desk IDE → Mobile App', icon: Smartphone },
-  { id: 'memory-leak', label: 'Stop Memory Pollution', icon: ShieldCheck }
+  { id: 'rate-limit', label: 'Claude Code Limit → OpenCode', icon: Flame },
+  { id: 'mobile-switch', label: 'Antigravity IDE → OpenCode CLI', icon: Smartphone },
+  { id: 'memory-leak', label: 'Stop Context Pollution', icon: ShieldCheck }
 ];
 
 const PACKETS = [
@@ -124,12 +124,12 @@ export default function RealTimeProblems() {
                       <div className="rounded-2xl bg-white/95 border border-black/[0.06] p-4 space-y-2.5 shadow-[0_6px_18px_rgba(15,23,42,0.03)]">
                         <div className="flex items-center justify-between text-xs font-semibold text-[#1D1D1F]">
                           <span className="inline-flex items-center gap-2">
-                            <BrandIcon name="Claude" className="h-4 w-4" />
-                            <span>Claude Limit Reached</span>
+                            <BrandIcon name="Claude Code" className="h-4 w-4" />
+                            <span>Claude Code Limit Hit</span>
                           </span>
                           <span className="inline-flex items-center gap-1 font-mono text-[10px] text-[#D92D20] bg-[#FF3B30]/10 px-2 py-0.5 rounded-full">
                             <AlertTriangle className="h-3 w-3" />
-                            40 msgs trapped
+                            40 turns trapped
                           </span>
                         </div>
                         <div className="space-y-1.5">
@@ -168,8 +168,8 @@ export default function RealTimeProblems() {
                       <div className="rounded-2xl bg-white/95 border border-black/[0.06] p-4 space-y-2.5 shadow-[0_6px_18px_rgba(15,23,42,0.03)]">
                         <div className="flex items-center justify-between text-xs">
                           <span className="inline-flex items-center gap-2 font-semibold text-[#6E6E73]">
-                            <BrandIcon name="Gemini" className="h-4 w-4 opacity-50" />
-                            <span>Fresh Gemini Chat</span>
+                            <BrandIcon name="OpenCode" className="h-4 w-4 opacity-50" />
+                            <span>Fresh OpenCode Session</span>
                           </span>
                           <span className="font-mono text-[11px] font-semibold text-[#D92D20]">
                             28% Context Kept
@@ -207,8 +207,8 @@ export default function RealTimeProblems() {
                       <div className="rounded-2xl bg-white border border-black/[0.06] p-4 space-y-2.5 shadow-[0_6px_18px_rgba(15,23,42,0.03)]">
                         <div className="flex items-center justify-between text-xs font-semibold text-[#1D1D1F]">
                           <span className="inline-flex items-center gap-2">
-                            <BrandIcon name="Claude" className="h-4 w-4" />
-                            <span>1. Claude</span>
+                            <BrandIcon name="Claude Code" className="h-4 w-4" />
+                            <span>1. Claude Code</span>
                           </span>
                           <span className="rounded-full bg-[#007AFF]/[0.09] px-2.5 py-0.5 font-mono text-[10px] font-semibold text-[#0066CC]">
                             “convo grab this”
@@ -249,8 +249,8 @@ export default function RealTimeProblems() {
                       <div className="rounded-2xl bg-white border border-[#34C759]/25 p-4 space-y-2.5 shadow-[0_6px_18px_rgba(15,23,42,0.03)]">
                         <div className="flex items-center justify-between text-xs">
                           <span className="inline-flex items-center gap-2 font-semibold text-[#1D1D1F]">
-                            <BrandIcon name="Gemini" className="h-4 w-4" />
-                            <span>2. Gemini</span>
+                            <BrandIcon name="OpenCode" className="h-4 w-4" />
+                            <span>2. OpenCode</span>
                           </span>
                           <span className="rounded-full bg-[#34C759]/12 px-2.5 py-0.5 font-mono text-[10px] font-semibold text-[#1E7E34]">
                             “convo continue”
@@ -320,8 +320,8 @@ export default function RealTimeProblems() {
                     </svg>
 
                     <div className="relative z-10 flex flex-col items-center gap-2">
-                      <BrandBadge name="Cursor" size="lg" active />
-                      <span className="text-xs font-semibold text-[#1D1D1F]">Desktop IDE</span>
+                      <BrandBadge name="Antigravity" size="lg" active />
+                      <span className="text-xs font-semibold text-[#1D1D1F]">Antigravity IDE</span>
                     </div>
 
                     <div className="relative z-10 flex flex-col items-center gap-2">
@@ -332,8 +332,8 @@ export default function RealTimeProblems() {
                     </div>
 
                     <div className="relative z-10 flex flex-col items-center gap-2">
-                      <BrandBadge name="Gemini" size="lg" active />
-                      <span className="text-xs font-semibold text-[#1D1D1F]">Mobile App</span>
+                      <BrandBadge name="OpenCode" size="lg" active />
+                      <span className="text-xs font-semibold text-[#1D1D1F]">OpenCode CLI</span>
                     </div>
                   </div>
                 </div>
@@ -341,16 +341,16 @@ export default function RealTimeProblems() {
                 {/* Right Steps */}
                 <div className="lg:col-span-5 space-y-4">
                   <span className="inline-flex rounded-full bg-[#007AFF]/10 px-3 py-1 text-xs font-semibold text-[#0066CC]">
-                    Web · Desktop · iOS · Android · IDE
+                    Claude Code · Antigravity · OpenCode · Mobile
                   </span>
                   <h3 className="text-2xl font-semibold tracking-[-0.03em] text-[#1D1D1F]">
-                    Leave your desk. Keep your session.
+                    Bounce between IDE &amp; CLI. Keep every diff.
                   </h3>
                   <div className="space-y-2.5">
                     {[
-                      { brand: 'Antigravity', label: 'Cursor / Antigravity IDE', sub: 'Grab code + diff' },
-                      { brand: 'Claude', label: 'Same Google / GitHub SSO', sub: 'Auto-links encrypted vault' },
-                      { brand: 'Gemini', label: 'Claude iOS / Gemini Mobile', sub: 'Continue on the move' }
+                      { brand: 'Antigravity', label: 'Antigravity Agentic IDE', sub: 'Grab architecture + verbatim files' },
+                      { brand: 'Claude Code', label: 'Claude Code / Same SSO Vault', sub: 'Auto-links encrypted HKDF vault' },
+                      { brand: 'OpenCode', label: 'OpenCode CLI / Gemini Mobile', sub: 'Continue refactoring immediately' }
                     ].map((step, i) => (
                       <motion.div
                         key={step.label}

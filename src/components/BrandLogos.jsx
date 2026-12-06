@@ -111,6 +111,16 @@ export function MobileLogo({ className = 'h-5 w-5' }) {
   );
 }
 
+export function OpenCodeLogo({ className = 'h-5 w-5' }) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" className={className} aria-hidden="true">
+      <rect x="2.5" y="4" width="19" height="16" rx="4" stroke="#0EA5E9" strokeWidth="1.8" fill="#0EA5E9" fillOpacity="0.08" />
+      <path d="M7.5 9.5L10.5 12L7.5 14.5" stroke="#0284C7" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" />
+      <line x1="12.5" y1="14.5" x2="16.5" y2="14.5" stroke="#0284C7" strokeWidth="1.9" strokeLinecap="round" />
+    </svg>
+  );
+}
+
 export function SwitchConvoLogo({ className = 'h-6 w-6' }) {
   return (
     <svg viewBox="0 0 28 28" fill="none" className={className} aria-hidden="true">
@@ -183,6 +193,20 @@ export const BRAND_META = {
     bg: 'bg-[#007AFF]/[0.10]',
     ring: 'border-[#007AFF]/25',
     glow: 'rgba(0, 122, 255, 0.22)'
+  },
+  'Claude Code': {
+    Logo: ClaudeLogo,
+    color: '#D97757',
+    bg: 'bg-[#D97757]/[0.10]',
+    ring: 'border-[#D97757]/25',
+    glow: 'rgba(217, 119, 87, 0.22)'
+  },
+  OpenCode: {
+    Logo: OpenCodeLogo,
+    color: '#0284C7',
+    bg: 'bg-[#0EA5E9]/[0.10]',
+    ring: 'border-[#0EA5E9]/25',
+    glow: 'rgba(14, 165, 233, 0.22)'
   }
 };
 

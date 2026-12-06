@@ -22,17 +22,17 @@ import { VIEWPORT_CONFIG } from '../../data/switchconvoData';
 const SILKY_EASE = [0.22, 1, 0.36, 1];
 
 const CONSTELLATION_NODES = [
-  { name: 'Claude', env: 'Web · Desktop · iOS', x: 14, y: 24, path: 'M 95 62 C 185 62, 215 110, 300 110' },
-  { name: 'Gemini', env: 'Web · Mobile App', x: 86, y: 24, path: 'M 505 62 C 415 62, 385 110, 300 110' },
-  { name: 'ChatGPT', env: 'Web · Desktop', x: 14, y: 76, path: 'M 95 162 C 185 162, 215 110, 300 110' },
+  { name: 'Claude Code', env: 'CLI Agent · OAuth 2.1', x: 14, y: 22, path: 'M 95 58 C 185 58, 215 110, 300 110' },
+  { name: 'Antigravity', env: 'Agentic IDE · MCP Resources', x: 86, y: 22, path: 'M 505 58 C 415 58, 385 110, 300 110' },
+  { name: 'OpenCode', env: 'Terminal CLI · Remote MCP', x: 14, y: 78, path: 'M 95 166 C 185 166, 215 110, 300 110' },
   { name: 'Cursor', env: 'IDE · mcp_config', x: 50, y: 86, path: 'M 300 185 C 300 155, 300 135, 300 110' },
-  { name: 'Antigravity', env: 'IDE · MCP Resources', x: 86, y: 76, path: 'M 505 162 C 415 162, 385 110, 300 110' }
+  { name: 'Gemini', env: 'Web · Mobile App', x: 86, y: 78, path: 'M 505 166 C 415 166, 385 110, 300 110' }
 ];
 
 const LINEAGE_HOPS = [
-  { rev: 'v1', ai: 'Claude', detail: 'Architecture + token.js pinned', slot: 'auth-flow' },
-  { rev: 'v2', ai: 'Gemini', detail: 'append · Edge cases + RFC 7009', slot: 'auth-flow' },
-  { rev: 'v3', ai: 'Antigravity', detail: 'switchconvo://slots/auth-flow in IDE', slot: 'auth-flow' }
+  { rev: 'v1', ai: 'Claude Code', detail: 'Architecture + webhook.js pinned', slot: 'auth-flow' },
+  { rev: 'v2', ai: 'Antigravity', detail: 'append · Edge cases + RFC 7009', slot: 'auth-flow' },
+  { rev: 'v3', ai: 'OpenCode', detail: 'switchconvo://slots/auth-flow in CLI', slot: 'auth-flow' }
 ];
 
 const TTL_PROFILES = {
@@ -75,14 +75,14 @@ const TTL_PROFILES = {
 };
 
 const METRICS = [
-  { value: '0', label: 'Runtime npm Deps', accent: 'text-[#1E7E34]' },
-  { value: '256-bit', label: 'AES-GCM Per User', accent: 'text-[#0066CC]' },
-  { value: '<20ms', label: 'Upstash Edge KV', accent: 'text-[#5856D6]' },
-  { value: '50', label: 'Encrypted Slots', accent: 'text-[#D97706]' }
+  { value: '0', label: 'Backend npm Deps', accent: 'text-[#1E7E34]' },
+  { value: '256-bit', label: 'Per-Email AES-GCM', accent: 'text-[#0066CC]' },
+  { value: '3 Specs', label: 'MCP 2025-06 to 2024-11', accent: 'text-[#5856D6]' },
+  { value: '$0 / mo', label: 'Cloud Run + Upstash', accent: 'text-[#D97706]' }
 ];
 
 export default function AdvantagesVisual() {
-  const [activeBrand, setActiveBrand] = useState('Claude');
+  const [activeBrand, setActiveBrand] = useState('Claude Code');
   const [vaultEncrypted, setVaultEncrypted] = useState(true);
   const [hopIdx, setHopIdx] = useState(1);
   const [ttlKey, setTtlKey] = useState('24h');

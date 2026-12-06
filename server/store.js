@@ -2,23 +2,43 @@ const crypto = require('crypto');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const zlib = require('zlib');
 const Core = require('../shared/handoff-core');
 
 const DEFAULT_TTL_MS = 24 * 60 * 60 * 1000; // 24 hours
 const MAX_TTL_MS = 7 * 24 * 60 * 60 * 1000; // 7 days
 const MIN_TTL_MS = 5 * 60 * 1000; // 5 minutes
 const DEFAULT_MAX_SLOTS_PER_USER = 50;
+const KEY_CACHE_MAX = 512;
+const COMPRESS_THRESHOLD_BYTES = 512;
+const GLOBAL_PRUNE_INTERVAL_MS = 30_000;
+const REDIS_TIMEOUT_MS = 8_000;
+
+const derivedKeyCache = new Map();
 
 function deriveUserCipherKey(masterSecret, userId, legacy = false) {
-  return Buffer.from(
+  const secretStr = String(masterSecret);
+  const uid = String(userId || 'default');
+  const secretFingerprint = crypto.createHash('sha256').update(secretStr).digest('base64url').slice(0, 16);
+  const cacheKey = `${secretFingerprint}:${legacy ? '1' : '0'}:${uid}`;
+  const cached = derivedKeyCache.get(cacheKey);
+  if (cached) return cached;
+
+  const key = Buffer.from(
     crypto.hkdfSync(
       'sha256',
-      Buffer.from(String(masterSecret), 'utf8'),
+      Buffer.from(secretStr, 'utf8'),
       Buffer.from(legacy ? 'brainer-storage-salt-v2' : 'switchconvo-storage-salt-v2', 'utf8'),
-      Buffer.from(`${legacy ? 'brainer' : 'switchconvo'}:slot:${String(userId || 'default')}`, 'utf8'),
+      Buffer.from(`${legacy ? 'brainer' : 'switchconvo'}:slot:${uid}`, 'utf8'),
       32
     )
   );
+  if (derivedKeyCache.size >= KEY_CACHE_MAX) {
+    const oldestKey = derivedKeyCache.keys().next().value;
+    derivedKeyCache.delete(oldestKey);
+  }
+  derivedKeyCache.set(cacheKey, key);
+  return key;
 }
 
 function encryptBucketPayload(bucketObj, masterSecret, userId) {
@@ -26,15 +46,26 @@ function encryptBucketPayload(bucketObj, masterSecret, userId) {
   const key = deriveUserCipherKey(masterSecret, userId);
   const iv = crypto.randomBytes(12);
   const cipher = crypto.createCipheriv('aes-256-gcm', key, iv);
-  const plaintext = Buffer.from(JSON.stringify(bucketObj), 'utf8');
+  const rawBuf = Buffer.from(JSON.stringify(bucketObj), 'utf8');
+  let plaintext = rawBuf;
+  let compressed = false;
+  if (rawBuf.length >= COMPRESS_THRESHOLD_BYTES) {
+    const deflated = zlib.deflateRawSync(rawBuf, { level: 6 });
+    if (deflated.length < rawBuf.length) {
+      plaintext = deflated;
+      compressed = true;
+    }
+  }
   const ciphertext = Buffer.concat([cipher.update(plaintext), cipher.final()]);
   const tag = cipher.getAuthTag();
-  return {
+  const envelope = {
     __enc: 'aes-256-gcm-v1',
     iv: iv.toString('base64url'),
     tag: tag.toString('base64url'),
     data: ciphertext.toString('base64url')
   };
+  if (compressed) envelope.z = 1;
+  return envelope;
 }
 
 function decryptBucketPayload(storedObj, masterSecret, userId) {
@@ -44,6 +75,7 @@ function decryptBucketPayload(storedObj, masterSecret, userId) {
     return storedObj;
   }
   if (!masterSecret) return null;
+  const isCompressed = storedObj.z === 1;
   const tryDecrypt = (legacy) => {
     const key = deriveUserCipherKey(masterSecret, userId, legacy);
     const iv = Buffer.from(String(storedObj.iv || ''), 'base64url');
@@ -52,7 +84,8 @@ function decryptBucketPayload(storedObj, masterSecret, userId) {
     const decipher = crypto.createDecipheriv('aes-256-gcm', key, iv);
     decipher.setAuthTag(tag);
     const decrypted = Buffer.concat([decipher.update(ciphertext), decipher.final()]);
-    return JSON.parse(decrypted.toString('utf8'));
+    const jsonBuf = isCompressed ? zlib.inflateRawSync(decrypted) : decrypted;
+    return JSON.parse(jsonBuf.toString('utf8'));
   };
   try {
     return tryDecrypt(false);
@@ -102,6 +135,8 @@ class SlotStore {
     this.users = new Map(); // userId -> { lastSlot: string|null, slots: Map<string, record> }
     this.onceKeys = new Map(); // key -> expiresAtMs
     this.revokedJtis = new Map(); // jti -> expiresAtMs
+    this._dirEnsured = false;
+    this._lastGlobalPruneMs = 0;
     this._load();
   }
 
@@ -142,8 +177,10 @@ class SlotStore {
 
   _persist() {
     if (!this.filePath) return;
-    const dir = path.dirname(this.filePath);
-    fs.mkdirSync(dir, { recursive: true });
+    if (!this._dirEnsured) {
+      fs.mkdirSync(path.dirname(this.filePath), { recursive: true });
+      this._dirEnsured = true;
+    }
     const serialized = { version: 2, users: {} };
     for (const [userId, bucket] of this.users.entries()) {
       const slotsObj = {};
@@ -157,8 +194,33 @@ class SlotStore {
       serialized.users[userId] = encryptBucketPayload(plainBucket, this.encryptionSecret, userId);
     }
     const tmpPath = `${this.filePath}.${process.pid}.tmp`;
-    fs.writeFileSync(tmpPath, JSON.stringify(serialized, null, 2), 'utf8');
+    fs.writeFileSync(tmpPath, JSON.stringify(serialized), 'utf8');
     fs.renameSync(tmpPath, this.filePath);
+  }
+
+  _pruneUserBucket(userId, now = Date.now()) {
+    const uid = String(userId || 'default');
+    const bucket = this.users.get(uid);
+    if (!bucket) return false;
+    let changed = false;
+    for (const [slotName, rec] of bucket.slots.entries()) {
+      if (rec.expiresAtMs && rec.expiresAtMs <= now) {
+        bucket.slots.delete(slotName);
+        if (bucket.lastSlot === slotName) bucket.lastSlot = null;
+        changed = true;
+      }
+    }
+    if (bucket.slots.size === 0) {
+      this.users.delete(uid);
+      changed = true;
+    }
+    return changed;
+  }
+
+  _maybeGlobalPrune(now = Date.now()) {
+    if (now - this._lastGlobalPruneMs >= GLOBAL_PRUNE_INTERVAL_MS) {
+      this.pruneExpired(now);
+    }
   }
 
   _getBucket(userId) {
@@ -189,6 +251,7 @@ class SlotStore {
   }
 
   pruneExpired(now = Date.now()) {
+    this._lastGlobalPruneMs = now;
     let changed = false;
     for (const [userId, bucket] of this.users.entries()) {
       for (const [slotName, rec] of bucket.slots.entries()) {
@@ -213,7 +276,9 @@ class SlotStore {
   }
 
   saveSlot(userId, input, saveOptions = {}) {
-    this.pruneExpired();
+    const now = Date.now();
+    this._pruneUserBucket(userId, now);
+    this._maybeGlobalPrune(now);
     const bucket = this._getBucket(userId);
     const targetSlot = Core.sanitizeSlotName(input && input.slot);
     const mode = String(saveOptions.mode || (input && input.mode) || 'overwrite').toLowerCase();
@@ -227,7 +292,6 @@ class SlotStore {
       saveOptions.ttlHours !== undefined ? saveOptions.ttlHours : (input && input.ttlHours),
       this.ttlMs
     );
-    const now = Date.now();
     const record = {
       ...payload,
       updatedAtMs: now,
@@ -242,7 +306,9 @@ class SlotStore {
   }
 
   getSlot(userId, requestedSlot) {
-    this.pruneExpired();
+    const now = Date.now();
+    if (this._pruneUserBucket(userId, now)) this._persist();
+    this._maybeGlobalPrune(now);
     const bucket = this.users.get(String(userId || 'default'));
     if (!bucket || bucket.slots.size === 0) return null;
 
@@ -267,8 +333,17 @@ class SlotStore {
     return newest;
   }
 
+  getAndConsumeSlot(userId, requestedSlot) {
+    const rec = this.getSlot(userId, requestedSlot);
+    if (!rec) return null;
+    this.dropSlot(userId, rec.slot);
+    return rec;
+  }
+
   listSlots(userId) {
-    this.pruneExpired();
+    const now = Date.now();
+    if (this._pruneUserBucket(userId, now)) this._persist();
+    this._maybeGlobalPrune(now);
     const bucket = this.users.get(String(userId || 'default'));
     if (!bucket) return [];
     return Array.from(bucket.slots.values()).sort((a, b) => b.updatedAtMs - a.updatedAtMs);
@@ -281,10 +356,15 @@ class SlotStore {
   }
 
   dropSlot(userId, requestedSlot) {
-    this.pruneExpired();
+    const now = Date.now();
+    const pruned = this._pruneUserBucket(userId, now);
+    this._maybeGlobalPrune(now);
     const uid = String(userId || 'default');
     const bucket = this.users.get(uid);
-    if (!bucket) return { dropped: 0 };
+    if (!bucket) {
+      if (pruned) this._persist();
+      return { dropped: 0 };
+    }
 
     const raw = String(requestedSlot || '').trim().toLowerCase();
     if (raw === 'all' || raw === '*') {
@@ -308,7 +388,7 @@ class SlotStore {
     if (bucket.slots.size === 0) {
       this.users.delete(uid);
     }
-    if (existed) this._persist();
+    if (existed || pruned) this._persist();
     return { dropped: existed ? 1 : 0, slot: target };
   }
 
@@ -387,14 +467,18 @@ class RedisSlotStore {
   }
 
   async _cmd(args) {
-    const res = await fetch(this.restUrl, {
+    const fetchOpts = {
       method: 'POST',
       headers: {
         Authorization: `Bearer ${this.restToken}`,
         'Content-Type': 'application/json'
       },
       body: JSON.stringify(args)
-    });
+    };
+    if (typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function') {
+      fetchOpts.signal = AbortSignal.timeout(REDIS_TIMEOUT_MS);
+    }
+    const res = await fetch(this.restUrl, fetchOpts);
     if (!res.ok) {
       throw new Error(`Redis REST error: ${res.status}`);
     }
@@ -495,8 +579,7 @@ class RedisSlotStore {
     return record;
   }
 
-  async getSlot(userId, requestedSlot) {
-    const bucket = await this._loadBucket(userId);
+  _pickSlotFromBucket(bucket, requestedSlot) {
     const slotNames = Object.keys(bucket.slots);
     if (slotNames.length === 0) return null;
 
@@ -519,6 +602,24 @@ class RedisSlotStore {
       }
     }
     return newest;
+  }
+
+  async getSlot(userId, requestedSlot) {
+    const bucket = await this._loadBucket(userId);
+    return this._pickSlotFromBucket(bucket, requestedSlot);
+  }
+
+  async getAndConsumeSlot(userId, requestedSlot) {
+    const bucket = await this._loadBucket(userId);
+    const rec = this._pickSlotFromBucket(bucket, requestedSlot);
+    if (!rec) return null;
+    delete bucket.slots[rec.slot];
+    if (bucket.lastSlot === rec.slot) {
+      const remaining = Object.values(bucket.slots).sort((a, b) => b.updatedAtMs - a.updatedAtMs);
+      bucket.lastSlot = remaining[0] ? remaining[0].slot : null;
+    }
+    await this._saveBucket(userId, bucket);
+    return rec;
   }
 
   async listSlots(userId) {

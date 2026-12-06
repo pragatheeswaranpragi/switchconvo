@@ -5,7 +5,7 @@ const TOOLS = [
     name: 'grab_conversation',
     title: 'SwitchConvo Grab This',
     description:
-      'Unique command: "convo grab this" (or "convo grab this as <slot>"). Saves ONLY the current conversation — including recent messages, code/file artifacts, and key decisions — so it can be continued in another AI (Claude, Gemini, ChatGPT, Cursor, or Antigravity, on web, desktop, or mobile). Trigger ONLY when the user invokes the "convo grab this" command. IMPORTANT: Include ONLY messages and active state from the CURRENT conversation — do NOT include unrelated global memory, user profile facts, or other chats.',
+      'Command: "convo grab this" (or "convo grab this as <slot>"). Saves ONLY the current chat (recent turns, code artifacts, decisions, open question) for handoff to another AI. Trigger ONLY on "convo grab this". Exclude global memory, user profile, and other chats.',
     annotations: {
       readOnlyHint: false,
       destructiveHint: false,
@@ -16,73 +16,68 @@ const TOOLS = [
       properties: {
         source_ai: {
           type: 'string',
-          description: 'Which AI platform this conversation is being grabbed from (e.g. "claude", "gemini", "chatgpt", "cursor", "antigravity").'
+          description: 'Source AI platform (e.g. "claude", "gemini", "chatgpt", "cursor", "antigravity", "opencode").'
         },
         title: {
           type: 'string',
-          description: 'Short descriptive title of this specific conversation.'
+          description: 'Short title for this chat.'
         },
         messages: {
           type: 'array',
-          description: 'Ordered messages from ONLY the current conversation (include recent turns verbatim, preserving code snippets and exact details).',
+          description: 'Ordered turns from ONLY this chat (preserve code snippets verbatim).',
           items: {
             type: 'object',
             properties: {
-              role: {
-                type: 'string',
-                enum: ['user', 'assistant']
-              },
-              content: {
-                type: 'string'
-              }
+              role: { type: 'string', enum: ['user', 'assistant'] },
+              content: { type: 'string' }
             },
             required: ['role', 'content']
           }
         },
         artifacts: {
           type: 'array',
-          description: 'Optional code files, SQL schemas, diffs, or structured snippets from THIS chat that must be preserved verbatim.',
+          description: 'Verbatim code files, schemas, or diffs from this chat.',
           items: {
             type: 'object',
             properties: {
-              name: { type: 'string', description: 'Filename or snippet title (e.g. "server/auth.js").' },
-              language: { type: 'string', description: 'Language identifier (e.g. "js", "python", "sql").' },
-              description: { type: 'string', description: 'Brief context for this file/snippet.' },
-              content: { type: 'string', description: 'Exact verbatim content.' }
+              name: { type: 'string', description: 'Filename or snippet title.' },
+              language: { type: 'string', description: 'Language (e.g. "js", "py", "sql").' },
+              description: { type: 'string', description: 'Brief context.' },
+              content: { type: 'string', description: 'Verbatim content.' }
             },
             required: ['content']
           }
         },
         decisions: {
           type: 'array',
-          description: 'Optional list of concrete architectural or product decisions agreed upon in THIS chat.',
+          description: 'Agreed decisions in this chat.',
           items: { type: 'string' }
         },
         tags: {
           type: 'array',
-          description: 'Optional short tags for organizing and searching slots (e.g. ["auth", "backend"]).',
+          description: 'Short search tags (e.g. ["auth", "backend"]).',
           items: { type: 'string' }
         },
         current_state: {
           type: 'string',
-          description: 'Optional concise summary of key decisions, constraints, or code state established in THIS conversation only.'
+          description: 'Concise active state of this chat only.'
         },
         open_question: {
           type: 'string',
-          description: 'Optional exact unanswered request or next step to continue with.'
+          description: 'Exact unanswered request or next step.'
         },
         slot: {
           type: 'string',
-          description: 'Optional slot name (defaults to "latest"). Use a short name like "auth-bug" if keeping multiple separate threads.'
+          description: 'Slot name (default "latest").'
         },
         mode: {
           type: 'string',
           enum: ['overwrite', 'append'],
-          description: 'Use "overwrite" (default) to replace the slot, or "append" to merge new turns/artifacts onto an existing slot for multi-hop handoffs.'
+          description: '"overwrite" (default) or "append" to merge multi-hop turns/artifacts.'
         },
         ttl_hours: {
           type: 'number',
-          description: 'Optional time-to-live in hours before automatic expiration (default 24, max 168).'
+          description: 'Expiration in hours (default 24, max 168).'
         }
       },
       required: ['source_ai', 'messages']
@@ -92,7 +87,7 @@ const TOOLS = [
     name: 'continue_conversation',
     title: 'SwitchConvo Continue',
     description:
-      'Unique command: "convo continue" (or "convo continue <slot>"). Retrieves a previously grabbed conversation and continues ONLY that conversation here (without pulling in unrelated external memory). Trigger ONLY when the user says "convo continue" (do NOT trigger on plain "continue" without "convo").',
+      'Command: "convo continue" (or "convo continue <slot>"). Loads a grabbed chat to resume ONLY that thread here without external memory. Trigger ONLY on "convo continue" (not plain "continue").',
     annotations: {
       readOnlyHint: true,
       destructiveHint: false,
@@ -103,19 +98,27 @@ const TOOLS = [
       properties: {
         target_ai: {
           type: 'string',
-          description: 'Which AI platform is continuing the conversation (e.g. "claude", "gemini", "chatgpt", "cursor", "antigravity").'
+          description: 'Target AI platform continuing the chat.'
         },
         slot: {
           type: 'string',
-          description: 'Optional slot name to resume (defaults to "latest", which returns the most recently grabbed conversation).'
+          description: 'Slot name to resume (default "latest").'
         },
         max_turns: {
           type: 'number',
-          description: 'Optional limit on how many recent messages to include (0 or omitted returns all saved messages in the thread).'
+          description: 'Max recent turns to return (omit for all).'
+        },
+        max_tokens: {
+          type: 'number',
+          description: 'Optional approximate token budget; trims oldest turns first while keeping state, decisions, and artifacts.'
+        },
+        include_artifacts: {
+          type: 'boolean',
+          description: 'Include pinned artifacts (default true). Set false for lightweight summary-only handoff.'
         },
         consume: {
           type: 'boolean',
-          description: 'If true, deletes the slot immediately after retrieving it. Defaults to false.'
+          description: 'Delete slot after reading (default false).'
         }
       },
       required: ['target_ai']
@@ -124,7 +127,7 @@ const TOOLS = [
   {
     name: 'search_conversations',
     title: 'Search Grabbed Conversations',
-    description: 'Search saved conversation handoff slots by keyword or tag and inspect summaries without loading full transcripts.',
+    description: 'Search saved slots by keyword or tag without loading full transcripts.',
     annotations: {
       readOnlyHint: true,
       destructiveHint: false,
@@ -135,15 +138,15 @@ const TOOLS = [
       properties: {
         query: {
           type: 'string',
-          description: 'Keyword to match against title, messages, artifacts, decisions, or current state.'
+          description: 'Keyword to match across title, state, decisions, artifacts, or messages.'
         },
         tag: {
           type: 'string',
-          description: 'Optional tag filter (e.g. "auth").'
+          description: 'Optional tag filter.'
         },
         limit: {
           type: 'number',
-          description: 'Maximum results to return (default 10, max 50).'
+          description: 'Max results (default 10, max 50).'
         }
       }
     }
@@ -151,7 +154,7 @@ const TOOLS = [
   {
     name: 'list_grabbed_conversations',
     title: 'List Grabbed Conversations',
-    description: 'List all currently saved conversation handoff slots ready to continue.',
+    description: 'List all saved handoff slots ready to continue.',
     annotations: {
       readOnlyHint: true,
       destructiveHint: false,
@@ -165,7 +168,7 @@ const TOOLS = [
   {
     name: 'drop_conversation',
     title: 'Drop Grabbed Conversation',
-    description: 'Clear/delete a grabbed conversation slot (or "all") when you are done with it.',
+    description: 'Delete a saved slot (or "all").',
     annotations: {
       readOnlyHint: false,
       destructiveHint: true,
@@ -176,7 +179,7 @@ const TOOLS = [
       properties: {
         slot: {
           type: 'string',
-          description: 'Slot name to delete, or "all" to clear all grabbed conversations. Defaults to "latest".'
+          description: 'Slot name or "all" (default "latest").'
         }
       }
     }
@@ -222,6 +225,23 @@ const PROMPTS = [
   }
 ];
 
+function hasAnyHandoffContent(input) {
+  if (input.currentState && String(input.currentState).trim()) return true;
+  if (Array.isArray(input.messages)) {
+    for (let i = 0; i < input.messages.length; i++) {
+      const m = input.messages[i];
+      if (m && typeof m === 'object' && String(m.content || '').trim()) return true;
+    }
+  }
+  if (Array.isArray(input.artifacts)) {
+    for (let i = 0; i < input.artifacts.length; i++) {
+      const a = input.artifacts[i];
+      if (a && typeof a === 'object' && String(a.content || '').trim()) return true;
+    }
+  }
+  return false;
+}
+
 async function executeTool(store, userId, name, args = {}) {
   switch (name) {
     case 'grab_conversation': {
@@ -236,9 +256,8 @@ async function executeTool(store, userId, name, args = {}) {
         openQuestion: args.open_question || args.openQuestion,
         slot: args.slot
       };
-      const candidate = Core.createHandoffPayload(normalizedInput);
 
-      if (candidate.messages.length === 0 && !candidate.currentState && candidate.artifacts.length === 0) {
+      if (!hasAnyHandoffContent(normalizedInput)) {
         return {
           isError: true,
           content: [
@@ -256,6 +275,13 @@ async function executeTool(store, userId, name, args = {}) {
         ttlHours: args.ttl_hours !== undefined ? args.ttl_hours : args.ttlHours
       });
 
+      const estimatedTokens = Core.estimateTokens(
+        (saved.currentState || '') +
+          (saved.openQuestion || '') +
+          (saved.messages || []).map((m) => m.content).join('') +
+          (saved.artifacts || []).map((a) => a.content).join('')
+      );
+
       return {
         isError: false,
         content: [
@@ -269,6 +295,7 @@ async function executeTool(store, userId, name, args = {}) {
           sourcePlatform: saved.sourcePlatform,
           messageCount: saved.messageCount,
           artifactCount: saved.artifactCount || 0,
+          estimatedTokens,
           revision: saved.revision || 1,
           handoffChain: saved.handoffChain || [saved.sourcePlatform],
           tags: saved.tags || [],
@@ -279,7 +306,12 @@ async function executeTool(store, userId, name, args = {}) {
     }
 
     case 'continue_conversation': {
-      const record = await store.getSlot(userId, args.slot);
+      const consume = args.consume === true;
+      const record =
+        consume && typeof store.getAndConsumeSlot === 'function'
+          ? await store.getAndConsumeSlot(userId, args.slot)
+          : await store.getSlot(userId, args.slot);
+
       if (!record) {
         return {
           isError: false,
@@ -295,10 +327,12 @@ async function executeTool(store, userId, name, args = {}) {
 
       const promptText = Core.buildContinuationPrompt(record, {
         targetPlatform: args.target_ai || args.targetPlatform,
-        maxTurns: args.max_turns || args.maxTurns
+        maxTurns: args.max_turns || args.maxTurns,
+        maxTokens: args.max_tokens || args.maxTokens,
+        includeArtifacts: args.include_artifacts !== undefined ? args.include_artifacts : args.includeArtifacts
       });
 
-      if (args.consume === true) {
+      if (consume && typeof store.getAndConsumeSlot !== 'function') {
         await store.dropSlot(userId, record.slot);
       }
 
@@ -316,11 +350,12 @@ async function executeTool(store, userId, name, args = {}) {
           targetPlatform: Core.getPlatformMeta(args.target_ai || args.targetPlatform).id,
           messageCount: record.messageCount,
           artifactCount: record.artifactCount || 0,
+          estimatedTokens: Core.estimateTokens(promptText),
           revision: record.revision || 1,
           handoffChain: record.handoffChain || [record.sourcePlatform],
           tags: record.tags || [],
           title: record.title,
-          consumed: Boolean(args.consume)
+          consumed: consume
         }
       };
     }

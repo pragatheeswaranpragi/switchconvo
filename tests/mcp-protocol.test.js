@@ -322,3 +322,137 @@ test('RedisSlotStore encrypts at rest, executes atomic replay guards, and manage
     global.fetch = origFetch;
   }
 });
+
+test('RedisSlotStore compresses large encrypted payloads and consumes in a single GET round-trip', async () => {
+  const kv = new Map();
+  let getCount = 0;
+  const origFetch = global.fetch;
+  global.fetch = async (_url, init) => {
+    const cmd = JSON.parse(init.body);
+    const op = String(cmd[0]).toUpperCase();
+    if (op === 'GET') {
+      getCount++;
+      return { ok: true, json: async () => ({ result: kv.get(cmd[1]) ?? null }) };
+    }
+    if (op === 'SET') {
+      kv.set(cmd[1], cmd[2]);
+      return { ok: true, json: async () => ({ result: 'OK' }) };
+    }
+    if (op === 'DEL') {
+      kv.delete(cmd[1]);
+      return { ok: true, json: async () => ({ result: 1 }) };
+    }
+    throw new Error(`Unexpected command ${op}`);
+  };
+
+  try {
+    const store = new RedisSlotStore({
+      restUrl: 'https://example.upstash.io',
+      restToken: 'test-token',
+      encryptionSecret: 'compress-secret-key',
+      ttlMs: 60_000
+    });
+
+    const largeText = 'Repeated code block line for deflate compression test.\n'.repeat(80);
+    await store.saveSlot('u-comp', {
+      sourcePlatform: 'claude',
+      slot: 'big-slot',
+      messages: [{ role: 'user', content: largeText }]
+    });
+
+    const rawStored = kv.get('switchconvo:user:u-comp');
+    const parsedEnvelope = JSON.parse(rawStored);
+    assert.equal(parsedEnvelope.__enc, 'aes-256-gcm-v1');
+    assert.equal(parsedEnvelope.z, 1);
+    assert.ok(rawStored.length < largeText.length / 4, 'Expected >75% compression ratio');
+
+    getCount = 0;
+    const consumed = await store.getAndConsumeSlot('u-comp', 'big-slot');
+    assert.equal(getCount, 1, 'getAndConsumeSlot should issue only 1 Redis GET');
+    assert.equal(consumed.messages[0].content, largeText.trim());
+    assert.equal(await store.getSlot('u-comp', 'big-slot'), null);
+  } finally {
+    global.fetch = origFetch;
+  }
+});
+
+test('MCP handler supports parallel read-only batches, token telemetry, gzip responses, and CORS preflight cache', async (t) => {
+  const { server, baseUrl } = await startTestServer();
+  t.after(() => stopTestServer(server));
+
+  // CORS preflight caching
+  const optRes = await fetch(`${baseUrl}/mcp`, { method: 'OPTIONS' });
+  assert.equal(optRes.status, 204);
+  assert.equal(optRes.headers.get('access-control-max-age'), '86400');
+
+  // Initialize & check Mcp-Protocol-Version header
+  const initRes = await rpc(baseUrl, {
+    jsonrpc: '2.0',
+    id: 1,
+    method: 'initialize',
+    params: { protocolVersion: '2025-06-18' }
+  });
+  assert.equal(initRes.headers.get('mcp-protocol-version'), '2025-06-18');
+  const sessionId = initRes.headers.get('mcp-session-id');
+
+  // Parallel read-only batch
+  const batchRes = await rpc(
+    baseUrl,
+    [
+      { jsonrpc: '2.0', id: 10, method: 'tools/list' },
+      { jsonrpc: '2.0', id: 11, method: 'prompts/list' },
+      { jsonrpc: '2.0', id: 12, method: 'resources/templates/list' }
+    ],
+    { 'Mcp-Session-Id': sessionId, 'Accept-Encoding': 'gzip' }
+  );
+  assert.equal(batchRes.status, 200);
+  const batchJson = await batchRes.json();
+  assert.equal(batchJson.length, 3);
+  assert.deepEqual(
+    batchJson.map((r) => r.id),
+    [10, 11, 12]
+  );
+
+  // Grab + continue with max_tokens and estimatedTokens telemetry
+  const grabRes = await rpc(
+    baseUrl,
+    {
+      jsonrpc: '2.0',
+      id: 20,
+      method: 'tools/call',
+      params: {
+        name: 'grab_conversation',
+        arguments: {
+          source_ai: 'claude',
+          slot: 'token-test',
+          messages: [
+            { role: 'user', content: 'A'.repeat(600) },
+            { role: 'assistant', content: 'B'.repeat(600) },
+            { role: 'user', content: 'Final question?' }
+          ]
+        }
+      }
+    },
+    { 'Mcp-Session-Id': sessionId }
+  );
+  const grabJson = await grabRes.json();
+  assert.ok(grabJson.result.structuredContent.estimatedTokens > 0);
+
+  const contRes = await rpc(
+    baseUrl,
+    {
+      jsonrpc: '2.0',
+      id: 21,
+      method: 'tools/call',
+      params: {
+        name: 'continue_conversation',
+        arguments: { target_ai: 'gemini', slot: 'token-test', max_tokens: 220, consume: true }
+      }
+    },
+    { 'Mcp-Session-Id': sessionId }
+  );
+  const contJson = await contRes.json();
+  assert.ok(contJson.result.structuredContent.estimatedTokens > 0);
+  assert.equal(contJson.result.structuredContent.consumed, true);
+  assert.match(contJson.result.content[0].text, /Final question\?/);
+});

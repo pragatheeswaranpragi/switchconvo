@@ -1,46 +1,47 @@
 import React from 'react';
 import { ArrowLeftRight, ExternalLink } from 'lucide-react';
+import GridContainer from './GridContainer';
 import { APP_VERSION, BASE_URL, ENDPOINT_URL, PROTOCOL_VERSION } from '../data/switchconvoData';
 
 export default function Footer({ onNavigate }) {
   return (
-    <footer className="border-t border-black/[0.08] bg-white/65 backdrop-blur-xl pt-14 pb-12">
-      <div className="mx-auto max-w-5xl px-4 sm:px-6">
+    <footer className="border-t border-black/[0.07] bg-white py-14">
+      <GridContainer>
         <div className="grid grid-cols-2 gap-8 md:grid-cols-4">
           {/* Brand Column */}
           <div className="col-span-2 md:col-span-1 space-y-3">
             <button
               type="button"
               onClick={() => onNavigate('/')}
-              className="inline-flex items-center gap-2.5 text-left"
+              className="inline-flex items-center gap-2 text-left"
             >
-              <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-gradient-to-br from-[#007AFF] via-[#5856D6] to-[#34C759]">
-                <ArrowLeftRight className="h-3.5 w-3.5 text-white" strokeWidth={2.2} />
+              <div className="flex h-6 w-6 items-center justify-center rounded-md bg-[#1D1D1F] text-white">
+                <ArrowLeftRight className="h-3 w-3" strokeWidth={2.2} />
               </div>
               <span className="text-sm font-semibold tracking-[-0.02em] text-[#1D1D1F]">
                 SwitchConvo
               </span>
             </button>
             <p className="text-xs leading-relaxed text-[#6E6E73]">
-              Encrypted, conversation-only MCP handoff across Claude, Gemini, ChatGPT, Cursor &
-              Antigravity.
+              Zero-dependency Remote MCP built for Claude Code, Antigravity &amp; OpenCode — plus
+              Cursor, Claude, Gemini &amp; ChatGPT.
             </p>
             <div className="text-[11px] font-mono text-[#86868B]">
-              SwitchConvo Engine v{APP_VERSION} · MCP {PROTOCOL_VERSION}
+              v{APP_VERSION} · MCP {PROTOCOL_VERSION}
             </div>
           </div>
 
-          {/* Page 1: Product */}
-          <div className="space-y-3">
+          {/* Product */}
+          <div className="space-y-2.5">
             <h4 className="text-xs font-semibold text-[#1D1D1F]">Product</h4>
             <ul className="space-y-2 text-xs text-[#6E6E73]">
               <li>
                 <button
                   type="button"
-                  onClick={() => onNavigate('/', 'problems')}
+                  onClick={() => onNavigate('/', 'token-performance')}
                   className="hover:text-[#1D1D1F] transition-colors"
                 >
-                  Real-Time Problems Solved
+                  Token Savings
                 </button>
               </li>
               <li>
@@ -55,10 +56,10 @@ export default function Footer({ onNavigate }) {
               <li>
                 <button
                   type="button"
-                  onClick={() => onNavigate('/', 'advantages')}
+                  onClick={() => onNavigate('/', 'architecture')}
                   className="hover:text-[#1D1D1F] transition-colors"
                 >
-                  Key Advantages
+                  Architecture
                 </button>
               </li>
               <li>
@@ -67,15 +68,15 @@ export default function Footer({ onNavigate }) {
                   onClick={() => onNavigate('/', 'why-this')}
                   className="hover:text-[#1D1D1F] transition-colors"
                 >
-                  Why SwitchConvo
+                  Compare
                 </button>
               </li>
             </ul>
           </div>
 
-          {/* Page 2: Docs & Setup */}
-          <div className="space-y-3">
-            <h4 className="text-xs font-semibold text-[#1D1D1F]">Docs & Setup</h4>
+          {/* Docs */}
+          <div className="space-y-2.5">
+            <h4 className="text-xs font-semibold text-[#1D1D1F]">Docs &amp; Setup</h4>
             <ul className="space-y-2 text-xs text-[#6E6E73]">
               <li>
                 <button
@@ -92,7 +93,7 @@ export default function Footer({ onNavigate }) {
                   onClick={() => onNavigate('/docs', 'workflow-guide')}
                   className="hover:text-[#1D1D1F] transition-colors"
                 >
-                  How Users Work
+                  User Workflows
                 </button>
               </li>
               <li>
@@ -101,22 +102,22 @@ export default function Footer({ onNavigate }) {
                   onClick={() => onNavigate('/docs', 'docs')}
                   className="hover:text-[#1D1D1F] transition-colors"
                 >
-                  MCP Tools & OAuth Spec
+                  MCP Tools &amp; OAuth
                 </button>
               </li>
             </ul>
           </div>
 
           {/* Live Endpoints */}
-          <div className="space-y-3">
-            <h4 className="text-xs font-semibold text-[#1D1D1F]">Live Endpoints</h4>
+          <div className="space-y-2.5">
+            <h4 className="text-xs font-semibold text-[#1D1D1F]">Endpoints</h4>
             <ul className="space-y-2 text-xs text-[#6E6E73]">
               <li>
                 <a
                   href={`${BASE_URL}/api/health`}
                   target="_blank"
                   rel="noreferrer"
-                  className="inline-flex items-center gap-1 hover:text-[#0066CC] transition-colors"
+                  className="inline-flex items-center gap-1 hover:text-[#007AFF] transition-colors"
                 >
                   <span>/api/health</span>
                   <ExternalLink className="h-3 w-3 opacity-60" />
@@ -127,7 +128,7 @@ export default function Footer({ onNavigate }) {
                   href={`${BASE_URL}/.well-known/oauth-protected-resource`}
                   target="_blank"
                   rel="noreferrer"
-                  className="inline-flex items-center gap-1 hover:text-[#0066CC] transition-colors"
+                  className="inline-flex items-center gap-1 hover:text-[#007AFF] transition-colors"
                 >
                   <span>RFC 9728 Metadata</span>
                   <ExternalLink className="h-3 w-3 opacity-60" />
@@ -138,7 +139,7 @@ export default function Footer({ onNavigate }) {
                   href={`${BASE_URL}/.well-known/oauth-authorization-server`}
                   target="_blank"
                   rel="noreferrer"
-                  className="inline-flex items-center gap-1 hover:text-[#0066CC] transition-colors"
+                  className="inline-flex items-center gap-1 hover:text-[#007AFF] transition-colors"
                 >
                   <span>RFC 8414 Auth Server</span>
                   <ExternalLink className="h-3 w-3 opacity-60" />
@@ -148,11 +149,14 @@ export default function Footer({ onNavigate }) {
           </div>
         </div>
 
-        <div className="mt-12 flex flex-col gap-3 border-t border-black/[0.07] pt-6 text-xs text-[#6E6E73] sm:flex-row sm:items-center sm:justify-between">
-          <div>© {new Date().getFullYear()} SwitchConvo. Built for Claude, Gemini, ChatGPT, Cursor & Antigravity.</div>
+        <div className="mt-10 flex flex-col gap-2 border-t border-black/[0.07] pt-6 text-xs text-[#6E6E73] sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            © {new Date().getFullYear()} SwitchConvo. Built for Claude Code, Antigravity &amp;
+            OpenCode.
+          </div>
           <div className="font-mono text-[11px] text-[#86868B] truncate">{ENDPOINT_URL}</div>
         </div>
-      </div>
+      </GridContainer>
     </footer>
   );
 }

@@ -109,3 +109,54 @@ test('formatGrabConfirmation guides user to say convo continue on target AI', ()
   assert.match(msg, /Grabbed 1 message from Claude/);
   assert.match(msg, /To continue in Gemini.*say: "convo continue"/);
 });
+
+test('mergeHandoffPayload deduplicates overlapping turns during multi-hop append', () => {
+  const v1 = Core.createHandoffPayload({
+    sourcePlatform: 'claude',
+    slot: 'dedup-test',
+    messages: [
+      { role: 'user', content: 'Turn 1' },
+      { role: 'assistant', content: 'Turn 2' },
+      { role: 'user', content: 'Turn 3' }
+    ]
+  });
+
+  const v2 = Core.mergeHandoffPayload(v1, {
+    sourcePlatform: 'gemini',
+    messages: [
+      { role: 'assistant', content: 'Turn 2' },
+      { role: 'user', content: 'Turn 3' },
+      { role: 'assistant', content: 'Turn 4' }
+    ]
+  });
+
+  assert.equal(v2.messageCount, 4);
+  assert.deepEqual(
+    v2.messages.map((m) => m.content),
+    ['Turn 1', 'Turn 2', 'Turn 3', 'Turn 4']
+  );
+});
+
+test('buildContinuationPrompt respects maxTokens budget and includeArtifacts flag', () => {
+  const payload = Core.createHandoffPayload({
+    sourcePlatform: 'opencode',
+    slot: 'budget-test',
+    currentState: 'Refactoring auth middleware.',
+    artifacts: [{ name: 'auth.js', language: 'js', content: 'export const X = 1;\n'.repeat(40) }],
+    messages: Array.from({ length: 12 }, (_, idx) => ({
+      role: idx % 2 === 0 ? 'user' : 'assistant',
+      content: `Message ${idx + 1}: ` + 'x'.repeat(240)
+    }))
+  });
+
+  const budgeted = Core.buildContinuationPrompt(payload, {
+    targetPlatform: 'claude',
+    maxTokens: 320,
+    includeArtifacts: false
+  });
+  assert.doesNotMatch(budgeted, /BEGIN PINNED ARTIFACTS/);
+  assert.match(budgeted, /earlier turn\(s\) omitted to fit token budget/);
+  assert.match(budgeted, /Message 12:/);
+  assert.doesNotMatch(budgeted, /Message 1:/);
+  assert.match(budgeted, /Source: OpenCode -> Target: Claude/);
+});

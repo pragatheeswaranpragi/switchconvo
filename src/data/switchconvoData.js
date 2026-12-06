@@ -76,30 +76,39 @@ export const INSTALL_PLATFORMS = [
   {
     id: 'ide',
     label: 'IDE & CLI',
-    badge: 'Antigravity · Cursor · Desktop',
+    badge: 'Claude Code · Cursor · Antigravity · OpenCode',
     summary:
-      'Drop SwitchConvo into mcp_config.json or mint a 90-day Personal Access Token for headless CLI and local IDE workflows.',
+      'Connect Claude Code, Cursor, Antigravity, OpenCode, or any Streamable HTTP CLI via OAuth 2.1 or a 90-day Personal Access Token.',
     steps: [
       {
-        title: 'Add to mcp_config.json',
-        body: 'Configure SwitchConvo in Antigravity, Cursor, or Claude Desktop using Streamable HTTP transport.'
+        title: 'Claude Code (One-Line CLI)',
+        body: 'Run claude mcp add --transport http switchconvo https://switchconvo-342930770242.us-central1.run.app/mcp and run /mcp to authorize via OAuth 2.1.'
       },
       {
-        title: 'Attach Slots as MCP Resources',
-        body: 'IDE clients can read switchconvo://slots/{slot} directly via resources/list and resources/read without copy-pasting.'
+        title: 'Cursor, Antigravity & OpenCode',
+        body: 'Add the Streamable HTTP URL to .cursor/mcp.json, mcp_config.json, or opencode.json ("type": "remote"). All 3 MCP versions (2025-06-18, 2025-03-26, 2024-11-05) are negotiated automatically.'
       },
       {
-        title: 'Optional: Mint a 90-Day Personal Token',
-        body: 'For non-interactive CLI environments, exchange your SWITCHCONVO_PIN at POST /oauth/personal-token for a scoped Bearer token.'
+        title: 'Headless CLI: 90-Day Personal Token',
+        body: 'For non-interactive terminals, exchange your SWITCHCONVO_PIN at POST /oauth/personal-token for a scoped Bearer token, or bridge stdio-only clients with npx -y mcp-remote.'
       }
     ],
-    snippetTitle: 'mcp_config.json',
-    snippetLang: 'json',
-    snippet: `{
+    snippetTitle: 'Claude Code / Cursor / Antigravity / OpenCode',
+    snippetLang: 'bash',
+    snippet: `# Claude Code CLI
+claude mcp add --transport http switchconvo ${ENDPOINT_URL}
+
+# Cursor (.cursor/mcp.json) & Antigravity (mcp_config.json)
+{
   "mcpServers": {
-    "switchconvo": {
-      "url": "${ENDPOINT_URL}"
-    }
+    "switchconvo": { "url": "${ENDPOINT_URL}" }
+  }
+}
+
+# OpenCode (opencode.json)
+{
+  "mcp": {
+    "switchconvo": { "type": "remote", "url": "${ENDPOINT_URL}", "enabled": true }
   }
 }`,
     secondarySnippetTitle: 'Mint 90-Day Personal Access Token (PowerShell)',
@@ -107,7 +116,7 @@ export const INSTALL_PLATFORMS = [
     secondarySnippet: `Invoke-RestMethod -Method Post -Uri "${BASE_URL}/oauth/personal-token" \`
   -ContentType "application/json" \`
   -Body '{"pin":"YOUR_PIN","workspace":"default"}'`,
-    tip: 'Static URL token shortcuts (/mcp/<token>) are also supported when SWITCHCONVO_ACCESS_TOKEN is configured on your deployment.'
+    tip: 'Use the exact same Google/GitHub SSO email across Claude Web, Gemini Web, Claude Code, Cursor, and OpenCode so every client unlocks the same encrypted vault.'
   },
   {
     id: 'cloudrun',
@@ -298,4 +307,106 @@ export const ENV_VARS = [
   { name: 'SWITCHCONVO_ALLOWED_EMAILS', defaultVal: '(optional)', required: false, purpose: 'Comma-separated verified email allowlist for private single-user or team vaults.' },
   { name: 'SWITCHCONVO_ACCESS_TOKEN', defaultVal: '(optional)', required: false, purpose: 'Static Bearer token; also activates /mcp/<token> shortcut URLs.' },
   { name: 'PORT', defaultVal: '3847', required: false, purpose: 'Local Node.js / Docker HTTP listening port.' }
+];
+
+export const ARCHITECTURE_LAYERS = [
+  {
+    id: 'clients',
+    step: '01',
+    title: 'Universal MCP Clients',
+    subtitle: 'Web · Mobile · IDE · CLI',
+    badge: '3 MCP Versions',
+    accent: '#007AFF',
+    summary:
+      'Connects Claude Code, Antigravity, and OpenCode — plus Cursor, Claude, Gemini, and ChatGPT — over standard Streamable HTTP with zero extensions.',
+    specs: [
+      { label: 'Protocol', value: '2025-06-18 · 2025-03-26 · 2024-11-05' },
+      { label: 'Transport', value: 'JSON-RPC 2.0 POST · SSE GET · DELETE' },
+      { label: 'Primitives', value: '5 Tools · 3 Prompts · switchconvo:// Resources' }
+    ]
+  },
+  {
+    id: 'edge',
+    step: '02',
+    title: 'Zero-Dep Cloud Run Edge',
+    subtitle: 'Node 20 Alpine · server/server.js',
+    badge: '0 npm Deps',
+    accent: '#5856D6',
+    summary:
+      'Pure native Node.js HTTP server containerized on Google Cloud Run (with Vercel serverless fallback). Scales to zero on idle for $0/month personal hosting.',
+    specs: [
+      { label: 'Runtime', value: 'Native http · crypto · fs (0 backend deps)' },
+      { label: 'Hardening', value: 'Sliding-Window Rate Limit · Strict CSP · 2 MB cap' },
+      { label: 'Free Tier', value: '2M Cloud Run reqs/mo · Scales to zero' }
+    ]
+  },
+  {
+    id: 'auth',
+    step: '03',
+    title: 'Multi-User OAuth 2.1 + SSO',
+    subtitle: 'RFC 9728 · 8414 · 7591 · 7009',
+    badge: '0-Click Re-Auth',
+    accent: '#D97757',
+    summary:
+      'Stateless HMAC Dynamic Client Registration, PKCE S256, Google & GitHub OAuth 2.0 SSO, 30-day browser SSO cookie, rotating refresh tokens, and 90-day CLI tokens.',
+    specs: [
+      { label: 'Identity', value: 'Verified Email → acct_<sha256(email)>' },
+      { label: 'Tokens', value: '30d Access · 180d Rotating Refresh · 90d CLI PAT' },
+      { label: 'Protection', value: 'PKCE S256 · CSRF Token · Redirect URI Allowlist' }
+    ]
+  },
+  {
+    id: 'vault',
+    step: '04',
+    title: 'Encrypted Per-User Vault',
+    subtitle: 'HKDF-SHA256 · AES-256-GCM · Upstash Redis',
+    badge: 'Isolated at Rest',
+    accent: '#1E7E34',
+    summary:
+      'Every user gets an isolated vault encrypted at rest with a unique HKDF-derived 256-bit key, persisted in Upstash Redis with atomic SET NX EX replay guards.',
+    specs: [
+      { label: 'Cipher', value: 'AES-256-GCM (96-bit IV + 128-bit Auth Tag)' },
+      { label: 'Storage', value: 'Upstash Redis REST (500k cmds/mo free)' },
+      { label: 'Quotas', value: '50 Slots / User · Auto-TTL 5m to 7d' }
+    ]
+  }
+];
+
+export const QUICK_CONNECT_CLIENTS = [
+  {
+    id: 'claude-code',
+    label: 'Claude Code',
+    brand: 'Claude Code',
+    badge: 'CLI · OAuth 2.1',
+    snippet: `claude mcp add --transport http switchconvo ${ENDPOINT_URL}`
+  },
+  {
+    id: 'antigravity',
+    label: 'Antigravity',
+    brand: 'Antigravity',
+    badge: 'mcp_config.json',
+    snippet: `{
+  "mcpServers": {
+    "switchconvo": { "url": "${ENDPOINT_URL}" }
+  }
+}`
+  },
+  {
+    id: 'opencode',
+    label: 'OpenCode',
+    brand: 'OpenCode',
+    badge: 'opencode.json',
+    snippet: `{
+  "mcp": {
+    "switchconvo": { "type": "remote", "url": "${ENDPOINT_URL}", "enabled": true }
+  }
+}`
+  },
+  {
+    id: 'cursor-web',
+    label: 'Cursor · Web',
+    brand: 'Cursor',
+    badge: 'IDE & Mobile Connector',
+    snippet: ENDPOINT_URL
+  }
 ];

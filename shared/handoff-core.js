@@ -13,6 +13,7 @@
     chatgpt: { id: 'chatgpt', label: 'ChatGPT' },
     cursor: { id: 'cursor', label: 'Cursor' },
     antigravity: { id: 'antigravity', label: 'Antigravity' },
+    opencode: { id: 'opencode', label: 'OpenCode' },
     copilot: { id: 'copilot', label: 'GitHub Copilot' },
     unknown: { id: 'unknown', label: 'AI Chat' }
   };
@@ -33,6 +34,7 @@
     if (key.includes('gpt') || key.includes('openai')) return PLATFORMS.chatgpt;
     if (key.includes('cursor')) return PLATFORMS.cursor;
     if (key.includes('antigravity') || key.includes('agy')) return PLATFORMS.antigravity;
+    if (key.includes('opencode')) return PLATFORMS.opencode;
     const sanitizedId = key.replace(/[^a-z0-9_-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 24);
     if (!sanitizedId) return PLATFORMS.unknown;
     return {
@@ -197,6 +199,39 @@
     };
   }
 
+  function estimateTokens(text) {
+    if (!text) return 0;
+    const len = typeof text === 'string' ? text.length : String(text).length;
+    return Math.ceil(len / 4);
+  }
+
+  function deduplicateOverlappingMessages(existingMessages, incomingMessages) {
+    if (existingMessages.length === 0 || incomingMessages.length === 0) {
+      return existingMessages.concat(incomingMessages);
+    }
+    const maxOverlap = Math.min(existingMessages.length, incomingMessages.length);
+    let overlap = 0;
+    for (let k = maxOverlap; k >= 1; k--) {
+      let matched = true;
+      const startIdx = existingMessages.length - k;
+      for (let i = 0; i < k; i++) {
+        const a = existingMessages[startIdx + i];
+        const b = incomingMessages[i];
+        if (a.role !== b.role || a.content !== b.content) {
+          matched = false;
+          break;
+        }
+      }
+      if (matched) {
+        overlap = k;
+        break;
+      }
+    }
+    return overlap > 0
+      ? existingMessages.concat(incomingMessages.slice(overlap))
+      : existingMessages.concat(incomingMessages);
+  }
+
   /**
    * Merges new turns/state/artifacts onto an existing slot record for multi-hop
    * bidirectional handoffs (e.g., Claude -> Gemini -> Claude).
@@ -208,10 +243,10 @@
       slot: incoming.slot || existing.slot
     });
 
-    const combinedMessages = normalizeMessages([
-      ...(Array.isArray(existing.messages) ? existing.messages : []),
-      ...next.messages
-    ]);
+    const existingMessages = normalizeMessages(existing.messages);
+    const combinedMessages = normalizeMessages(
+      deduplicateOverlappingMessages(existingMessages, next.messages)
+    );
 
     const artifactMap = new Map();
     for (const art of normalizeArtifacts(existing.artifacts)) {
@@ -261,8 +296,11 @@
     const opts = options || {};
     const sourceMeta = getPlatformMeta(payload && payload.sourcePlatform);
     const targetMeta = getPlatformMeta(opts.targetPlatform || (payload && payload.targetPlatform));
+    const includeArtifacts = opts.includeArtifacts !== false;
+    const maxTokens = Number(opts.maxTokens);
+    const hasTokenBudget = Number.isFinite(maxTokens) && maxTokens > 0;
     const messages = sliceConversation(payload && payload.messages, opts.maxTurns);
-    const artifacts = normalizeArtifacts(payload && payload.artifacts);
+    const artifacts = includeArtifacts ? normalizeArtifacts(payload && payload.artifacts) : [];
     const decisions = normalizeStringList(payload && payload.decisions, 25, 500);
     const currentState = cleanText(payload && payload.currentState, 8000);
     const openQuestion = cleanText(payload && payload.openQuestion, 4000);
@@ -275,11 +313,6 @@
     const targetLabel = targetMeta.id !== 'unknown' ? targetMeta.label : 'this chat';
     const lastRole = messages.length > 0 ? messages[messages.length - 1].role : 'assistant';
     const revision = Number(payload && payload.revision) || 1;
-
-    const transcriptLines = messages.map((msg) => {
-      const speaker = msg.role === 'user' ? 'User' : sourceLabel;
-      return `${speaker}:\n${msg.content}`;
-    });
 
     let tailInstruction =
       'Continue this exact conversation naturally right where it left off. Briefly acknowledge (1-2 sentences) that you have picked up the thread and are ready for the next message.';
@@ -331,7 +364,51 @@
         .join('\n\n');
       parts.push(`--- BEGIN PINNED ARTIFACTS ---\n${renderedArtifacts}\n--- END PINNED ARTIFACTS ---`);
     }
-    if (transcriptLines.length > 0) {
+
+    if (messages.length > 0) {
+      let selectedMessages = messages;
+      let omittedCount = 0;
+
+      if (hasTokenBudget) {
+        const fixedChars =
+          parts.reduce((sum, p) => sum + p.length + 2, 0) +
+          tailInstruction.length +
+          96; // transcript markers + separator overhead
+        const remainingChars = Math.max(256, Math.floor(maxTokens * 4) - fixedChars);
+        const kept = [];
+        let usedChars = 0;
+        for (let i = messages.length - 1; i >= 0; i--) {
+          const msg = messages[i];
+          const speaker = msg.role === 'user' ? 'User' : sourceLabel;
+          const entryLen = speaker.length + 2 + msg.content.length + 2;
+          if (kept.length > 0 && usedChars + entryLen > remainingChars) {
+            break;
+          }
+          if (kept.length === 0 && entryLen > remainingChars) {
+            const avail = Math.max(80, remainingChars - speaker.length - 20);
+            kept.push({
+              role: msg.role,
+              content: msg.content.slice(0, avail) + '\n...[truncated]'
+            });
+            usedChars += remainingChars;
+            break;
+          }
+          kept.push(msg);
+          usedChars += entryLen;
+        }
+        kept.reverse();
+        omittedCount = messages.length - kept.length;
+        selectedMessages = kept;
+      }
+
+      const transcriptLines = selectedMessages.map((msg) => {
+        const speaker = msg.role === 'user' ? 'User' : sourceLabel;
+        return `${speaker}:\n${msg.content}`;
+      });
+      if (omittedCount > 0) {
+        transcriptLines.unshift(`[${omittedCount} earlier turn(s) omitted to fit token budget]`);
+      }
+
       parts.push(`--- BEGIN CONVERSATION TRANSCRIPT ---`);
       parts.push(transcriptLines.join('\n\n'));
       parts.push(`--- END CONVERSATION TRANSCRIPT ---`);
@@ -351,18 +428,42 @@
     const q = String(query || '').trim().toLowerCase();
     if (!q) return true;
 
-    const haystacks = [
-      record.slot,
-      record.title,
-      record.currentState,
-      record.openQuestion,
-      record.sourcePlatform,
-      ...(Array.isArray(record.tags) ? record.tags : []),
-      ...(Array.isArray(record.decisions) ? record.decisions : []),
-      ...(Array.isArray(record.artifacts) ? record.artifacts.map((a) => `${a.name} ${a.description} ${a.content}`) : []),
-      ...(Array.isArray(record.messages) ? record.messages.map((m) => m.content) : [])
-    ];
-    return haystacks.some((h) => String(h || '').toLowerCase().includes(q));
+    // Fast-path: check small metadata fields first before scanning full transcripts
+    if (record.slot && String(record.slot).toLowerCase().includes(q)) return true;
+    if (record.title && String(record.title).toLowerCase().includes(q)) return true;
+    if (record.sourcePlatform && String(record.sourcePlatform).toLowerCase().includes(q)) return true;
+    if (Array.isArray(record.tags)) {
+      for (let i = 0; i < record.tags.length; i++) {
+        if (String(record.tags[i]).toLowerCase().includes(q)) return true;
+      }
+    }
+    if (record.currentState && String(record.currentState).toLowerCase().includes(q)) return true;
+    if (record.openQuestion && String(record.openQuestion).toLowerCase().includes(q)) return true;
+    if (Array.isArray(record.decisions)) {
+      for (let i = 0; i < record.decisions.length; i++) {
+        if (String(record.decisions[i]).toLowerCase().includes(q)) return true;
+      }
+    }
+    if (Array.isArray(record.artifacts)) {
+      for (let i = 0; i < record.artifacts.length; i++) {
+        const a = record.artifacts[i];
+        if (!a) continue;
+        if (
+          (a.name && String(a.name).toLowerCase().includes(q)) ||
+          (a.description && String(a.description).toLowerCase().includes(q)) ||
+          (a.content && String(a.content).toLowerCase().includes(q))
+        ) {
+          return true;
+        }
+      }
+    }
+    if (Array.isArray(record.messages)) {
+      for (let i = 0; i < record.messages.length; i++) {
+        const m = record.messages[i];
+        if (m && m.content && String(m.content).toLowerCase().includes(q)) return true;
+      }
+    }
+    return false;
   }
 
   function formatGrabConfirmation(payload) {
@@ -424,6 +525,8 @@
     matchesSearchQuery,
     formatGrabConfirmation,
     formatSlotList,
+    estimateTokens,
+    deduplicateOverlappingMessages,
     generateId
   };
 });
