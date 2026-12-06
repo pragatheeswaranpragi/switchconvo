@@ -1,157 +1,208 @@
-# switchconvo — Eppadi Work Aagudhu? (Friendly Tanglish Guide)
+# SwitchConvo v2.1 — Eppadi Work Aagudhu? (Complete Tanglish Guide)
 
 Hey nanba! 👋
-Indha doc-la **switchconvo** eppadi work aagudhu, conversation-a eppadi store panrom, "idhu indha user-oda chat dhaan" nu eppadi identify panrom, and full architecture-a eppadi implement pannirukkom nu romba simple-a, oru friend kitta pesura maari paakalam.
+Indha guide-la **SwitchConvo** end-to-end eppadi work aagudhu — login (OAuth 2.1 + Google/GitHub SSO) start panni, chat-a grab panni, compress + encrypt panni Redis-la save panradhu, apram vera AI-la **zero noise, zero memory bleed** oda continue panradhu varaikkum full flow-a simple Tanglish-la paakalam.
 
 ---
 
-## 1. First, switchconvo enna pannudhu? (Big Picture)
+## 1. Big Picture — SwitchConvo Enna Problem Solve Pannudhu?
 
 Imagine panniko:
-Nee **Claude** (Web illa Mobile App)-la oru coding bug pathi pesittu irukka. Paadhi-la unakku **Gemini**-la adhe chat-a continue pannanum nu thonudhu. Normal-a enna pannuva? Full chat-a copy-paste pannuva, illa thirumba first-la irundhu explain pannuva — semma kaduppu!
+Nee **Claude** (Web / Desktop / Mobile)-la oru backend bug solve pannittu irukka. 30 turns poyiduchu, rate limit vanthuruchu, illa **Gemini / Antigravity / Cursor / OpenCode**-la continue pannanum nu thonudhu.
 
-**switchconvo** idha 2-word command-la solve pannudhu:
-1. Claude-la sollu: **`"switchconvo grab this"`**
-2. Gemini open panni sollu: **`"switchconvo continue"`**
+Normal-a enna pannuva?
+* Full chat-a copy-paste pannuva → 40,000+ wasted tokens, noisy logs, rate limit seekiram full aagidum.
+* Global Memory / RAG MCP use panna → Old unrelated chats & profile facts mix aagi AI confuse aagum ("memory bleed").
 
-Avlo dhaan! Browser extension kooda thevai illa. **Web, Desktop, iOS, Android** ellathulayum work aagum, because idhu oru **Remote MCP (Model Context Protocol) Server**.
+**SwitchConvo** idha 2 simple commands-la clean-a solve pannudhu:
+1. Source AI-la sollu: **`"convo grab this"`**
+2. Target AI open panni sollu: **`"convo continue"`**
 
-> **Important magic:** Idhu unga old chats-o, global AI memory-o edhuvume mix pannaadhu. Nee grab panna **andha oru conversation mattum** dhaan transfer aagum.
+Avlo dhaan! Browser extension thevai illa. **Web, Desktop, iOS, Android, IDE** ellathulayum work aagum, because idhu oru **Zero-Dependency Streamable HTTP MCP Server** (`v2.1.0`), live on Google Cloud Run:
+> `https://switchconvo-342930770242.us-central1.run.app/mcp`
+
+> **Core Rule (Conversation-Only Firewall):** Nee grab panna **andha oru current chat** (recent turns + verbatim code artifacts + key decisions + open question) mattum dhaan transfer aagum. Unrelated past chats-o global memory-o eppovume mix aagaadhu.
 
 ---
 
-## 2. Full Flow Eppadi Work Aagudhu? (Step-by-Step)
+## 2. Complete End-to-End Architecture Flow
 
 ```mermaid
-flowchart LR
-    C["Claude (Web/Mobile)"] -->|"1. 'switchconvo grab this'"| S["switchconvo Server (/mcp)"]
-    S -->|"2. Save to slot"| DB["SlotStore (JSON / Upstash Redis)"]
-    G["Gemini (Web/Mobile)"] -->|"3. 'switchconvo continue'"| S
-    DB -->|"4. Fetch exact thread"| S
-    S -->|"5. Isolated continuation prompt"| G
+flowchart TB
+    subgraph Clients["1. AI Clients (Web / Desktop / Mobile / IDE)"]
+        C1["Claude / Gemini / ChatGPT"]
+        C2["Antigravity / Cursor / OpenCode"]
+    end
+
+    subgraph Edge["2. HTTP & Security Layer (server/server.js + server/auth.js)"]
+        CORS["CORS Preflight Cache (24h) + Body Size Guard (2 MB)"]
+        AUTH["OAuth 2.1 + PKCE (S256) + Google/GitHub SSO"]
+        UID["Per-Email Vault ID: acct_sha256(email)"]
+    end
+
+    subgraph MCP["3. Streamable HTTP MCP Engine (server/mcp-handler.js + mcp-tools.js)"]
+        PROTO["JSON-RPC 2.0 (2025-06-18) · Parallel Read-Only Batches · Gzip"]
+        TOOLS["5 Tools · 3 Prompts · Resources (switchconvo://slots/{slot})"]
+    end
+
+    subgraph Core["4. Handoff Core (shared/handoff-core.js)"]
+        NORM["Clean & Normalize + Multi-Hop Turn Dedup"]
+        BUDGET["Token Budget Slicer (max_turns / max_tokens) + Isolation Prompt"]
+    end
+
+    subgraph Vault["5. Encrypted Vault Storage (server/store.js)"]
+        CRYPTO["Cached HKDF-SHA256 Key + Deflate (~85% smaller) + AES-256-GCM"]
+        REDIS["Upstash Redis / Vercel KV (Serverless) or Local slots.json"]
+    end
+
+    C1 & C2 -->|"POST /mcp (Bearer Token)"| CORS
+    CORS --> AUTH --> UID --> PROTO --> TOOLS
+    TOOLS --> NORM --> CRYPTO --> REDIS
+    REDIS --> CRYPTO --> BUDGET --> PROTO --> C1 & C2
 ```
 
-Step-by-step paarunga:
+---
 
-1. **Nee Claude-la `"switchconvo grab this"` nu sollum podhu:**
-   * Claude-ku namma server instructions (`server/mcp-handler.js`) & tool description (`server/mcp-tools.js`) theriyum.
-   * Adhu automatic-a `grab_conversation` tool-a call pannum.
-   * Andha call-la **indha chat-oda messages, title, current state, open question** mattum anuppum (vera endha chat history-um anuppaadhu).
-2. **Namma Server adha save pannum:**
-   * `shared/handoff-core.js` andha messages-a clean panni normalize pannum (`user` / `assistant` roles fix pannum, extra spaces/newlines clean pannum).
-   * `server/store.js` adha oru **slot**-la save pannum (default slot name `"latest"`, illa nee `"switchconvo grab this as auth-bug"` nu sonna `"auth-bug"` slot-la save aagum).
-3. **Nee Gemini-la `"switchconvo continue"` nu sollum podhu:**
-   * Gemini `continue_conversation` tool-a call pannum.
-   * Server andha slot-la irukkura exact conversation-a eduthu, `buildContinuationPrompt()` moolama oru strict prompt-a wrap panni Gemini-ku kudukum:
+## 3. Step-by-Step Request Lifecycle (A-to-Z Flow)
+
+### Phase 1: First-Time Connect & OAuth 2.1 + Google/GitHub SSO
+
+```mermaid
+sequenceDiagram
+    participant AI as Claude / Gemini / IDE
+    participant S as SwitchConvo (/mcp & /oauth)
+    participant G as Google / GitHub SSO
+
+    AI->>S: POST /mcp (no token)
+    S-->>AI: 401 Unauthorized + WWW-Authenticate (/.well-known/oauth-protected-resource)
+    AI->>S: POST /oauth/register (Stateless RFC 7591 DCR)
+    S-->>AI: HMAC-signed client_id
+    AI->>S: GET /oauth/authorize (with PKCE code_challenge S256)
+    alt Browser SSO cookie already active
+        S-->>AI: 302 0-Click Silent Redirect with auth code!
+    else First login on this browser
+        S->>G: Redirect to Google / GitHub Sign-In
+        G-->>S: Verified email callback (/oauth/callback/google)
+        S-->>AI: Set 30-day SSO Cookie + 302 Redirect with signed auth code
+    end
+    AI->>S: POST /oauth/token (code + PKCE code_verifier)
+    S-->>AI: 30-day Access Token + 180-day Rotating Refresh Token
+```
+
+1. **Discovery (`/.well-known/oauth-protected-resource` & `/.well-known/oauth-authorization-server`):** AI client automatically finds our OAuth endpoints.
+2. **Stateless Dynamic Client Registration (`/oauth/register`):** Server signs the `client_id` using `SWITCHCONVO_AUTH_SECRET` — serverless cold starts-la kooda client registration break aagaadhu.
+3. **0-Click Browser SSO:** Nee Claude-la oru thadava Google Sign-In pannita, browser-la 30-day HttpOnly session cookie set aagidum. Next time Gemini connect pannum podhu click kooda panna thevai illa — silent-a auto-authorize aagidum!
+4. **Per-Email Vault Isolation:** Un verified email-a `SHA-256` hash panni `acct_<24-hex>` nu `userId` create pannum. Claude-layum Gemini-layum same Google/GitHub email use panna **same private vault** share aagum; vera yaaralayum unga slots-a paaka mudiyaadhu.
+
+---
+
+### Phase 2: `"convo grab this"` — Grabbing & Saving the Thread
+
+1. **Trigger:** Nee Claude-la **`"convo grab this"`** (illa **`"convo grab this as auth-bug"`**) nu solluva.
+2. **Tool Call:** Claude `grab_conversation` tool-a call panni **indha chat mattum** anuppum:
+   * `source_ai` (e.g. `"claude"`), `title`, `messages` (recent turns verbatim)
+   * `artifacts` (code files, SQL schemas, diffs verbatim)
+   * `decisions` (agreed architectural decisions), `tags`, `current_state`, `open_question`
+   * `mode`: `"overwrite"` (default) or `"append"` (multi-hop handoffs like Claude → Gemini → Claude)
+3. **Validation & Deduplication (`mcp-tools.js` + `handoff-core.js`):**
+   * Fast-path empty check (`hasAnyHandoffContent`) avoids double-normalizing huge payloads.
+   * `mode: "append"` use panna, `deduplicateOverlappingMessages()` overlapping turns-a automatic-a detect panni remove pannum — so duplicate tokens waste aagaadhu, `revision` (`v1 → v2 → v3`) and `handoffChain` (`["claude", "gemini"]`) auto-update aagum!
+4. **Compress + Encrypt + Save (`server/store.js`):**
+   * **HKDF Key Cache:** `SWITCHCONVO_ENCRYPTION_KEY` + `userId` vechu per-user 32-byte AES key derive panni memory-la cache pannikkum (ovvoru request-kum CPU waste illa).
+   * **Deflate Compression:** Payload `>= 512 bytes` irundha encryption-ku munnadi `zlib.deflateRawSync` panni compress pannum (`z: 1` flag) — Redis/disk size **~85% kammi** aagum!
+   * **AES-256-GCM Encryption:** Random 12-byte IV + Auth Tag oda encrypt panni Upstash Redis-la (`switchconvo:user:<userId>`) TTL (default 24h, max 7 days) & quota (max 50 slots/user) oda save pannum.
+5. **Telemetry Response:** Server confirmation message + `structuredContent` (including `estimatedTokens`, `revision`, `artifactCount`, `handoffChain`) return pannum.
+
+---
+
+### Phase 3: `"convo continue"` — Resuming with Zero Noise
+
+1. **Trigger:** Nee Gemini / Antigravity / Cursor open panni **`"convo continue"`** (illa **`"convo continue auth-bug"`**) nu solluva.
+   * *Note:* Plain `"continue"` sonna trigger aagaadhu — `"convo continue"` sonna mattum dhaan trigger aagum!
+2. **Fetch & Decrypt:**
+   * `continue_conversation` tool `store.getSlot(userId, slot)` call pannum.
+   * `consume: true` pass panna, **`getAndConsumeSlot()`** single Redis `GET` round-trip-laye read + delete pannidum (extra round-trip save!).
+   * Server cached HKDF key vechu AES-256-GCM decrypt + inflate pannum.
+3. **Token-Budgeted Isolated Prompt (`buildContinuationPrompt`):**
+   * `max_turns` (turn count limit), `max_tokens` (approximate token budget), and `include_artifacts` (`true`/`false`) support irukku.
+   * `max_tokens` set panna, active state + decisions + artifacts + latest turns priority-la vechittu, oldest turns mattum trim panni `[N earlier turn(s) omitted to fit token budget]` nu mark pannum.
+   * Final prompt strict firewall header oda return aagum:
      * `[CONVERSATION HANDOFF — CONTINUE THIS CHAT ONLY]`
      * `STRICT ISOLATION RULE: Continue ONLY the conversation below. Do NOT import unrelated memory.`
-   * Gemini adha padichittu, exact-a Claude enga vittucho anga irundhe natural-a continue pannum!
-
-> **Chinna smart trick:** Plain `"continue"` nu nee sonna trigger aagaadhu — `"switchconvo continue"` nu sonna mattum dhaan trigger aagum. So unga normal chatting disturb aagaadhu.
-
----
-
-## 3. Conversation-a Eppadi Keep (Store) Panrom? (`server/store.js`)
-
-Conversation-a enga store panrom nu paatha, namma kitta **2 storage modes** irukku — environment-ku etha maari automatic-a choose pannikkum (`createSlotStore()`):
-
-### Mode A: Local / Docker — `SlotStore` (JSON File)
-* Nee local-la run panna `data/slots.json` file-la save aagum.
-* Vercel-la Redis illaama run panna temporary-a `/tmp/switchconvo-slots.json`-la save aagum.
-* **Crash-safe write:** Direct-a file-a overwrite pannaama, first `slots.json.tmp`-la ezhudhi, apram atomic-a `fs.renameSync()` panni `slots.json`-ku maathum. So file corrupt aagaadhu.
-
-### Mode B: Vercel / Production — `RedisSlotStore` (Upstash Redis / Vercel KV)
-* Vercel serverless functions stateless (ovvoru request-um vera container-la run aagalaam). Adhunaala `UPSTASH_REDIS_REST_URL` + `UPSTASH_REDIS_REST_TOKEN` (illa `KV_REST_API_*`) irundha automatic-a **Redis** use pannum.
-* External npm library kooda thevai illa — Node 18+ built-in `fetch()` vechu direct-a Redis REST API call pannudhu!
-
-### Slots, `lastSlot` & Auto-Expiry (TTL)
-* **Named Slots:** Nee ore time-la pala chats-a thani thaniya save pannalaam (`"auth-bug"`, `"api-design"`, `"css-grid"`).
-* **`lastSlot` Magic:** Nee `"switchconvo grab this as auth-bug"` nu oru slot name kuduthu save pannalum, Gemini-la verum `"switchconvo continue"` nu sonna podhum! Server `lastSlot`-a track pannirukkuradhala, last-a grab panna `"auth-bug"` chat-a automatic-a eduthu kuduthudum.
-* **24 Hours Auto-Expiry:** Ovvoru saved conversation-kum **24 hours TTL** (`DEFAULT_TTL_MS`) irukku. 24 mani neram (24 hrs) apram automatic-a expire aagi delete aayidum — pazhaya chats accumulate aagi privacy issue varaadhu.
+     * Active Thread State → Key Decisions → Pinned Artifacts → Transcript → Tail Instruction (unanswered user turn / open question).
+4. **Fast Wire Transfer:** Response `>= 1 KB` irundhu client `Accept-Encoding: gzip` anuppina, server automatic-a **gzip compress** panni anuppum (70–85% smaller over mobile/web networks!).
 
 ---
 
-## 4. "Idhu Indha User-oda Conversation Dhaan" nu Eppadi Address Panrom? (`server/auth.js` + `server/store.js`)
+## 4. Performance & Token Optimizations Built In
 
-Idhu romba mukkiyamana part machan! Yaar venalum namma server URL-a call panni unga chat-a paathura koodaadhu la? Adha rendu layer-la handle panrom:
-
-### Layer 1: Authentication — Yaar Request Anuppuraanga? (`server/auth.js`)
-Claude/Gemini namma `/mcp` endpoint-a hit pannum podhu:
-1. Token illaana server **`401 Unauthorized`** anuppum + OAuth discovery URL (`/.well-known/oauth-protected-resource`) kudukum.
-2. Client automatic-a **OAuth 2.1 + PKCE (S256)** flow start pannum:
-   * `/oauth/register` → Client-ku `switchconvo_<random>` ID kidaikum.
-   * `/oauth/authorize` → Unakku oru dark-mode login screen kaatum. Anga nee unga personal **`SWITCHCONVO_PIN`** enter pannuva (`crypto.timingSafeEqual` vechu secure-a verify pannum).
-   * PIN correct-a irundha, server oru **HMAC-SHA256 signed auth code** (`scode_<JWT>`) generate pannum (5 mins validity).
-   * `/oauth/token` → PKCE verifier check panni, **30-day signed Bearer Token** kudukum.
-3. **Stateless Serverless Auth:** Andha auth code & Bearer token rendu-me `SWITCHCONVO_AUTH_SECRET` vechu cryptographically sign pannirukkom. Adhunaala Vercel-la Request 1 Instance A-layum, Request 2 Instance B-layum ponaalum smooth-a verify aagum — shared RAM thevai illa!
-4. **Token-la `sub` (User ID):** Ovvoru Bearer token payload-layum `{ sub: userId, scope, iat, exp }` irukkum. Request varum podhu `authenticateRequest()` token-a verify panni `authInfo.userId` (`claims.sub`) return pannum.
-
-### Layer 2: Per-User Data Isolation (`server/store.js`)
-Andha `userId`-a vechu dhaan storage-la data separate aagudhu:
-* **JSON Store-la:** `users` object kulla ovvoru user-kum thani bucket irukkum:
-  ```json
-  {
-    "users": {
-      "<userId>": {
-        "lastSlot": "auth-bug",
-        "slots": { ... }
-      }
-    }
-  }
-  ```
-* **Redis Store-la:** Ovvoru user-kum thani key:
-  ```text
-  switchconvo:user:<userId>
-  ```
-* So User A-oda slots-a User B-ala eppovume access panna mudiyaadhu — `mcp-handler.js` ella tool calls-kum (`grab`, `continue`, `list`, `drop`) authenticated `authInfo.userId`-a pass pannudhu.
-
-> **Current Setup Note:** Ippo self-hosted personal use-kaaga, PIN verify aana apram `userId` default-a `'default'` nu set aagudhu (ungaloda private server + private PIN). Future-la idha multi-user SaaS-a maathanum na, `/oauth/authorize`-la user login (email/OAuth account ID) add panni `userId: loggedInUser.id` nu maathina podhum — storage & MCP layer already multi-user ready-a dhaan irukku!
+| Optimization | Enga Irukku? | Enna Benefit? |
+| :--- | :--- | :--- |
+| **Lean Tool Schemas** | `server/mcp-tools.js` | `tools/list` ~1,090 tokens mattum — ovvoru turn-layum system prompt overhead kammi. |
+| **Multi-Hop Turn Dedup** | `shared/handoff-core.js` | `mode: "append"`-la overlapping turns duplicate aagaadhu. |
+| **Token Budget (`max_tokens`)** | `shared/handoff-core.js` | Oldest turns auto-trim panni exact context budget-kulla fit pannum + `estimatedTokens` telemetry. |
+| **Deflate + AES-256-GCM** | `server/store.js` | Encrypted Redis payloads **~85% smaller** (faster network + lower Upstash bandwidth). |
+| **HKDF Key Cache** | `server/store.js` | Per-user derived AES keys cached in bounded LRU Map (512 entries) — zero repeated HKDF CPU cost. |
+| **Single-GET Consume** | `server/store.js` | `continue_conversation(consume: true)` 1 Redis `GET` mattum use pannum. |
+| **Parallel Read-Only Batches** | `server/mcp-handler.js` | Read-only JSON-RPC batch arrays `Promise.all`-la parallel-a run aagum; static discovery payloads pre-frozen. |
+| **Gzip + CORS Preflight Cache** | `server/mcp-handler.js`, `server/server.js` | Large MCP responses gzipped; `Access-Control-Max-Age: 86400` stops repeated browser `OPTIONS` round-trips. |
+| **Cloud Run Keep-Alive & Shutdown** | `server/server.js` | `keepAliveTimeout: 65s`, `headersTimeout: 66s`, 8s Redis timeout, clean `SIGTERM` shutdown. |
 
 ---
 
-## 5. Codebase Structure — Endha File Enna Pannudhu?
+## 5. Codebase Map — Endha File Enna Vela Paakudhu?
 
-Zero external npm dependencies! Full-a pure Node.js (`>= 18`) built-in modules (`http`, `crypto`, `fs`, `fetch`, `node:test`) vechu build pannirukkom:
+Zero external backend dependencies — pure Node.js (`>= 18`) built-in modules (`http`, `crypto`, `zlib`, `fs`, `fetch`, `node:test`):
 
-| File | Enna Vela Paakudhu? |
+| File | Responsibility |
 | :--- | :--- |
-| `server/server.js` | Main HTTP server & router. `/` dashboard page, `/api/health`, OAuth routes, `/mcp` endpoint, CORS, 2 MB body limit ellaam inga dhaan. |
-| `api/index.js` & `vercel.json` | Vercel serverless entry point. Ella URLs-ayum `createRequestHandler()`-ku route pannum. |
-| `server/auth.js` | OAuth 2.1 + PKCE (`S256`), RFC 9728 metadata, PIN verification, HMAC-SHA256 token signing & verification, static token support. |
-| `server/mcp-handler.js` | Streamable HTTP MCP protocol engine (`initialize`, `ping`, `tools/list`, `tools/call`, `prompts/list`, `prompts/get`, SSE `GET`, session `DELETE`). |
-| `server/mcp-tools.js` | 4 MCP Tools (`grab_conversation`, `continue_conversation`, `list_grabbed_conversations`, `drop_conversation`) & 2 Slash Prompts (`/grab`, `/continue`). |
-| `shared/handoff-core.js` | Core brain! Slot name clean panradhu, roles normalize panradhu, `maxTurns` slice panradhu, strict isolation continuation prompt build panradhu. |
-| `server/store.js` | Dual persistence: `SlotStore` (local JSON) & `RedisSlotStore` (Upstash/Vercel KV) with 24h TTL & `lastSlot` tracking. |
-| `tests/` | 10 automated tests covering OAuth PKCE, cross-instance stateless codes, full MCP lifecycle, handoff isolation, JSON & Redis stores. |
+| [server/server.js](../server/server.js) | Main HTTP router (`/mcp`, `/oauth/*`, `/.well-known/*`, `/api/health`, static Vite `dist/`), CORS preflight cache, fast-fail `Content-Length` check, keep-alive & graceful shutdown. |
+| [server/auth.js](../server/auth.js) | OAuth 2.1 + PKCE (`S256`), stateless DCR, Google & GitHub SSO, 0-click browser SSO cookies, rotating refresh tokens, RFC 7009 revocation, PAT minting, rate limiting. |
+| [server/mcp-handler.js](../server/mcp-handler.js) | Streamable HTTP MCP (`2025-06-18`) engine: `initialize`, `ping`, `tools/*`, `prompts/*`, `resources/*`, SSE `GET`, `DELETE`, parallel read-only batches, gzip, bounded LRU sessions. |
+| [server/mcp-tools.js](../server/mcp-tools.js) | 5 MCP Tools (`grab_conversation`, `continue_conversation`, `search_conversations`, `list_grabbed_conversations`, `drop_conversation`) & 3 Prompts (`/grab`, `/continue`, `/search`). |
+| [shared/handoff-core.js](../shared/handoff-core.js) | Core logic: platform metadata, role/text normalization, multi-hop merge + turn dedup, `max_turns` & `max_tokens` slicing, strict isolation continuation prompt, fast metadata-first search. |
+| [server/store.js](../server/store.js) | Dual storage (`SlotStore` local JSON & `RedisSlotStore` Upstash/Vercel KV) with HKDF key caching, deflate + AES-256-GCM encryption at rest, single-GET consume, TTL & quota enforcement. |
+| [api/index.js](../api/index.js) & [vercel.json](../vercel.json) | Vercel serverless adapter & rewrites for landing page + MCP API. |
+| [Dockerfile](../Dockerfile) | Lightweight `node:20-alpine` container for Google Cloud Run. |
+| `src/` | React + Tailwind + Framer Motion landing page & documentation showcase (`npm run build`). |
+| `tests/` | 17 automated tests (`auth.test.js`, `handoff-core.test.js`, `mcp-protocol.test.js`). |
 
 ---
 
-## 6. Quick Cheat Sheet — Daily Use Commands
+## 6. Daily Use Cheat Sheet
 
 | Enna Pannanum? | AI Chat-la Enna Sollanum? |
 | :--- | :--- |
-| Current chat-a grab panna | `"switchconvo grab this"` |
-| Oru peru vechu grab panna | `"switchconvo grab this as auth-bug"` |
-| Last grabbed chat-a continue panna | `"switchconvo continue"` |
-| Specific slot-a continue panna | `"switchconvo continue auth-bug"` |
-| Enna enna saved-a irukku nu paaka | `"switchconvo list slots"` |
-| Oru slot-a delete panna | `"switchconvo drop auth-bug"` |
-| Ella slots-ayum clear panna | `"switchconvo drop all"` |
+| Current chat-a save panna | `"convo grab this"` |
+| Custom peru vechu save panna | `"convo grab this as auth-bug"` |
+| Vera AI-la resume panna | `"convo continue"` |
+| Specific slot resume panna | `"convo continue auth-bug"` |
+| Saved slots search panna | `"search_conversations"` / keyword or `#tag` |
+| Ella saved slots paaka | `"list grabbed conversations"` |
+| Oru slot / ella slots delete panna | `"drop conversation auth-bug"` / `"drop all"` |
 
 ---
 
-## 7. Quick-a Run / Deploy Panna
+## 7. Local Run, Test & Cloud Run Deploy
 
-Local-la test panna:
 ```powershell
-$env:SWITCHCONVO_PIN="1234"
-$env:SWITCHCONVO_AUTH_SECRET="oru-long-random-secret-string-inga-podu"
-npm start
-```
-
-Tests run panna:
-```powershell
+# 1. Run all 17 tests
 npm test
+
+# 2. Run locally (dev / production)
+npm run build
+npm start        # http://localhost:3847/mcp
+
+# 3. Deploy to Google Cloud Run
+gcloud run deploy switchconvo `
+  --source . `
+  --region us-central1 `
+  --project switchconvo-prod-2026 `
+  --allow-unauthenticated
 ```
 
-Full step-by-step Vercel / Docker / Cloudflare Tunnel setup-ku [INSTALLATION.md](./INSTALLATION.md) paaru, deep technical reference-ku [DOCUMENTATION.md](./DOCUMENTATION.md) paaru. Happy switching! 🚀
+* **Live Endpoint:** `https://switchconvo-342930770242.us-central1.run.app/mcp`
+* **Health Check:** `https://switchconvo-342930770242.us-central1.run.app/api/health`
+* **Full Technical Docs:** [DOCUMENTATION.md](./DOCUMENTATION.md) · **Setup Guide:** [INSTALLATION.md](./INSTALLATION.md)
+
+Happy switching, nanba! 🚀
