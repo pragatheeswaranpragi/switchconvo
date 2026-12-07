@@ -3,9 +3,9 @@ const Core = require('../shared/handoff-core');
 const TOOLS = [
   {
     name: 'grab_conversation',
-    title: 'convo grab this (switchconvo)',
+    title: 'SwitchConvo Grab This',
     description:
-      'Command: "convo grab this" (or "convo grab", "convo grab this as <slot>"). Saves ONLY the current chat for handoff to another AI. Trigger ONLY on convo grab. Exclude global memory, profile facts, and other chats.',
+      'Command: "convo grab this" (or "convo grab this as <slot>"). Saves ONLY the current chat (recent turns, code artifacts, decisions, open question) for handoff to another AI. Trigger ONLY on "convo grab this". Exclude global memory, user profile, and other chats.',
     annotations: {
       readOnlyHint: false,
       destructiveHint: false,
@@ -16,8 +16,7 @@ const TOOLS = [
       properties: {
         source_ai: {
           type: 'string',
-          enum: ['claude', 'gemini', 'antigravity'],
-          description: 'Source AI platform ("gemini", "antigravity", or "claude").'
+          description: 'Source AI platform (e.g. "claude", "gemini", "chatgpt", "cursor", "antigravity", "opencode").'
         },
         title: {
           type: 'string',
@@ -35,6 +34,30 @@ const TOOLS = [
             required: ['role', 'content']
           }
         },
+        artifacts: {
+          type: 'array',
+          description: 'Verbatim code files, schemas, or diffs from this chat.',
+          items: {
+            type: 'object',
+            properties: {
+              name: { type: 'string', description: 'Filename or snippet title.' },
+              language: { type: 'string', description: 'Language (e.g. "js", "py", "sql").' },
+              description: { type: 'string', description: 'Brief context.' },
+              content: { type: 'string', description: 'Verbatim content.' }
+            },
+            required: ['content']
+          }
+        },
+        decisions: {
+          type: 'array',
+          description: 'Agreed decisions in this chat.',
+          items: { type: 'string' }
+        },
+        tags: {
+          type: 'array',
+          description: 'Short search tags (e.g. ["auth", "backend"]).',
+          items: { type: 'string' }
+        },
         current_state: {
           type: 'string',
           description: 'Concise active state of this chat only.'
@@ -46,6 +69,15 @@ const TOOLS = [
         slot: {
           type: 'string',
           description: 'Slot name (default "latest").'
+        },
+        mode: {
+          type: 'string',
+          enum: ['overwrite', 'append'],
+          description: '"overwrite" (default) or "append" to merge multi-hop turns/artifacts.'
+        },
+        ttl_hours: {
+          type: 'number',
+          description: 'Expiration in hours (default 24, max 168).'
         }
       },
       required: ['source_ai', 'messages']
@@ -53,9 +85,9 @@ const TOOLS = [
   },
   {
     name: 'continue_conversation',
-    title: 'convo continue this (switchconvo)',
+    title: 'SwitchConvo Continue',
     description:
-      'Command: "convo continue this" (or "convo continue", "convo continue <slot>"). Loads a grabbed chat to resume ONLY that thread here without external memory. Trigger ONLY on "convo continue" (never plain "continue").',
+      'Command: "convo continue" (or "convo continue <slot>"). Loads a grabbed chat to resume ONLY that thread here without external memory. Trigger ONLY on "convo continue" (not plain "continue").',
     annotations: {
       readOnlyHint: true,
       destructiveHint: false,
@@ -66,8 +98,7 @@ const TOOLS = [
       properties: {
         target_ai: {
           type: 'string',
-          enum: ['claude', 'gemini', 'antigravity'],
-          description: 'Target AI platform ("gemini", "antigravity", or "claude").'
+          description: 'Target AI platform continuing the chat.'
         },
         slot: {
           type: 'string',
@@ -79,7 +110,11 @@ const TOOLS = [
         },
         max_tokens: {
           type: 'number',
-          description: 'Optional approximate token budget; trims oldest turns first while keeping state and latest turns.'
+          description: 'Optional approximate token budget; trims oldest turns first while keeping state, decisions, and artifacts.'
+        },
+        include_artifacts: {
+          type: 'boolean',
+          description: 'Include pinned artifacts (default true). Set false for lightweight summary-only handoff.'
         },
         consume: {
           type: 'boolean',
@@ -90,9 +125,36 @@ const TOOLS = [
     }
   },
   {
+    name: 'search_conversations',
+    title: 'Search Grabbed Conversations',
+    description: 'Search saved slots by keyword or tag without loading full transcripts.',
+    annotations: {
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true
+    },
+    inputSchema: {
+      type: 'object',
+      properties: {
+        query: {
+          type: 'string',
+          description: 'Keyword to match across title, state, decisions, artifacts, or messages.'
+        },
+        tag: {
+          type: 'string',
+          description: 'Optional tag filter.'
+        },
+        limit: {
+          type: 'number',
+          description: 'Max results (default 10, max 50).'
+        }
+      }
+    }
+  },
+  {
     name: 'list_grabbed_conversations',
-    title: 'convo list (switchconvo)',
-    description: 'Command: "convo list". List all saved handoff slots ready to continue.',
+    title: 'List Grabbed Conversations',
+    description: 'List all saved handoff slots ready to continue.',
     annotations: {
       readOnlyHint: true,
       destructiveHint: false,
@@ -105,8 +167,8 @@ const TOOLS = [
   },
   {
     name: 'drop_conversation',
-    title: 'convo drop (switchconvo)',
-    description: 'Command: "convo drop" (or "convo drop <slot>" / "convo drop all"). Delete a saved slot.',
+    title: 'Drop Grabbed Conversation',
+    description: 'Delete a saved slot (or "all").',
     annotations: {
       readOnlyHint: false,
       destructiveHint: true,
@@ -128,7 +190,7 @@ const PROMPTS = [
   {
     name: 'grab',
     title: 'convo grab this',
-    description: 'Package ONLY the current conversation (no external memory) to continue on Claude or Gemini.',
+    description: 'Package ONLY the current conversation (no external memory) to continue on Claude, Gemini, or another AI.',
     arguments: [
       {
         name: 'slot',
@@ -139,7 +201,7 @@ const PROMPTS = [
   },
   {
     name: 'continue',
-    title: 'convo continue this',
+    title: 'convo continue',
     description: 'Resume the grabbed conversation right where it left off without unrelated memory.',
     arguments: [
       {
@@ -148,50 +210,107 @@ const PROMPTS = [
         required: false
       }
     ]
+  },
+  {
+    name: 'search',
+    title: 'convo search slots',
+    description: 'Search saved conversation slots by keyword or tag.',
+    arguments: [
+      {
+        name: 'query',
+        description: 'Keyword or topic to search for.',
+        required: true
+      }
+    ]
   }
 ];
 
-async function executeTool(store, userId, name, args = {}) {
+function hasAnyHandoffContent(input) {
+  if (input.currentState && String(input.currentState).trim()) return true;
+  if (Array.isArray(input.messages)) {
+    for (let i = 0; i < input.messages.length; i++) {
+      const m = input.messages[i];
+      if (m && typeof m === 'object' && String(m.content || '').trim()) return true;
+    }
+  }
+  if (Array.isArray(input.artifacts)) {
+    for (let i = 0; i < input.artifacts.length; i++) {
+      const a = input.artifacts[i];
+      if (a && typeof a === 'object' && String(a.content || '').trim()) return true;
+    }
+  }
+  return false;
+}
+
+async function executeTool(store, userId, name, rawArgs = {}) {
+  const args = rawArgs && typeof rawArgs === 'object' && !Array.isArray(rawArgs) ? rawArgs : {};
   switch (name) {
     case 'grab_conversation': {
-      const payload = Core.createHandoffPayload({
+      const arrayFields = ['messages', 'artifacts', 'decisions', 'tags'];
+      for (const field of arrayFields) {
+        if (args[field] !== undefined && !Array.isArray(args[field])) {
+          return {
+            isError: true,
+            content: [{ type: 'text', text: `Invalid "${field}" parameter: expected an array.` }]
+          };
+        }
+      }
+
+      if (args.mode !== undefined && args.mode !== 'overwrite' && args.mode !== 'append') {
+        return {
+          isError: true,
+          content: [{ type: 'text', text: 'Invalid "mode" parameter: expected "overwrite" or "append".' }]
+        };
+      }
+
+      const rawTtl = args.ttl_hours !== undefined ? args.ttl_hours : args.ttlHours;
+      if (rawTtl !== undefined && rawTtl !== null && rawTtl !== '') {
+        const ttlNum = Number(rawTtl);
+        if (!Number.isFinite(ttlNum) || ttlNum <= 0) {
+          return {
+            isError: true,
+            content: [{ type: 'text', text: 'Invalid "ttl_hours" parameter: expected a positive number.' }]
+          };
+        }
+      }
+
+      const normalizedInput = {
         sourcePlatform: args.source_ai || args.sourcePlatform,
         title: args.title,
         messages: args.messages,
+        artifacts: args.artifacts,
+        decisions: args.decisions,
+        tags: args.tags,
         currentState: args.current_state || args.currentState,
         openQuestion: args.open_question || args.openQuestion,
         slot: args.slot
-      });
+      };
 
-      if (payload.messages.length === 0 && !payload.currentState) {
+      if (!hasAnyHandoffContent(normalizedInput)) {
         return {
           isError: true,
           content: [
             {
               type: 'text',
-              text: 'Cannot grab an empty conversation. Include at least one message or active thread state from the current chat.'
+              text: 'Cannot grab an empty conversation. Include at least one message, code artifact, or active thread state from the current chat.'
             }
           ]
         };
       }
 
-      let saved;
-      try {
-        saved = await store.saveSlot(userId, payload);
-      } catch (err) {
-        if (err && err.code === 'SLOT_TOO_LARGE') {
-          return {
-            isError: true,
-            content: [{ type: 'text', text: `${err.message} Try summarizing older turns or passing only the most recent messages.` }]
-          };
-        }
-        throw err;
-      }
+      const mode = args.mode === 'append' ? 'append' : 'overwrite';
+      const saved = await store.saveSlot(userId, normalizedInput, {
+        mode,
+        ttlHours: rawTtl
+      });
+
       const estimatedTokens = Core.estimateTokens(
         (saved.currentState || '') +
           (saved.openQuestion || '') +
-          (saved.messages || []).map((m) => m.content).join('')
+          (saved.messages || []).map((m) => m.content).join('') +
+          (saved.artifacts || []).map((a) => a.content).join('')
       );
+
       return {
         isError: false,
         content: [
@@ -204,20 +323,40 @@ async function executeTool(store, userId, name, args = {}) {
           slot: saved.slot,
           sourcePlatform: saved.sourcePlatform,
           messageCount: saved.messageCount,
+          artifactCount: saved.artifactCount || 0,
           estimatedTokens,
+          revision: saved.revision || 1,
+          handoffChain: saved.handoffChain || [saved.sourcePlatform],
+          tags: saved.tags || [],
           title: saved.title,
-          grabbedAt: saved.grabbedAt,
-          expiresAtMs: saved.expiresAtMs
+          grabbedAt: saved.grabbedAt
         }
       };
     }
 
     case 'continue_conversation': {
+      const rawMaxTurns = args.max_turns !== undefined ? args.max_turns : args.maxTurns;
+      if (rawMaxTurns !== undefined && rawMaxTurns !== null && (!Number.isFinite(Number(rawMaxTurns)) || Number(rawMaxTurns) <= 0)) {
+        return {
+          isError: true,
+          content: [{ type: 'text', text: 'Invalid "max_turns" parameter: expected a positive number.' }]
+        };
+      }
+      const rawMaxTokens = args.max_tokens !== undefined ? args.max_tokens : args.maxTokens;
+      if (rawMaxTokens !== undefined && rawMaxTokens !== null && (!Number.isFinite(Number(rawMaxTokens)) || Number(rawMaxTokens) <= 0)) {
+        return {
+          isError: true,
+          content: [{ type: 'text', text: 'Invalid "max_tokens" parameter: expected a positive number.' }]
+        };
+      }
+
       const consume = args.consume === true;
+      const includeArtifacts = args.include_artifacts !== undefined ? args.include_artifacts : args.includeArtifacts;
       const record =
         consume && typeof store.getAndConsumeSlot === 'function'
           ? await store.getAndConsumeSlot(userId, args.slot)
           : await store.getSlot(userId, args.slot);
+
       if (!record) {
         return {
           isError: false,
@@ -225,7 +364,7 @@ async function executeTool(store, userId, name, args = {}) {
             {
               type: 'text',
               text:
-                'No grabbed conversation found. On Gemini, Antigravity, or Claude, first say "convo grab this", then come back and say "convo continue this".'
+                'No grabbed conversation found. On Claude or Gemini (web or mobile), first say "convo grab this", then come back and say "convo continue".'
             }
           ]
         };
@@ -233,9 +372,25 @@ async function executeTool(store, userId, name, args = {}) {
 
       const promptText = Core.buildContinuationPrompt(record, {
         targetPlatform: args.target_ai || args.targetPlatform,
-        maxTurns: args.max_turns || args.maxTurns,
-        maxTokens: args.max_tokens || args.maxTokens
+        maxTurns: rawMaxTurns,
+        maxTokens: rawMaxTokens,
+        includeArtifacts
       });
+
+      if (!promptText) {
+        return {
+          isError: true,
+          content: [
+            {
+              type: 'text',
+              text:
+                includeArtifacts === false
+                  ? `Slot "${record.slot}" only contains artifacts and has no messages or active state. Retry with include_artifacts: true.`
+                  : `Slot "${record.slot}" has no renderable continuation content.`
+            }
+          ]
+        };
+      }
 
       if (consume && typeof store.getAndConsumeSlot !== 'function') {
         await store.dropSlot(userId, record.slot);
@@ -252,11 +407,52 @@ async function executeTool(store, userId, name, args = {}) {
         structuredContent: {
           slot: record.slot,
           sourcePlatform: record.sourcePlatform,
-          targetPlatform: Core.getPlatformMeta(args.target_ai).id,
+          targetPlatform: Core.getPlatformMeta(args.target_ai || args.targetPlatform).id,
           messageCount: record.messageCount,
+          artifactCount: record.artifactCount || 0,
           estimatedTokens: Core.estimateTokens(promptText),
+          revision: record.revision || 1,
+          handoffChain: record.handoffChain || [record.sourcePlatform],
+          tags: record.tags || [],
           title: record.title,
           consumed: consume
+        }
+      };
+    }
+
+    case 'search_conversations': {
+      const matches = await store.searchSlots(userId, {
+        query: args.query || '',
+        tag: args.tag || '',
+        limit: args.limit || 10
+      });
+      const summaryText =
+        matches.length === 0
+          ? 'No matching grabbed conversations found.'
+          : Core.formatSlotList(matches);
+
+      return {
+        isError: false,
+        content: [
+          {
+            type: 'text',
+            text: summaryText
+          }
+        ],
+        structuredContent: {
+          count: matches.length,
+          results: matches.map((s) => ({
+            slot: s.slot,
+            sourcePlatform: s.sourcePlatform,
+            title: s.title,
+            currentState: s.currentState,
+            openQuestion: s.openQuestion,
+            messageCount: s.messageCount,
+            artifactCount: s.artifactCount || 0,
+            revision: s.revision || 1,
+            tags: s.tags || [],
+            grabbedAt: s.grabbedAt
+          }))
         }
       };
     }
@@ -277,6 +473,9 @@ async function executeTool(store, userId, name, args = {}) {
             sourcePlatform: s.sourcePlatform,
             title: s.title,
             messageCount: s.messageCount,
+            artifactCount: s.artifactCount || 0,
+            revision: s.revision || 1,
+            tags: s.tags || [],
             grabbedAt: s.grabbedAt
           }))
         }
@@ -305,11 +504,12 @@ async function executeTool(store, userId, name, args = {}) {
   }
 }
 
-function getPromptMessages(name, args = {}) {
+function getPromptMessages(name, rawArgs = {}) {
+  const args = rawArgs && typeof rawArgs === 'object' && !Array.isArray(rawArgs) ? rawArgs : {};
   const slot = Core.sanitizeSlotName(args.slot);
   if (name === 'grab') {
     return {
-      description: 'Grab ONLY the current conversation so it can be continued in Claude or Gemini.',
+      description: 'Grab ONLY the current conversation so it can be continued in Claude, Gemini, or another AI.',
       messages: [
         {
           role: 'user',
@@ -317,7 +517,7 @@ function getPromptMessages(name, args = {}) {
             type: 'text',
             text:
               `Call the "grab_conversation" tool now using slot "${slot}". ` +
-              `Include ONLY the messages, code, decisions, and open question from THIS conversation. ` +
+              `Include ONLY the messages, code artifacts, decisions, and open question from THIS conversation. ` +
               `Do NOT include unrelated global memory, user profile preferences, or other chats.`
           }
         }
@@ -334,7 +534,22 @@ function getPromptMessages(name, args = {}) {
             type: 'text',
             text:
               `Call the "continue_conversation" tool now for slot "${slot}". ` +
-              `Then continue that exact conversation naturally using ONLY the returned transcript, without applying unrelated external memory.`
+              `Then continue that exact conversation naturally using ONLY the returned transcript and artifacts, without applying unrelated external memory.`
+          }
+        }
+      ]
+    };
+  }
+  if (name === 'search') {
+    const query = String(args.query || '').trim();
+    return {
+      description: 'Search saved conversation slots.',
+      messages: [
+        {
+          role: 'user',
+          content: {
+            type: 'text',
+            text: `Call "search_conversations" with query "${query}" and summarize the matching slots.`
           }
         }
       ]

@@ -1,7 +1,6 @@
 FROM node:20-alpine
 WORKDIR /app
 COPY package.json ./
-COPY assets ./assets
 COPY shared ./shared
 COPY server ./server
 EXPOSE 3847

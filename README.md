@@ -1,90 +1,85 @@
-# switchconvo — Remote MCP Connector for Claude & Gemini
+# SwitchConvo — Production Remote MCP Connector
 
-A **native AI Plugin** (Remote **Streamable HTTP MCP** server) — no browser extension — that works inside **Claude** and **Gemini** across **Web Apps and iOS/Android Mobile Apps**.
+A **production-grade Remote Streamable HTTP MCP server** (`v2.1.0`, zero external dependencies) for **bidirectional, conversation-only handoff** across **Claude**, **Gemini**, **ChatGPT**, **Cursor**, and **Antigravity** on Web, Desktop, and Mobile apps.
 
-* **In Claude (Web or Mobile App)**: Say **`"convo grab this"`**
-* **In Gemini (Web or Mobile App)**: Say **`"convo continue this"`**
-* Transfers **only that specific conversation** (recent turns, code, decisions, and open task) with strict isolation directives so unrelated global memory is never imported.
-* Works **bidirectionally** (**Claude ↔ Gemini**).
-
----
-
-## Marketplace-Ready Architecture ($0/Month for up to 500 Users)
-
-* **Zero external npm dependencies** — pure Node.js 18+ (`crypto`, `http`, native `fetch`).
-* **Multi-User Google OAuth 2.0 + OAuth 2.1 PKCE**:
-  * Users sign in once with Google inside Claude and Gemini; both apps share the same isolated anonymized `userId` (`g_<sha256>`).
-  * Strict `redirect_uri` validation, rotating refresh tokens, distributed `jti` replay protection, and instant token revocation.
-  * Configurable early-access seat cap (`SWITCHCONVO_MAX_USERS=500`).
-* **Privacy & Encryption at Rest**:
-  * Per-user **HKDF-SHA256 + AES-256-GCM** encryption before saving to Redis or disk.
-  * Race-free **Upstash Redis Hash** storage (`HSET`/`HGET`/`HGETALL`/`HDEL`).
-  * Auto-expires after **6 hours** by default (`SWITCHCONVO_TTL_HOURS`), max 10 slots/user, 256 KB/slot.
-* **Built-in Web Portal & Legal Pages**:
-  * `/` — Setup guide & command cheat sheet
-  * `/account` — View/wipe saved slots, revoke all connected AIs, or delete account
-  * `/privacy` & `/terms` — Marketplace-ready legal pages
-* **Commands & MCP Tools**:
-  * `grab_conversation` — `"convo grab this"` (or `"convo grab this as <slot>"`)
-  * `continue_conversation` — `"convo continue this"` (or `"convo continue <slot>"`)
-  * `list_grabbed_conversations` — `"convo list"`
-  * `drop_conversation` — `"convo drop"` / `"convo drop all"`
+* **Live Cloud MCP Endpoint**: `https://switchconvo-342930770242.us-central1.run.app/mcp`
+* **In Claude (Web / Desktop / Mobile)**: Say **`"convo grab this"`**
+* **In Gemini (Web / Mobile)**: Say **`"convo continue"`**
+* Transfers **only that specific conversation** — recent turns, verbatim code/file artifacts, architectural decisions, and open questions — with **AES-256-GCM encryption at rest** and strict isolation directives so unrelated global memory is never imported.
 
 ---
 
-## Quick Start (Local Dev)
+## Production Architecture & Features
 
-```powershell
-$env:SWITCHCONVO_PIN="1234"
-$env:SWITCHCONVO_AUTH_SECRET="replace-with-a-random-long-secret"
-npm start
-```
-
-Server listens at `http://localhost:3847` (`MCP` at `http://localhost:3847/mcp`).
+* **Streamable HTTP MCP (`2025-06-18`)**: `/mcp` supporting JSON-RPC 2.0 `POST`, batch requests, `Mcp-Session-Id`, SSE `GET`, and `DELETE` session termination.
+* **Full OAuth 2.1 + Social SSO**:
+  * **Discovery**: `/.well-known/oauth-protected-resource` (RFC 9728), `/.well-known/oauth-authorization-server` (RFC 8414), and `/.well-known/openid-configuration`
+  * **Stateless Dynamic Client Registration**: `/oauth/register` (RFC 7591) with HMAC-signed `client_id` and strict `redirect_uri` open-redirect protection
+  * **PKCE (`S256`) + Rotating Refresh Tokens + Revocation**: `/oauth/authorize`, `/oauth/token` (`authorization_code` & `refresh_token`), `/oauth/revoke` (RFC 7009)
+  * **Upstream Google & GitHub OAuth 2.0 SSO**: `/oauth/login/google`, `/oauth/login/github` — automatically isolates each authenticated user into an encrypted per-email vault (`acct_<sha256>`)
+  * **Personal Access Tokens**: `POST /oauth/personal-token` for CLI / IDE MCP configs (`mcp_config.json`)
+* **Encrypted Serverless Persistence**:
+  * **AES-256-GCM encryption at rest** with per-user HKDF-SHA256 derived keys (`server/store.js`)
+  * Native **Upstash Redis / Vercel KV** REST backend (`RedisSlotStore`) with atomic replay/revocation guards + local JSON fallback (`SlotStore`)
+* **MCP Tools, Prompts & Resources**:
+  * `grab_conversation` — captures messages, verbatim `artifacts`, `decisions`, `tags`, and supports `mode: "append"` for multi-hop (`Claude → Gemini → Claude`) revision lineage
+  * `continue_conversation` — retrieves and builds a strictly isolated continuation prompt
+  * `search_conversations` — searches active slots by keyword or `#tag`
+  * `list_grabbed_conversations` & `drop_conversation`
+  * **MCP Prompts**: `/grab`, `/continue`, `/search`
+  * **MCP Resources**: `switchconvo://slots/{slot}` (`resources/list`, `resources/templates/list`, `resources/read`)
 
 ---
 
-## $0/Month Production Deploy (Google Cloud Run + Upstash Redis + Google OAuth)
+## Connect `https://switchconvo-342930770242.us-central1.run.app/mcp`
 
-1. **Upstash Redis (Free Tier — 500k cmds/mo, 256 MB)**:
-   * Create a database at upstash.com and copy `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN`.
-2. **Google OAuth 2.0 ($0 forever)**:
-   * In Google Cloud Console → **APIs & Services → Credentials → Create OAuth Client ID (Web application)**.
-   * Add Authorized Redirect URI: `https://<your-domain>/oauth/callback/google`.
-   * Copy `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`.
-3. **Deploy to Google Cloud Run (Free Tier — 2M req/mo, commercial-friendly)**:
-   ```powershell
-   gcloud run deploy switchconvo `
-     --source . `
-     --region us-central1 `
-     --allow-unauthenticated `
-     --set-env-vars "SWITCHCONVO_AUTH_SECRET=<32-byte-random>,SWITCHCONVO_ENCRYPTION_KEY=<32-byte-random>,GOOGLE_CLIENT_ID=<id>,GOOGLE_CLIENT_SECRET=<secret>,UPSTASH_REDIS_REST_URL=<url>,UPSTASH_REDIS_REST_TOKEN=<token>,SWITCHCONVO_MAX_USERS=500,SWITCHCONVO_TTL_HOURS=6"
+1. **Claude (Web / Desktop / iOS & Android)**:
+   * Open **Settings → Connectors → Add custom connector**
+   * Paste `https://switchconvo-342930770242.us-central1.run.app/mcp` and sign in via Google/GitHub OAuth or PIN.
+2. **Gemini (Web / Mobile)**:
+   * Open **Customization → Connected Services → Add custom MCP connector**
+   * Paste `https://switchconvo-342930770242.us-central1.run.app/mcp` and authorize with the same account/workspace.
+3. **Antigravity / Cursor / Claude Desktop (`mcp_config.json`)**:
+   ```json
+   {
+     "mcpServers": {
+       "switchconvo": {
+         "url": "https://switchconvo-342930770242.us-central1.run.app/mcp"
+       }
+     }
+   }
    ```
 
 ---
 
-## Environment Variables
+## Environment Variables (Google Cloud Run / Docker / Local)
 
 | Variable | Default | Purpose |
 | :--- | :--- | :--- |
-| `PORT` | `3847` | HTTP listen port |
-| `SWITCHCONVO_AUTH_SECRET` | *(random per boot)* | HMAC-SHA256 signing secret for OAuth tokens & cookies (**set in production**) |
-| `SWITCHCONVO_ENCRYPTION_KEY` | *(falls back to auth secret)* | Master key for per-user HKDF + AES-256-GCM encryption at rest |
-| `GOOGLE_CLIENT_ID` | *(empty = PIN mode)* | Enables multi-user Sign in with Google |
-| `GOOGLE_CLIENT_SECRET` | *(empty)* | Google OAuth client secret |
-| `UPSTASH_REDIS_REST_URL` | *(empty = local JSON)* | Upstash Redis REST URL for persistent multi-instance storage |
-| `UPSTASH_REDIS_REST_TOKEN` | *(empty)* | Upstash Redis REST Bearer token |
-| `SWITCHCONVO_MAX_USERS` | `500` | Maximum unique users allowed (`0` = unlimited) |
-| `SWITCHCONVO_TTL_HOURS` | `6` | Auto-expiry window for saved conversations (1–24 hours) |
-| `SWITCHCONVO_MAX_SLOTS` | `10` | Max active slots per user (oldest auto-evicted) |
-| `SWITCHCONVO_ALLOWED_REDIRECT_HOSTS` | *(claude/gemini/localhost)* | Extra comma-separated OAuth redirect hostnames |
-| `SWITCHCONVO_PIN` | *(empty)* | Personal PIN for self-hosted / local dev mode (when Google OAuth is off) |
-| `SWITCHCONVO_NO_AUTH` | `0` | Set to `1` only for unauthenticated local dev testing |
+| `SWITCHCONVO_AUTH_SECRET` | *(random per boot)* | **Required in production.** Master secret for HMAC-SHA256 OAuth tokens & AES-256-GCM encryption at rest |
+| `SWITCHCONVO_ENCRYPTION_KEY` | *(falls back to auth secret)* | Optional dedicated key for HKDF-SHA256 AES-256-GCM slot encryption |
+| `SWITCHCONVO_TTL_HOURS` | `24` | Default slot auto-expiration TTL in hours (max `168`) |
+| `SWITCHCONVO_PIN` | *(empty)* | Personal PIN for `/oauth/authorize` & `/oauth/personal-token` |
+| `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | *(optional)* | Enables **Continue with Google** OAuth 2.0 SSO on `/oauth/authorize` |
+| `GITHUB_CLIENT_ID` / `GITHUB_CLIENT_SECRET` | *(optional)* | Enables **Continue with GitHub** OAuth 2.0 SSO on `/oauth/authorize` |
+| `SWITCHCONVO_ALLOWED_EMAILS` | *(optional)* | Comma-separated allowlist of verified emails permitted via Google/GitHub SSO |
+| `UPSTASH_REDIS_REST_URL` / `KV_REST_API_URL` | *(optional)* | Upstash Redis / Vercel KV REST URL for persistent serverless storage |
+| `UPSTASH_REDIS_REST_TOKEN` / `KV_REST_API_TOKEN` | *(optional)* | Upstash Redis / Vercel KV REST bearer token |
+| `SWITCHCONVO_ACCESS_TOKEN` | *(optional)* | Static Bearer token (also enables `/mcp/<token>`) |
+| `PORT` | `3847` | Local/Docker HTTP port |
+
+For complete architecture and deployment details:
+* [Full Engineering Documentation](docs/DOCUMENTATION.md)
+* [Cloud Run & OAuth Setup Guide](docs/INSTALLATION.md)
 
 ---
 
-## Running Tests
+## Running Locally & Tests
 
 ```powershell
+npm install
 npm test
+npm run build
+npm start        # Serves MCP server + built macOS Sequoia landing page on http://localhost:3847
+npm run dev      # Vite HMR frontend dev server on http://localhost:5173 (proxies /mcp, /oauth, /api)
 ```

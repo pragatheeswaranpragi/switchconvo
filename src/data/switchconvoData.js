@@ -1,0 +1,410 @@
+export const ENDPOINT_URL = 'https://switchconvo-342930770242.us-central1.run.app/mcp';
+export const BASE_URL = 'https://switchconvo-342930770242.us-central1.run.app';
+
+export const SPRING_PHYSICS = {
+  type: 'spring',
+  stiffness: 300,
+  damping: 30
+};
+
+export const VIEWPORT_CONFIG = {
+  once: true,
+  amount: 0.05
+};
+
+export const INSTALL_PLATFORMS = [
+  {
+    id: 'claude',
+    label: 'Claude',
+    badge: 'Web · Desktop · Mobile',
+    summary:
+      'Connect SwitchConvo directly inside Claude using Remote MCP connectors with OAuth 2.1 + PKCE.',
+    steps: [
+      {
+        title: 'Open Connectors Settings',
+        body: 'In Claude Web, Desktop, iOS, or Android, navigate to Settings → Connectors. Remove any older tunnel connector if present.'
+      },
+      {
+        title: 'Add Custom MCP Connector',
+        body: 'Click Add custom connector and paste the production SwitchConvo Streamable HTTP endpoint below.'
+      },
+      {
+        title: 'Authorize Your Encrypted Vault',
+        body: 'Sign in with Google, GitHub, or your personal SWITCHCONVO_PIN. Your email maps to an isolated AES-256-GCM slot bucket.'
+      },
+      {
+        title: 'Grab or Continue Anywhere',
+        body: 'Say "convo grab this" to snapshot only the current conversation, or "convo continue" to resume a thread from Gemini or your IDE.'
+      }
+    ],
+    snippetTitle: 'Claude Custom Connector URL',
+    snippetLang: 'text',
+    snippet: ENDPOINT_URL,
+    tip: 'Use the exact same Google/GitHub account or workspace name across Claude and Gemini so both clients unlock the same encrypted slot vault.'
+  },
+  {
+    id: 'gemini',
+    label: 'Gemini',
+    badge: 'Web · Mobile',
+    summary:
+      'Continue deep coding or research sessions seamlessly in Gemini without pasting screenshots or leaking unrelated global memory.',
+    steps: [
+      {
+        title: 'Open Connected Services',
+        body: 'In Gemini Web or Mobile, open Customization → Connected Services.'
+      },
+      {
+        title: 'Register SwitchConvo MCP',
+        body: 'Select Add custom MCP connector and paste the live SwitchConvo endpoint.'
+      },
+      {
+        title: 'Match Your Identity',
+        body: 'Complete OAuth 2.1 authorization with the same verified Google/GitHub email (or matching Workspace + PIN) used on Claude.'
+      },
+      {
+        title: 'Resume With Strict Isolation',
+        body: 'Type "convo continue" (or "convo continue auth-flow" for a named slot). Gemini receives verbatim code artifacts, decisions, and recent turns.'
+      }
+    ],
+    snippetTitle: 'Gemini Custom MCP Connector URL',
+    snippetLang: 'text',
+    snippet: ENDPOINT_URL,
+    tip: 'Need to bounce back to Claude later? Say "convo grab this" in Gemini with append mode to increment the revision lineage (v1 → v2 → v3).'
+  },
+  {
+    id: 'ide',
+    label: 'IDE & CLI',
+    badge: 'Claude Code · Cursor · Antigravity · OpenCode',
+    summary:
+      'Connect Claude Code, Cursor, Antigravity, OpenCode, or any Streamable HTTP CLI via OAuth 2.1 or a 90-day Personal Access Token.',
+    steps: [
+      {
+        title: 'Claude Code (One-Line CLI)',
+        body: 'Run claude mcp add --transport http switchconvo https://switchconvo-342930770242.us-central1.run.app/mcp and run /mcp to authorize via OAuth 2.1.'
+      },
+      {
+        title: 'Cursor, Antigravity & OpenCode',
+        body: 'Add the Streamable HTTP URL to .cursor/mcp.json, mcp_config.json, or opencode.json ("type": "remote"). Standard Streamable HTTP MCP transport is negotiated automatically.'
+      },
+      {
+        title: 'Headless CLI: 90-Day Personal Token',
+        body: 'For non-interactive terminals, exchange your SWITCHCONVO_PIN at POST /oauth/personal-token for a scoped Bearer token, or bridge stdio-only clients with npx -y mcp-remote.'
+      }
+    ],
+    snippetTitle: 'Claude Code / Cursor / Antigravity / OpenCode',
+    snippetLang: 'bash',
+    snippet: `# Claude Code CLI
+claude mcp add --transport http switchconvo ${ENDPOINT_URL}
+
+# Cursor (.cursor/mcp.json) & Antigravity (mcp_config.json)
+{
+  "mcpServers": {
+    "switchconvo": { "url": "${ENDPOINT_URL}" }
+  }
+}
+
+# OpenCode (opencode.json)
+{
+  "mcp": {
+    "switchconvo": { "type": "remote", "url": "${ENDPOINT_URL}", "enabled": true }
+  }
+}`,
+    secondarySnippetTitle: 'Mint 90-Day Personal Access Token (PowerShell)',
+    secondarySnippetLang: 'powershell',
+    secondarySnippet: `Invoke-RestMethod -Method Post -Uri "${BASE_URL}/oauth/personal-token" \`
+  -ContentType "application/json" \`
+  -Body '{"pin":"YOUR_PIN","workspace":"default"}'`,
+    tip: 'Use the exact same Google/GitHub SSO email across Claude Web, Gemini Web, Claude Code, Cursor, and OpenCode so every client unlocks the same encrypted vault.'
+  },
+  {
+    id: 'cloudrun',
+    label: 'Self-Host Cloud Run',
+    badge: 'Docker · Zero-Dep',
+    summary:
+      'Deploy your own private SwitchConvo MCP server on Google Cloud Run with Upstash Redis and Google/GitHub OAuth 2.0 SSO.',
+    steps: [
+      {
+        title: 'Generate Master Secret (SWITCHCONVO_AUTH_SECRET)',
+        body: 'Generate a 64-char hex secret and add it to your Cloud Run service environment variables. It signs stateless OAuth tokens and derives per-user AES-256-GCM encryption keys.'
+      },
+      {
+        title: 'Attach Upstash Redis',
+        body: 'Create an Upstash Redis database and set UPSTASH_REDIS_REST_URL and UPSTASH_REDIS_REST_TOKEN on Cloud Run for persistent encrypted slots.'
+      },
+      {
+        title: 'Configure Google / GitHub SSO or PIN',
+        body: 'Set GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET (or GITHUB_CLIENT_ID / SWITCHCONVO_PIN) with callback URLs /oauth/callback/google and /oauth/callback/github.'
+      },
+      {
+        title: 'Deploy & Verify Production Health',
+        body: 'Deploy from source using the included Dockerfile and inspect /api/health to confirm status: "healthy", encryptedAtRest: true, and backend: "redis".'
+      }
+    ],
+    snippetTitle: 'Deploy to Google Cloud Run & Verify Health',
+    snippetLang: 'bash',
+    snippet: `# 1. Deploy container directly to Google Cloud Run
+gcloud run deploy switchconvo --source . --region us-central1 --allow-unauthenticated
+
+# 2. Google & GitHub OAuth Callback URLs
+https://switchconvo-342930770242.us-central1.run.app/oauth/callback/google
+https://switchconvo-342930770242.us-central1.run.app/oauth/callback/github
+
+# 3. Verify deployment readiness
+curl https://switchconvo-342930770242.us-central1.run.app/api/health`,
+    tip: 'Set SWITCHCONVO_ALLOWED_EMAILS=you@domain.com to lock Google/GitHub SSO exclusively to your own verified email address.'
+  }
+];
+
+export const MCP_TOOLS = [
+  {
+    name: 'grab_conversation',
+    command: '"convo grab this"',
+    badge: 'Write · Idempotent',
+    color: 'blue',
+    description:
+      'Captures ONLY the active conversation — ordered messages, verbatim code artifacts, architectural decisions, tags, and open questions — into an encrypted slot.',
+    params: [
+      { name: 'source_ai', type: 'string', required: true, desc: 'Origin platform (claude, gemini, chatgpt, cursor, antigravity).' },
+      { name: 'messages', type: 'Array<{role, content}>', required: true, desc: 'Ordered turns from ONLY the current conversation.' },
+      { name: 'artifacts', type: 'Array<{name, language, content}>', required: false, desc: 'Verbatim code files, SQL schemas, or diffs to pin.' },
+      { name: 'decisions', type: 'string[]', required: false, desc: 'Concrete engineering or product decisions agreed in this chat.' },
+      { name: 'slot', type: 'string', required: false, desc: 'Named slot (defaults to "latest", e.g. "auth-flow").' },
+      { name: 'mode', type: '"overwrite" | "append"', required: false, desc: 'Use "append" for multi-hop Claude → Gemini → Claude lineage.' },
+      { name: 'ttl_hours', type: 'number', required: false, desc: 'Auto-expiration TTL from 0.08h (5 min) up to 168h (7 days). Default 24h.' }
+    ],
+    example: `{
+  "jsonrpc": "2.0",
+  "id": 3,
+  "method": "tools/call",
+  "params": {
+    "name": "grab_conversation",
+    "arguments": {
+      "source_ai": "claude",
+      "slot": "auth-flow",
+      "mode": "append",
+      "tags": ["security", "oauth2"],
+      "decisions": ["Rotate refresh tokens on every exchange"],
+      "artifacts": [{ "name": "token.js", "language": "js", "content": "export const ACCESS_TTL = 900;" }],
+      "messages": [
+        { "role": "user", "content": "How long should access tokens live?" },
+        { "role": "assistant", "content": "15 minutes is standard." }
+      ]
+    }
+  }
+}`
+  },
+  {
+    name: 'continue_conversation',
+    command: '"convo continue"',
+    badge: 'Read-Only',
+    color: 'teal',
+    description:
+      'Retrieves a grabbed conversation slot and constructs a strictly isolated continuation prompt with pinned artifacts, decisions, and lineage metadata.',
+    params: [
+      { name: 'target_ai', type: 'string', required: true, desc: 'Destination AI platform continuing the conversation.' },
+      { name: 'slot', type: 'string', required: false, desc: 'Slot name to resume (defaults to "latest").' },
+      { name: 'max_turns', type: 'number', required: false, desc: 'Optional cap on recent messages returned (0 returns all).' },
+      { name: 'consume', type: 'boolean', required: false, desc: 'Deletes the slot immediately after retrieval when true.' }
+    ],
+    example: `{
+  "jsonrpc": "2.0",
+  "id": 4,
+  "method": "tools/call",
+  "params": {
+    "name": "continue_conversation",
+    "arguments": {
+      "target_ai": "gemini",
+      "slot": "auth-flow",
+      "consume": false
+    }
+  }
+}`
+  },
+  {
+    name: 'search_conversations',
+    command: '"/search <query>"',
+    badge: 'Read-Only',
+    color: 'indigo',
+    description:
+      'Full-text and #tag search across your encrypted slots — inspect summaries, tags, and open questions without loading full transcripts into context.',
+    params: [
+      { name: 'query', type: 'string', required: false, desc: 'Keyword matched across titles, messages, artifacts, and state.' },
+      { name: 'tag', type: 'string', required: false, desc: 'Filter slots by exact tag (e.g. "security").' },
+      { name: 'limit', type: 'number', required: false, desc: 'Max slots returned (default 10, max 50).' }
+    ],
+    example: `{
+  "jsonrpc": "2.0",
+  "id": 5,
+  "method": "tools/call",
+  "params": {
+    "name": "search_conversations",
+    "arguments": { "query": "ACCESS_TTL", "tag": "security" }
+  }
+}`
+  },
+  {
+    name: 'list_grabbed_conversations',
+    command: '"List SwitchConvo slots"',
+    badge: 'Read-Only',
+    color: 'green',
+    description:
+      'Lists all active conversation slots in your vault with revision counters, source platform lineage, artifact counts, and timestamps.',
+    params: [],
+    example: `{
+  "jsonrpc": "2.0",
+  "id": 6,
+  "method": "tools/call",
+  "params": {
+    "name": "list_grabbed_conversations",
+    "arguments": {}
+  }
+}`
+  },
+  {
+    name: 'drop_conversation',
+    command: '"Drop slot <name>"',
+    badge: 'Destructive',
+    color: 'orange',
+    description:
+      'Permanently deletes a specific grabbed conversation slot or wipes every active slot in your vault by passing "all".',
+    params: [
+      { name: 'slot', type: 'string', required: false, desc: 'Slot name to delete, or "all" to purge all slots. Defaults to "latest".' }
+    ],
+    example: `{
+  "jsonrpc": "2.0",
+  "id": 7,
+  "method": "tools/call",
+  "params": {
+    "name": "drop_conversation",
+    "arguments": { "slot": "auth-flow" }
+  }
+}`
+  }
+];
+
+export const OAUTH_ENDPOINTS = [
+  { method: 'POST/GET/DEL', path: '/mcp', spec: 'Streamable HTTP', desc: 'Streamable HTTP JSON-RPC 2.0 endpoint, batching, Mcp-Session-Id, SSE stream & termination.' },
+  { method: 'GET', path: '/.well-known/oauth-protected-resource', spec: 'RFC 9728', desc: 'Protected resource metadata advertised via 401 WWW-Authenticate header.' },
+  { method: 'GET', path: '/.well-known/oauth-authorization-server', spec: 'RFC 8414', desc: 'OAuth 2.1 authorization server metadata (also aliased at openid-configuration).' },
+  { method: 'POST', path: '/oauth/register', spec: 'RFC 7591', desc: 'Stateless HMAC-signed Dynamic Client Registration with strict redirect_uri validation.' },
+  { method: 'GET/POST', path: '/oauth/authorize', spec: 'PKCE S256', desc: 'CSRF-hardened consent screen supporting Google SSO, GitHub SSO, and 30-day session reuse.' },
+  { method: 'GET', path: '/oauth/login/{google|github}', spec: 'OAuth 2.0', desc: 'Upstream SSO login deriving per-email isolated vaults (acct_<sha256>).' },
+  { method: 'POST', path: '/oauth/token', spec: 'OAuth 2.1', desc: 'Authorization code exchange (atomic replay guard) & rotating refresh tokens.' },
+  { method: 'POST', path: '/oauth/revoke', spec: 'RFC 7009', desc: 'Cross-instance token revocation persisted in Redis.' },
+  { method: 'POST', path: '/oauth/personal-token', spec: 'IDE / CLI', desc: 'Mints 90-day personal Bearer tokens for local IDE/CLI mcp_config.json.' },
+  { method: 'GET', path: '/api/health', spec: 'Diagnostics', desc: 'Live JSON health report covering auth mode, storage backend, encryption, and warnings.' }
+];
+
+export const ENV_VARS = [
+  { name: 'SWITCHCONVO_AUTH_SECRET', defaultVal: 'random / boot', required: true, purpose: 'Master secret for HMAC-SHA256 stateless OAuth tokens & HKDF-SHA256 AES-256-GCM encryption at rest.' },
+  { name: 'SWITCHCONVO_PIN', defaultVal: '(empty)', required: false, purpose: 'Personal passcode protecting /oauth/authorize PIN login and /oauth/personal-token.' },
+  { name: 'UPSTASH_REDIS_REST_URL', defaultVal: 'KV_REST_API_URL', required: true, purpose: 'Upstash Redis / Vercel KV REST endpoint for cross-instance serverless persistence.' },
+  { name: 'UPSTASH_REDIS_REST_TOKEN', defaultVal: 'KV_REST_API_TOKEN', required: true, purpose: 'Upstash Redis / Vercel KV REST bearer token.' },
+  { name: 'GOOGLE_CLIENT_ID / SECRET', defaultVal: '(optional)', required: false, purpose: 'Enables Continue with Google OAuth 2.0 SSO on /oauth/authorize.' },
+  { name: 'GITHUB_CLIENT_ID / SECRET', defaultVal: '(optional)', required: false, purpose: 'Enables Continue with GitHub OAuth 2.0 SSO on /oauth/authorize.' },
+  { name: 'SWITCHCONVO_ALLOWED_EMAILS', defaultVal: '(optional)', required: false, purpose: 'Comma-separated verified email allowlist for private single-user or team vaults.' },
+  { name: 'SWITCHCONVO_ACCESS_TOKEN', defaultVal: '(optional)', required: false, purpose: 'Static Bearer token; also activates /mcp/<token> shortcut URLs.' },
+  { name: 'PORT', defaultVal: '3847', required: false, purpose: 'Local Node.js / Docker HTTP listening port.' }
+];
+
+export const ARCHITECTURE_LAYERS = [
+  {
+    id: 'clients',
+    step: '01',
+    title: 'Universal MCP Clients',
+    subtitle: 'IDEs · CLI · Web Apps · AI Chats',
+    badge: 'Streamable HTTP',
+    accent: '#2563EB',
+    summary:
+      'Works across IDEs (Antigravity, Cursor), CLI tools (Claude Code, OpenCode), web apps, and AI chats (Claude, Gemini, ChatGPT) over standard Streamable HTTP.',
+    specs: [
+      { label: 'Transport', value: 'Streamable HTTP (JSON-RPC 2.0)' },
+      { label: 'Streaming', value: 'POST · SSE GET · DELETE' },
+      { label: 'Primitives', value: '5 Tools · 3 Prompts · switchconvo:// Resources' }
+    ]
+  },
+  {
+    id: 'edge',
+    step: '02',
+    title: 'Zero-Dep Cloud Run Edge',
+    subtitle: 'Node 20 Alpine · server/server.js',
+    badge: '0 npm Deps',
+    accent: '#5856D6',
+    summary:
+      'Native Node.js HTTP server containerized on Google Cloud Run (with Vercel serverless fallback). Scales to zero when idle to stay within personal free-tier limits.',
+    specs: [
+      { label: 'Runtime', value: 'Native http · crypto · fs (0 backend deps)' },
+      { label: 'Hardening', value: 'Sliding-Window Rate Limit · Strict CSP · 2 MB cap' },
+      { label: 'Free Tier', value: '2M Cloud Run reqs/mo · Scales to zero' }
+    ]
+  },
+  {
+    id: 'auth',
+    step: '03',
+    title: 'Multi-User OAuth 2.1 + SSO',
+    subtitle: 'RFC 9728 · 8414 · 7591 · 7009',
+    badge: 'OAuth 2.1 SSO',
+    accent: '#D97757',
+    summary:
+      'Stateless HMAC Dynamic Client Registration, PKCE S256, Google & GitHub OAuth 2.0 SSO, 30-day browser SSO cookie, rotating refresh tokens, and 90-day CLI tokens.',
+    specs: [
+      { label: 'Identity', value: 'Verified Email → acct_<sha256(email)>' },
+      { label: 'Tokens', value: '30d Access · 180d Rotating Refresh · 90d CLI PAT' },
+      { label: 'Protection', value: 'PKCE S256 · CSRF Token · Redirect URI Allowlist' }
+    ]
+  },
+  {
+    id: 'vault',
+    step: '04',
+    title: 'Encrypted Per-User Vault',
+    subtitle: 'HKDF-SHA256 · AES-256-GCM · Upstash Redis',
+    badge: 'Isolated at Rest',
+    accent: '#1E7E34',
+    summary:
+      'Every user gets an isolated vault encrypted at rest with a unique HKDF-derived 256-bit key, persisted in Upstash Redis with atomic SET NX EX replay guards.',
+    specs: [
+      { label: 'Cipher', value: 'AES-256-GCM (96-bit IV + 128-bit Auth Tag)' },
+      { label: 'Storage', value: 'Upstash Redis REST (500k cmds/mo free)' },
+      { label: 'Quotas', value: '50 Slots / User · Auto-TTL 5m to 7d' }
+    ]
+  }
+];
+
+export const QUICK_CONNECT_CLIENTS = [
+  {
+    id: 'claude-code',
+    label: 'Claude Code',
+    brand: 'Claude Code',
+    badge: 'CLI · OAuth 2.1',
+    snippet: `claude mcp add --transport http switchconvo ${ENDPOINT_URL}`
+  },
+  {
+    id: 'antigravity',
+    label: 'Antigravity',
+    brand: 'Antigravity',
+    badge: 'mcp_config.json',
+    snippet: `{
+  "mcpServers": {
+    "switchconvo": { "url": "${ENDPOINT_URL}" }
+  }
+}`
+  },
+  {
+    id: 'opencode',
+    label: 'OpenCode',
+    brand: 'OpenCode',
+    badge: 'opencode.json',
+    snippet: `{
+  "mcp": {
+    "switchconvo": { "type": "remote", "url": "${ENDPOINT_URL}", "enabled": true }
+  }
+}`
+  },
+  {
+    id: 'cursor-web',
+    label: 'Cursor · Web',
+    brand: 'Cursor',
+    badge: 'IDE & Mobile Connector',
+    snippet: ENDPOINT_URL
+  }
+];

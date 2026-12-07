@@ -1,151 +1,128 @@
-# switchconvo AI Plugin — Installation & Deployment Guide
+# SwitchConvo v2.1 — Google Cloud Run & OAuth Setup Guide
 
-This guide covers how to install, run, and deploy **switchconvo** (`switchconvo-ai-plugin`), and how to connect it to **Claude** and **Gemini** on Web and Mobile apps.
+This guide covers configuring your production **Google Cloud Run** deployment (`https://switchconvo-342930770242.us-central1.run.app/mcp`), setting up **OAuth 2.1 + Google/GitHub SSO**, and connecting **Claude**, **Gemini**, and IDE MCP clients.
 
 ---
 
-## Prerequisites
+## 1. Production Google Cloud Run Setup (`https://switchconvo-342930770242.us-central1.run.app`)
 
-* **Node.js `>= 18.0.0`** (uses built-in `node:http`, `node:crypto`, `node:test`, and native `fetch` — zero npm dependencies to install)
-* For **Claude / Gemini Web & Mobile connectors**: a public **HTTPS** URL (provided automatically by Vercel, Cloud Run, Render, Fly.io, or `cloudflared` tunnel)
+SwitchConvo ships with a zero-dependency [Dockerfile](../Dockerfile) for Google Cloud Run (`switchconvo` in `us-central1`, project `switchconvo-prod-2026`), as well as a Vercel serverless entrypoint ([api/index.js](../api/index.js)).
 
-Verify your Node.js version and run the test suite:
+### 1.1 Deploy or Update Cloud Run Service
 
 ```powershell
-node -v
-npm test
+gcloud run deploy switchconvo `
+  --source . `
+  --region us-central1 `
+  --project switchconvo-prod-2026 `
+  --allow-unauthenticated
 ```
+
+### 1.2 Required Environment Variables
+
+Configure these on your Cloud Run service (or Vercel project):
+
+1. **`SWITCHCONVO_AUTH_SECRET`** *(Required)*:
+   Generate a 64-character hex secret (PowerShell):
+   ```powershell
+   node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
+   ```
+   Paste this into `SWITCHCONVO_AUTH_SECRET`. It signs stateless OAuth 2.1 codes/tokens across cold starts **and** derives per-user **AES-256-GCM** encryption keys at rest (or set a separate `SWITCHCONVO_ENCRYPTION_KEY`).
+
+2. **`SWITCHCONVO_TTL_HOURS`** *(Optional, default `24`)*:
+   Default expiration TTL for grabbed conversation slots in hours (up to `168` / 7 days).
+
+3. **`SWITCHCONVO_PIN`** *(Optional)*:
+   Set a personal passcode (e.g. `4829`) to protect PIN authorization and `/oauth/personal-token`.
+
+4. **Persistent Redis Storage** *(Required for Serverless)*:
+   * Connect an **Upstash Redis** database and configure `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN` (or `KV_REST_API_URL` / `KV_REST_API_TOKEN` on Vercel).
 
 ---
 
-## Option 1: Deploy to Vercel (Recommended for Always-On Cloud MCP)
+## 2. Optional: Enable Google & GitHub OAuth SSO
 
-switchconvo includes a native Vercel serverless entrypoint ([api/index.js](../api/index.js)) and routing config ([vercel.json](../vercel.json)).
+When configured, the `/oauth/authorize` consent screen displays **Continue with Google** and **Continue with GitHub** buttons. Users signing in with the same verified email on Claude and Gemini automatically share their own isolated, AES-256-GCM encrypted vault.
 
-### 1.1 Set Up Persistent Storage (Upstash Redis / Vercel KV)
-
-Because Vercel Serverless Functions are stateless across invocations and cold starts, configure an **Upstash Redis** (or **Vercel KV**) database so conversations grabbed in Claude are always readable from Gemini:
-
-1. Create a free Redis database at [Upstash](https://upstash.com/) (or add **Upstash Redis** from the Vercel Marketplace).
-2. Copy the **REST URL** and **REST Token**.
-   *(If you skip this step, switchconvo falls back to `/tmp/switchconvo-slots.json`, which only persists within a single warm serverless instance.)*
-
-### 1.2 Deploy with Vercel CLI
-
-1. Install/login with the Vercel CLI:
-   ```powershell
-   npx vercel login
-   ```
-2. Link and configure environment variables (replace values with your own):
-   ```powershell
-   npx vercel link
-   npx vercel env add SWITCHCONVO_AUTH_SECRET production
-   npx vercel env add SWITCHCONVO_PIN production
-   npx vercel env add UPSTASH_REDIS_REST_URL production
-   npx vercel env add UPSTASH_REDIS_REST_TOKEN production
-   ```
-   > **Important:** `SWITCHCONVO_AUTH_SECRET` **must** be set to a fixed long random string in Vercel. Without it, each serverless instance generates a random secret on boot and OAuth tokens/codes will fail across instances.
-3. Deploy to production:
-   ```powershell
-   npx vercel --prod
-   ```
-4. Note your production URL (e.g. `https://switchconvo-mcp.vercel.app`). Your MCP endpoint is:
+### 2.1 Google OAuth 2.0
+1. Open **Google Cloud Console → APIs & Services → Credentials → Create OAuth client ID** (Web application).
+2. Add Authorized Redirect URI:
    ```text
-   https://<your-vercel-domain>/mcp
+   https://switchconvo-342930770242.us-central1.run.app/oauth/callback/google
    ```
+3. Add `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` to Cloud Run Environment Variables.
 
-### 1.3 Verify the Vercel Deployment
+### 2.2 GitHub OAuth 2.0
+1. Open **GitHub → Settings → Developer settings → OAuth Apps → New OAuth App**.
+2. Set Authorization callback URL:
+   ```text
+   https://switchconvo-342930770242.us-central1.run.app/oauth/callback/github
+   ```
+3. Add `GITHUB_CLIENT_ID` and `GITHUB_CLIENT_SECRET` to Cloud Run Environment Variables.
 
-```powershell
-curl https://<your-vercel-domain>/api/health
+### 2.3 Private Single-User Email Lock (Optional)
+To restrict Google/GitHub SSO exclusively to your own email(s), set:
+```text
+SWITCHCONVO_ALLOWED_EMAILS=your-email@gmail.com
 ```
 
-Expected response:
+After updating variables, deploy a new Cloud Run revision so instances pick them up.
+
+---
+
+## 3. Verify Deployment Health
+
+Visit `https://switchconvo-342930770242.us-central1.run.app/api/health`:
+
 ```json
-{"ok":true,"service":"switchconvo-ai-plugin","protocol":"mcp-streamable-http","authRequired":true}
+{
+  "ok": true,
+  "status": "healthy",
+  "service": "switchconvo-mcp",
+  "version": "2.1.0",
+  "protocol": "mcp-streamable-http",
+  "authRequired": true
+}
 ```
+
+If `SWITCHCONVO_AUTH_SECRET` or Redis is missing, `"warnings"` in `/api/health` will tell you exact next steps.
 
 ---
 
-## Option 2: Run Locally + Cloudflare Tunnel (Instant Testing)
-
-### 2.1 Start the Local Server
-
-**Windows PowerShell:**
-```powershell
-$env:SWITCHCONVO_PIN="1234"
-$env:SWITCHCONVO_AUTH_SECRET="replace-with-a-random-long-secret-at-least-32-chars"
-npm start
-```
-
-**macOS / Linux:**
-```bash
-export SWITCHCONVO_PIN="1234"
-export SWITCHCONVO_AUTH_SECRET="replace-with-a-random-long-secret-at-least-32-chars"
-npm start
-```
-
-The server listens on `http://localhost:3847`:
-* Dashboard: `http://localhost:3847/`
-* MCP Endpoint: `http://localhost:3847/mcp`
-* Health Check: `http://localhost:3847/api/health`
-
-### 2.2 Expose Over HTTPS with Cloudflare Tunnel
-
-Claude and Gemini cloud connectors require a public **HTTPS** URL:
-
-```powershell
-cloudflared tunnel --url http://localhost:3847
-```
-
-Copy the generated `https://*.trycloudflare.com` URL and append `/mcp` (e.g. `https://example.trycloudflare.com/mcp`).
-
----
-
-## Option 3: Deploy with Docker (Cloud Run / Fly.io / Render)
-
-switchconvo includes a minimal `node:20-alpine` [Dockerfile](../Dockerfile):
-
-```powershell
-docker build -t switchconvo-mcp .
-docker run -d -p 3847:3847 `
-  -e SWITCHCONVO_PIN=1234 `
-  -e SWITCHCONVO_AUTH_SECRET=replace-with-a-random-long-secret `
-  --name switchconvo switchconvo-mcp
-```
-
-Set the same environment variables (`SWITCHCONVO_PIN`, `SWITCHCONVO_AUTH_SECRET`, and optionally `UPSTASH_REDIS_REST_URL` / `UPSTASH_REDIS_REST_TOKEN` or a mounted volume at `/app/data`) on your container host.
-
----
-
-## Connecting Claude & Gemini
-
-Once your HTTPS `/mcp` URL is live, add it to both AI apps:
+## 4. Connect Claude, Gemini & IDEs
 
 ### Claude (Web, Desktop, iOS & Android)
-1. Open **Settings → Connectors → Add custom connector**.
-2. Paste your HTTPS URL: `https://<your-domain>/mcp`.
-3. Complete the OAuth 2.1 consent screen and enter your `SWITCHCONVO_PIN` (if configured).
+1. Go to **Settings → Connectors** (remove any older connector).
+2. Click **Add custom connector** and paste:
+   ```text
+   https://switchconvo-342930770242.us-central1.run.app/mcp
+   ```
+3. Authorize with Google, GitHub, or your `SWITCHCONVO_PIN`.
+4. Say **`"convo grab this"`** to snapshot the current chat, or **`"convo continue"`** to resume.
 
 ### Gemini (Web & Mobile)
-1. Open **Customization → Connected Services → Add custom MCP connector**.
-2. Paste the same HTTPS URL: `https://<your-domain>/mcp`.
-3. Authorize with your `SWITCHCONVO_PIN`.
+1. Go to **Customization → Connected Services**.
+2. Click **Add custom MCP connector** and paste:
+   ```text
+   https://switchconvo-342930770242.us-central1.run.app/mcp
+   ```
+3. Sign in with the **same Google/GitHub email** (or same **Workspace** name + PIN) used in Claude.
+4. Say **`"convo continue"`** (or **`"convo continue <slot>"`**) to resume.
 
-### Quick Smoke Test
-1. In **Claude**: say `"switchconvo grab this"`
-2. In **Gemini**: say `"switchconvo continue"`
-
----
-
-## Environment Variables Reference
-
-| Variable | Default | Description |
-| :--- | :--- | :--- |
-| `PORT` | `3847` | HTTP listen port for local / Docker (`server/server.js`) |
-| `SWITCHCONVO_AUTH_SECRET` | *(random per boot)* | **Required for Vercel/multi-instance.** HMAC-SHA256 signing secret for OAuth 2.1 authorization codes and Bearer tokens |
-| `SWITCHCONVO_PIN` | *(empty = 1-click consent)* | Personal PIN prompted on `/oauth/authorize` |
-| `SWITCHCONVO_ACCESS_TOKEN` | *(disabled)* | Optional static Bearer token; also enables `/mcp/<token>` URL shortcut |
-| `SWITCHCONVO_NO_AUTH` | `0` | Set to `1` only for unauthenticated local dev testing |
-| `KV_REST_API_URL` / `UPSTASH_REDIS_REST_URL` | *(disabled)* | Upstash Redis / Vercel KV REST endpoint for serverless persistence |
-| `KV_REST_API_TOKEN` / `UPSTASH_REDIS_REST_TOKEN` | *(disabled)* | Upstash Redis / Vercel KV REST bearer token |
+### Antigravity / Cursor / CLI (`mcp_config.json`)
+Either connect directly via Streamable HTTP OAuth:
+```json
+{
+  "mcpServers": {
+    "switchconvo": {
+      "url": "https://switchconvo-342930770242.us-central1.run.app/mcp"
+    }
+  }
+}
+```
+Or mint a 90-day Personal Bearer Token using your `SWITCHCONVO_PIN`:
+```powershell
+Invoke-RestMethod -Method Post -Uri "https://switchconvo-342930770242.us-central1.run.app/oauth/personal-token" `
+  -ContentType "application/json" `
+  -Body '{"pin":"YOUR_PIN","workspace":"default"}'
+```

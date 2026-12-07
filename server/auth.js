@@ -2,23 +2,18 @@ const crypto = require('crypto');
 const { URL, URLSearchParams } = require('url');
 
 const CODE_TTL_SEC = 5 * 60; // 5 minutes
-const ACCESS_TOKEN_TTL_SEC = 60 * 60; // 1 hour
-const REFRESH_TOKEN_TTL_SEC = 30 * 24 * 60 * 60; // 30 days
-const WEB_SESSION_TTL_SEC = 7 * 24 * 60 * 60; // 7 days
-const OAUTH_STATE_TTL_SEC = 10 * 60; // 10 minutes
-const DEFAULT_MAX_USERS = Math.max(0, Number(process.env.SWITCHCONVO_MAX_USERS || 500));
+const UPSTREAM_STATE_TTL_SEC = 10 * 60; // 10 minutes
+const UPSTREAM_FETCH_TIMEOUT_MS = 10_000; // 10 seconds
+const DEFAULT_ACCESS_TOKEN_TTL_SEC = 30 * 24 * 60 * 60; // 30 days (avoids frequent MCP re-auth prompts)
+const DEFAULT_REFRESH_TOKEN_TTL_SEC = 180 * 24 * 60 * 60; // 180 days
+const SESSION_COOKIE_TTL_SEC = 30 * 24 * 60 * 60; // 30 days browser SSO session
+const SESSION_COOKIE_NAME = 'switchconvo_session';
+const PERSONAL_TOKEN_TTL_SEC = 90 * 24 * 60 * 60; // 90 days
+const MAX_CACHED_CLIENTS = 1000;
+const MAX_LOCAL_TRACKED_JTIS = 10_000;
+const SUPPORTED_SCOPES = ['mcp:tools', 'mcp:prompts', 'mcp:resources', 'offline_access'];
 
-const DEFAULT_ALLOWED_REDIRECT_HOSTS = [
-  'claude.ai',
-  'www.claude.ai',
-  'gemini.google.com',
-  'aistudio.google.com',
-  'antigravity.google',
-  'chatgpt.com',
-  'chat.openai.com',
-  'localhost',
-  '127.0.0.1'
-];
+const DISALLOWED_SCHEMES = new Set(['javascript:', 'data:', 'vbscript:', 'file:', 'blob:']);
 
 function base64UrlEncode(buf) {
   return Buffer.from(buf)
@@ -49,81 +44,260 @@ function escapeHtml(str) {
     .replace(/'/g, '&#39;');
 }
 
-function parseCookies(cookieHeader) {
-  const cookies = {};
-  if (!cookieHeader) return cookies;
-  for (const part of String(cookieHeader).split(';')) {
+function isSafeRedirectUri(rawUri) {
+  if (!rawUri || typeof rawUri !== 'string' || rawUri.length > 2048) return false;
+  let parsed;
+  try {
+    parsed = new URL(rawUri);
+  } catch (_err) {
+    return false;
+  }
+  const protocol = parsed.protocol.toLowerCase();
+  if (DISALLOWED_SCHEMES.has(protocol)) return false;
+  if (parsed.username || parsed.password) return false;
+
+  if (protocol === 'https:') {
+    return Boolean(parsed.hostname);
+  }
+  if (protocol === 'http:') {
+    const host = parsed.hostname.toLowerCase();
+    return host === 'localhost' || host === '127.0.0.1' || host === '[::1]';
+  }
+  // Allow native desktop/mobile app custom URI schemes (e.g. cursor://, claude://, vscode://)
+  return /^[a-z][a-z0-9+.-]*:$/.test(protocol);
+}
+
+function deriveAccountUserId(provider, identifier, verifiedEmail) {
+  const emailNorm = String(verifiedEmail || '').trim().toLowerCase();
+  if (emailNorm) {
+    const digest = crypto.createHash('sha256').update(`email:${emailNorm}`).digest('hex').slice(0, 24);
+    return `acct_${digest}`;
+  }
+  const cleanId = String(identifier || '').trim();
+  if (!cleanId) {
+    throw new Error('Cannot derive account user ID without a verified email or provider identifier');
+  }
+  const idNorm = `${provider}:${cleanId}`;
+  const digest = crypto.createHash('sha256').update(idNorm).digest('hex').slice(0, 24);
+  return `acct_${digest}`;
+}
+
+function sanitizeWorkspaceUserId(rawWorkspace) {
+  const cleaned = String(rawWorkspace || '')
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9_-]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 32);
+  return cleaned ? `ws_${cleaned}` : 'default';
+}
+
+function resolveUserIdentity(rawInput) {
+  const trimmed = String(rawInput || '').trim();
+  if (!trimmed) {
+    return { userId: 'default', displayName: 'Default Vault', email: '', provider: 'pin' };
+  }
+  if (trimmed.includes('@') && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmed)) {
+    const email = trimmed.toLowerCase();
+    return {
+      userId: deriveAccountUserId('email', email, email),
+      displayName: email,
+      email,
+      provider: 'email-pin'
+    };
+  }
+  const userId = sanitizeWorkspaceUserId(trimmed);
+  return {
+    userId,
+    displayName: trimmed.slice(0, 48),
+    email: '',
+    provider: 'workspace-pin'
+  };
+}
+
+function parseCookies(req) {
+  const map = new Map();
+  const header = String((req && req.headers && req.headers.cookie) || '');
+  if (!header) return map;
+  for (const part of header.split(';')) {
     const idx = part.indexOf('=');
-    if (idx <= 0) continue;
+    if (idx === -1) continue;
     const key = part.slice(0, idx).trim();
     const val = part.slice(idx + 1).trim();
-    cookies[key] = decodeURIComponent(val);
+    if (key) {
+      try {
+        map.set(key, decodeURIComponent(val));
+      } catch (_err) {
+        map.set(key, val);
+      }
+    }
   }
-  return cookies;
+  return map;
 }
 
-function isLocalhostHost(hostname) {
-  return hostname === 'localhost' || hostname === '127.0.0.1' || hostname === '::1';
+function extractRedirectHost(redirectUri) {
+  try {
+    const parsed = new URL(redirectUri);
+    return parsed.hostname || parsed.protocol.replace(/:$/, '');
+  } catch (_err) {
+    return '';
+  }
 }
 
-function parseAllowedHosts(extraHosts) {
-  const set = new Set(DEFAULT_ALLOWED_REDIRECT_HOSTS);
-  const raw = extraHosts || process.env.SWITCHCONVO_ALLOWED_REDIRECT_HOSTS || '';
-  const list = Array.isArray(raw) ? raw : String(raw).split(',');
-  for (const h of list) {
-    const clean = String(h || '').trim().toLowerCase();
-    if (clean) set.add(clean);
+async function fetchUpstreamJson(url, init = {}, timeoutMs = UPSTREAM_FETCH_TIMEOUT_MS) {
+  const fetchOpts = { ...init };
+  if (!fetchOpts.signal && typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function') {
+    fetchOpts.signal = AbortSignal.timeout(timeoutMs);
   }
-  return set;
+  const res = await fetch(url, fetchOpts);
+  if (!res.ok) {
+    return { ok: false, status: res.status, data: null, parseError: false };
+  }
+  try {
+    const data = await res.json();
+    return { ok: true, status: res.status, data, parseError: false };
+  } catch (_err) {
+    return { ok: false, status: res.status, data: null, parseError: true };
+  }
+}
+
+class SlidingWindowRateLimiter {
+  constructor({ windowMs = 60_000, max = 20 } = {}) {
+    this.windowMs = windowMs;
+    this.max = max;
+    this.hits = new Map(); // key -> number[]
+  }
+
+  check(key, now = Date.now()) {
+    const cutoff = now - this.windowMs;
+    const prev = this.hits.get(key) || [];
+    const active = prev.filter((ts) => ts > cutoff);
+    if (active.length >= this.max) {
+      this.hits.set(key, active);
+      const retryAfterSec = Math.max(1, Math.ceil((active[0] + this.windowMs - now) / 1000));
+      return { allowed: false, retryAfterSec };
+    }
+    active.push(now);
+    this.hits.set(key, active);
+    if (this.hits.size > 2000) {
+      for (const [k, timestamps] of this.hits.entries()) {
+        if (timestamps.every((ts) => ts <= cutoff)) this.hits.delete(k);
+      }
+    }
+    return { allowed: true, remaining: this.max - active.length };
+  }
 }
 
 class AuthManager {
   constructor(options = {}) {
-    this.secret = options.secret || process.env.SWITCHCONVO_AUTH_SECRET || crypto.randomBytes(32).toString('hex');
-    this.pin = options.pin !== undefined ? options.pin : (process.env.SWITCHCONVO_PIN || '');
-    this.staticToken = options.staticToken !== undefined
-      ? options.staticToken
-      : (process.env.SWITCHCONVO_ACCESS_TOKEN || '');
-    this.requireAuth = options.requireAuth !== undefined
-      ? Boolean(options.requireAuth)
-      : process.env.SWITCHCONVO_NO_AUTH !== '1';
+    const explicitSecret =
+      options.secret ||
+      process.env.SWITCHCONVO_AUTH_SECRET ||
+      process.env.BRAINER_AUTH_SECRET ||
+      '';
+    this.secretConfigured = Boolean(explicitSecret);
+    this.secret = explicitSecret || crypto.randomBytes(32).toString('hex');
 
-    this.googleClientId = options.googleClientId !== undefined
-      ? options.googleClientId
-      : (process.env.GOOGLE_CLIENT_ID || '');
-    this.googleClientSecret = options.googleClientSecret !== undefined
-      ? options.googleClientSecret
-      : (process.env.GOOGLE_CLIENT_SECRET || '');
-    this.maxUsers = options.maxUsers !== undefined ? Number(options.maxUsers) : DEFAULT_MAX_USERS;
-    this.allowedRedirectHosts = parseAllowedHosts(options.allowedRedirectHosts);
+    this.pin =
+      options.pin !== undefined
+        ? options.pin
+        : (process.env.SWITCHCONVO_PIN || process.env.BRAINER_PIN || '');
+    this.requireAuth = true;
+
+    this.accessTokenTtlSec =
+      Number(
+        options.accessTokenTtlSec ||
+          process.env.SWITCHCONVO_ACCESS_TOKEN_TTL_SEC ||
+          process.env.BRAINER_ACCESS_TOKEN_TTL_SEC
+      ) ||
+      DEFAULT_ACCESS_TOKEN_TTL_SEC;
+    this.refreshTokenTtlSec =
+      Number(
+        options.refreshTokenTtlSec ||
+          process.env.SWITCHCONVO_REFRESH_TOKEN_TTL_SEC ||
+          process.env.BRAINER_REFRESH_TOKEN_TTL_SEC
+      ) ||
+      DEFAULT_REFRESH_TOKEN_TTL_SEC;
+
+    // Optional Upstream Social OAuth 2.0 Providers (Google & GitHub)
+    this.googleClientId = options.googleClientId || process.env.GOOGLE_CLIENT_ID || '';
+    this.googleClientSecret = options.googleClientSecret || process.env.GOOGLE_CLIENT_SECRET || '';
+    this.githubClientId = options.githubClientId || process.env.GITHUB_CLIENT_ID || '';
+    this.githubClientSecret = options.githubClientSecret || process.env.GITHUB_CLIENT_SECRET || '';
+
+    const rawAllowedEmails =
+      options.allowedEmails ||
+      process.env.SWITCHCONVO_ALLOWED_EMAILS ||
+      process.env.BRAINER_ALLOWED_EMAILS ||
+      '';
+    this.allowedEmails = new Set(
+      String(rawAllowedEmails)
+        .split(',')
+        .map((s) => s.trim().toLowerCase())
+        .filter(Boolean)
+    );
+
     this.store = options.store || null;
-
-    // In-memory fallbacks when no store is attached (e.g. unit tests)
-    this._memClients = new Map();
-    this._memUsedCodes = new Map();
-    this._memTokenVersions = new Map();
-    this._memUsers = new Set();
+    this.clients = new Map(); // warm-instance cache in addition to stateless signed client_id
+    this.usedCodes = new Map(); // jti -> expiresAtMs
+    this.revokedJtis = new Map(); // jti -> expiresAtMs
+    this.authRateLimiter = new SlidingWindowRateLimiter({
+      windowMs: 60_000,
+      max: Number(options.maxAuthAttemptsPerMin) || 20
+    });
   }
 
-  isGoogleAuthEnabled() {
-    return Boolean(this.googleClientId && this.googleClientSecret);
+  getEnabledSocialProviders() {
+    const providers = [];
+    if (this.googleClientId && this.googleClientSecret) providers.push('google');
+    if (this.githubClientId && this.githubClientSecret) providers.push('github');
+    return providers;
   }
 
-  getAuthModeLabel() {
-    if (!this.requireAuth) return 'Open (Local Dev)';
-    if (this.isGoogleAuthEnabled()) return 'Google OAuth 2.1 (Multi-User)';
-    if (this.staticToken) return 'OAuth 2.1 + Bearer Token';
-    return 'OAuth 2.1 (PIN / Self-Host)';
+  getDiagnostics() {
+    return {
+      required: this.requireAuth,
+      oauth21: true,
+      pkce: 'S256',
+      refreshTokens: true,
+      revocation: true,
+      browserSsoSession: true,
+      accessTokenTtlDays: Math.round(this.accessTokenTtlSec / 86400),
+      dynamicClientRegistration: 'stateless-hmac',
+      socialProviders: this.getEnabledSocialProviders(),
+      pinProtected: Boolean(this.pin),
+      secretConfigured: this.secretConfigured
+    };
+  }
+
+  getClientIp(req) {
+    const xff = req && req.headers && req.headers['x-forwarded-for'];
+    if (xff) return String(xff).split(',')[0].trim();
+    return (req && req.socket && req.socket.remoteAddress) || 'unknown';
+  }
+
+  checkRateLimit(req, bucket = 'auth') {
+    const key = `${bucket}:${this.getClientIp(req)}`;
+    return this.authRateLimiter.check(key);
   }
 
   getBaseUrl(req) {
-    const proto = (req.headers['x-forwarded-proto'] || 'http').split(',')[0].trim();
-    const host = (req.headers['x-forwarded-host'] || req.headers.host || 'localhost:3847').split(',')[0].trim();
+    const forwardedProto = req && req.headers && req.headers['x-forwarded-proto'];
+    const hostHeader = (req && req.headers && (req.headers['x-forwarded-host'] || req.headers.host)) || 'localhost:3847';
+    const rawHost = String(hostHeader).split(',')[0].trim();
+    const isValidHost =
+      rawHost.length > 0 &&
+      rawHost.length <= 255 &&
+      /^(?:\[[0-9a-fA-F:]+\]|[a-zA-Z0-9.-]+)(?::\d{1,5})?$/.test(rawHost);
+    const host = isValidHost ? rawHost : 'localhost:3847';
+    const defaultProto = host.startsWith('localhost') || host.startsWith('127.0.0.1') || host.startsWith('[::1]') ? 'http' : 'https';
+    const rawProto = forwardedProto ? String(forwardedProto).split(',')[0].trim().toLowerCase() : '';
+    const proto = rawProto === 'http' || rawProto === 'https' ? rawProto : defaultProto;
     return `${proto}://${host}`;
   }
 
   signToken(payload) {
-    const header = base64UrlEncode(JSON.stringify({ alg: 'HS256', typ: 'SWC' }));
+    const header = base64UrlEncode(JSON.stringify({ alg: 'HS256', typ: 'BRN' }));
     const body = base64UrlEncode(JSON.stringify(payload));
     const sig = base64UrlEncode(
       crypto.createHmac('sha256', this.secret).update(`${header}.${body}`).digest()
@@ -141,6 +315,7 @@ class AuthManager {
     if (!timingSafeEqualStr(sig, expectedSig)) return null;
     try {
       const payload = JSON.parse(base64UrlDecode(body).toString('utf8'));
+      if (!payload || typeof payload !== 'object' || Array.isArray(payload)) return null;
       if (payload.exp && Date.now() / 1000 > payload.exp) return null;
       return payload;
     } catch (_err) {
@@ -148,156 +323,160 @@ class AuthManager {
     }
   }
 
-  // --- Store-backed state helpers with in-memory fallback ---
-
-  async _saveClient(clientId, client) {
-    if (this.store && typeof this.store.saveOAuthClient === 'function') {
-      await this.store.saveOAuthClient(clientId, client);
-      return;
+  _pruneLocalMaps(nowMs = Date.now()) {
+    for (const [jti, expMs] of this.usedCodes.entries()) {
+      if (expMs <= nowMs) this.usedCodes.delete(jti);
     }
-    this._memClients.set(clientId, client);
+    while (this.usedCodes.size > MAX_LOCAL_TRACKED_JTIS) {
+      const oldest = this.usedCodes.keys().next().value;
+      if (oldest === undefined) break;
+      this.usedCodes.delete(oldest);
+    }
+    for (const [jti, expMs] of this.revokedJtis.entries()) {
+      if (expMs <= nowMs) this.revokedJtis.delete(jti);
+    }
+    while (this.revokedJtis.size > MAX_LOCAL_TRACKED_JTIS) {
+      const oldest = this.revokedJtis.keys().next().value;
+      if (oldest === undefined) break;
+      this.revokedJtis.delete(oldest);
+    }
   }
 
-  async _getClient(clientId) {
-    if (!clientId) return null;
-    if (this.store && typeof this.store.getOAuthClient === 'function') {
-      return await this.store.getOAuthClient(clientId);
+  _isLocallyRevoked(jti) {
+    if (!jti) return false;
+    const expMs = this.revokedJtis.get(jti);
+    if (!expMs) return false;
+    if (expMs <= Date.now()) {
+      this.revokedJtis.delete(jti);
+      return false;
     }
-    return this._memClients.get(clientId) || null;
-  }
-
-  async _consumeJti(jti, ttlSec = CODE_TTL_SEC) {
-    if (!jti) return true;
-    if (this.store && typeof this.store.consumeAuthCodeJti === 'function') {
-      return await this.store.consumeAuthCodeJti(jti, ttlSec);
-    }
-    const nowMs = Date.now();
-    for (const [k, expMs] of this._memUsedCodes.entries()) {
-      if (expMs <= nowMs) this._memUsedCodes.delete(k);
-    }
-    if (this._memUsedCodes.has(jti)) return false;
-    this._memUsedCodes.set(jti, nowMs + ttlSec * 1000);
     return true;
   }
 
-  async _getTokenVersion(userId) {
-    if (this.store && typeof this.store.getTokenVersion === 'function') {
-      return await this.store.getTokenVersion(userId);
-    }
-    return this._memTokenVersions.get(String(userId)) || 1;
-  }
-
-  async bumpTokenVersion(userId) {
-    if (this.store && typeof this.store.bumpTokenVersion === 'function') {
-      return await this.store.bumpTokenVersion(userId);
-    }
-    const next = (this._memTokenVersions.get(String(userId)) || 1) + 1;
-    this._memTokenVersions.set(String(userId), next);
-    return next;
-  }
-
-  async _registerUserWithCap(userId) {
-    if (this.store && typeof this.store.registerUserWithCap === 'function') {
-      return await this.store.registerUserWithCap(userId, this.maxUsers);
-    }
-    const uid = String(userId);
-    if (this._memUsers.has(uid)) {
-      return { allowed: true, isNew: false, userCount: this._memUsers.size, maxUsers: this.maxUsers };
-    }
-    if (this.maxUsers > 0 && this._memUsers.size >= this.maxUsers) {
-      return { allowed: false, isNew: true, userCount: this._memUsers.size, maxUsers: this.maxUsers };
-    }
-    this._memUsers.add(uid);
-    return { allowed: true, isNew: true, userCount: this._memUsers.size, maxUsers: this.maxUsers };
-  }
-
-  // --- Redirect URI Validation ---
-
-  isSafeRedirectUri(uriStr) {
-    try {
-      const parsed = new URL(String(uriStr || ''));
-      if (parsed.protocol === 'https:') return true;
-      if (parsed.protocol === 'http:' && isLocalhostHost(parsed.hostname.toLowerCase())) return true;
-      return false;
-    } catch (_err) {
-      return false;
-    }
-  }
-
-  isAllowedRedirectHost(uriStr) {
-    try {
-      const parsed = new URL(String(uriStr || ''));
-      const host = parsed.hostname.toLowerCase();
-      if (this.allowedRedirectHosts.has(host)) return true;
-      // Allow subdomains of claude.ai and google.com (e.g. mobile/web connector callbacks)
-      if (host.endsWith('.claude.ai') || host.endsWith('.google.com') || host.endsWith('.openai.com')) {
-        return true;
+  _extractClientCredentials(req, params) {
+    let clientId = params ? params.get('client_id') || '' : '';
+    let clientSecret = params ? params.get('client_secret') || '' : '';
+    const authHeader = String((req && req.headers && req.headers.authorization) || '');
+    const basicMatch = authHeader.match(/^Basic\s+(.+)$/i);
+    if (basicMatch) {
+      try {
+        const decoded = Buffer.from(basicMatch[1].trim(), 'base64').toString('utf8');
+        const idx = decoded.indexOf(':');
+        if (idx !== -1) {
+          clientId = clientId || decodeURIComponent(decoded.slice(0, idx));
+          clientSecret = clientSecret || decodeURIComponent(decoded.slice(idx + 1));
+        }
+      } catch (_err) {
+        // Ignore malformed Basic header
       }
-      return false;
-    } catch (_err) {
-      return false;
     }
+    return { clientId, clientSecret };
   }
 
-  async validateRedirectUri(clientId, redirectUri) {
-    if (!redirectUri || !this.isSafeRedirectUri(redirectUri)) {
-      return { ok: false, error: 'Invalid redirect_uri: HTTPS (or localhost for dev) is required.' };
-    }
-
-    const client = await this._getClient(clientId);
-    if (client && Array.isArray(client.redirect_uris) && client.redirect_uris.length > 0) {
-      if (!client.redirect_uris.includes(redirectUri)) {
-        return { ok: false, error: 'redirect_uri does not match registered client.' };
-      }
-      return { ok: true };
-    }
-
-    if (!this.isAllowedRedirectHost(redirectUri)) {
-      return { ok: false, error: 'Untrusted redirect_uri host. Register your OAuth client first.' };
-    }
-    return { ok: true };
-  }
-
-  // --- Request Authentication ---
-
-  async authenticateRequest(req, urlToken) {
-    if (!this.requireAuth) {
-      return { ok: true, userId: 'default', method: 'open' };
-    }
-
-    // 1. Optional URL path token (/mcp/<token>) — local/self-host only
-    if (urlToken && this.staticToken && timingSafeEqualStr(urlToken, this.staticToken)) {
-      return { ok: true, userId: 'default', method: 'url-token' };
-    }
-
-    // 2. Authorization: Bearer <token>
-    const authHeader = String(req.headers.authorization || '');
+  authenticateRequest(req) {
+    const authHeader = String((req && req.headers && req.headers.authorization) || '');
     const match = authHeader.match(/^Bearer\s+(.+)$/i);
     if (!match) {
       return { ok: false, error: 'MISSING_BEARER_TOKEN' };
     }
 
     const token = match[1].trim();
-    if (this.staticToken && timingSafeEqualStr(token, this.staticToken)) {
-      return { ok: true, userId: 'default', method: 'static-bearer' };
-    }
-
     const claims = this.verifySignedToken(token);
-    if (!claims || !claims.sub) {
-      return { ok: false, error: 'INVALID_TOKEN' };
-    }
-    if (claims.kind && claims.kind !== 'access') {
-      return { ok: false, error: 'INVALID_TOKEN_KIND' };
+    if (claims && claims.sub && claims.kind !== 'auth_code' && claims.kind !== 'refresh_token' && claims.kind !== 'browser_session') {
+      if (claims.jti && this._isLocallyRevoked(claims.jti)) {
+        return { ok: false, error: 'TOKEN_REVOKED' };
+      }
+      return {
+        ok: true,
+        userId: claims.sub,
+        displayName: claims.name || '',
+        email: claims.email || '',
+        provider: claims.provider || 'oauth',
+        jti: claims.jti || null,
+        method: claims.kind === 'personal_token' ? 'personal-bearer' : 'oauth-bearer',
+        scope: claims.scope || 'mcp:tools mcp:prompts mcp:resources'
+      };
     }
 
-    // Check revocation version
-    const currentVer = await this._getTokenVersion(claims.sub);
-    const tokenVer = Number(claims.ver || 1);
-    if (tokenVer < currentVer) {
-      return { ok: false, error: 'TOKEN_REVOKED' };
-    }
+    return { ok: false, error: 'INVALID_TOKEN' };
+  }
 
-    return { ok: true, userId: claims.sub, method: 'oauth-bearer', scope: claims.scope || 'mcp' };
+  getBrowserSession(req) {
+    const cookies = parseCookies(req);
+    const raw = cookies.get(SESSION_COOKIE_NAME) || cookies.get('brainer_session');
+    if (!raw) return null;
+    const claims = this.verifySignedToken(raw);
+    if (!claims || claims.kind !== 'browser_session' || !claims.sub) return null;
+    return {
+      userId: claims.sub,
+      displayName: claims.name || claims.email || claims.sub,
+      email: claims.email || '',
+      provider: claims.provider || 'pin',
+      autoApprove: Boolean(claims.auto),
+      trustedHosts: Array.isArray(claims.hosts) ? claims.hosts : [],
+      exp: claims.exp
+    };
+  }
+
+  buildSessionCookieHeader(req, { userId, displayName = '', email = '', provider = 'pin', autoApprove = true, trustedHosts = [] }) {
+    const nowSec = Math.floor(Date.now() / 1000);
+    const uniqueHosts = Array.from(new Set(trustedHosts.filter(Boolean))).slice(-15);
+    const signed = this.signToken({
+      kind: 'browser_session',
+      sub: String(userId || 'default'),
+      name: String(displayName || '').slice(0, 80),
+      email: String(email || '').slice(0, 120),
+      provider: String(provider || 'pin').slice(0, 24),
+      auto: Boolean(autoApprove),
+      hosts: uniqueHosts,
+      iat: nowSec,
+      exp: nowSec + SESSION_COOKIE_TTL_SEC
+    });
+    const isHttps = this.getBaseUrl(req).startsWith('https://');
+    const attrs = [
+      `${SESSION_COOKIE_NAME}=${signed}`,
+      'Path=/',
+      'HttpOnly',
+      'SameSite=Lax',
+      `Max-Age=${SESSION_COOKIE_TTL_SEC}`
+    ];
+    if (isHttps) attrs.push('Secure');
+    return attrs.join('; ');
+  }
+
+  buildClearSessionCookieHeader(req) {
+    const isHttps = this.getBaseUrl(req).startsWith('https://');
+    const attrs = [
+      `${SESSION_COOKIE_NAME}=`,
+      'Path=/',
+      'HttpOnly',
+      'SameSite=Lax',
+      'Max-Age=0'
+    ];
+    if (isHttps) attrs.push('Secure');
+    return attrs.join('; ');
+  }
+
+  handleUserInfo(authResult) {
+    return {
+      sub: authResult.userId,
+      name: authResult.displayName || authResult.email || authResult.userId,
+      email: authResult.email || undefined,
+      provider: authResult.provider || authResult.method,
+      scope: authResult.scope || SUPPORTED_SCOPES.join(' ')
+    };
+  }
+
+  async authenticateRequestAsync(req) {
+    const syncResult = this.authenticateRequest(req);
+    if (!syncResult.ok) return syncResult;
+    if (syncResult.jti && this.store && typeof this.store.isTokenRevoked === 'function') {
+      const revoked = await this.store.isTokenRevoked(syncResult.jti);
+      if (revoked) {
+        return { ok: false, error: 'TOKEN_REVOKED' };
+      }
+    }
+    return syncResult;
   }
 
   sendUnauthorized(req, res) {
@@ -305,13 +484,18 @@ class AuthManager {
     const metadataUrl = `${baseUrl}/.well-known/oauth-protected-resource`;
     res.writeHead(401, {
       'Content-Type': 'application/json; charset=utf-8',
-      'WWW-Authenticate': `Bearer resource_metadata="${metadataUrl}"`,
-      'Access-Control-Allow-Origin': '*'
+      'WWW-Authenticate': `Bearer resource_metadata="${metadataUrl}", scope="${SUPPORTED_SCOPES.join(' ')}"`,
+      'Access-Control-Allow-Origin': '*',
+      'Access-Control-Expose-Headers': 'WWW-Authenticate',
+      'X-Content-Type-Options': 'nosniff'
     });
-    res.end(JSON.stringify({ error: 'unauthorized', message: 'Valid Bearer token or OAuth 2.1 login required.' }));
+    res.end(
+      JSON.stringify({
+        error: 'unauthorized',
+        message: 'Valid OAuth 2.1 Bearer token required. Discover OAuth metadata via WWW-Authenticate.'
+      })
+    );
   }
-
-  // --- OAuth 2.1 Discovery & Dynamic Client Registration ---
 
   handleProtectedResourceMetadata(req) {
     const baseUrl = this.getBaseUrl(req);
@@ -319,9 +503,10 @@ class AuthManager {
       status: 200,
       body: {
         resource: `${baseUrl}/mcp`,
+        resource_name: 'SwitchConvo MCP Server',
         authorization_servers: [baseUrl],
         bearer_methods_supported: ['header'],
-        scopes_supported: ['mcp:tools', 'mcp:prompts']
+        scopes_supported: SUPPORTED_SCOPES
       }
     };
   }
@@ -334,435 +519,1199 @@ class AuthManager {
         issuer: baseUrl,
         authorization_endpoint: `${baseUrl}/oauth/authorize`,
         token_endpoint: `${baseUrl}/oauth/token`,
+        userinfo_endpoint: `${baseUrl}/oauth/userinfo`,
         registration_endpoint: `${baseUrl}/oauth/register`,
+        revocation_endpoint: `${baseUrl}/oauth/revoke`,
         response_types_supported: ['code'],
         grant_types_supported: ['authorization_code', 'refresh_token'],
         code_challenge_methods_supported: ['S256'],
-        token_endpoint_auth_methods_supported: ['none', 'client_secret_post'],
-        scopes_supported: ['mcp:tools', 'mcp:prompts']
+        token_endpoint_auth_methods_supported: ['none', 'client_secret_post', 'client_secret_basic'],
+        revocation_endpoint_auth_methods_supported: ['none', 'client_secret_post', 'client_secret_basic'],
+        scopes_supported: SUPPORTED_SCOPES,
+        client_id_metadata_document_supported: true
       }
     };
   }
 
-  async registerClient(body) {
+  registerClient(body) {
     const rawUris = Array.isArray(body && body.redirect_uris) ? body.redirect_uris : [];
-    const validUris = [];
-    for (const u of rawUris) {
-      if (!this.isSafeRedirectUri(u)) {
-        throw new Error(`Invalid redirect_uri: ${u}`);
+    if (rawUris.length === 0) {
+      throw new Error('At least one redirect_uri is required');
+    }
+    for (const uri of rawUris) {
+      if (!isSafeRedirectUri(uri)) {
+        throw new Error(`Invalid or unsafe redirect_uri: ${uri}`);
       }
-      validUris.push(String(u));
     }
 
-    const clientId = 'switchconvo_' + base64UrlEncode(crypto.randomBytes(12));
+    const clientName = String((body && body.client_name) || 'AI Connector Client').slice(0, 120);
+    const nowSec = Math.floor(Date.now() / 1000);
+    // Stateless HMAC-signed client_id so Vercel multi-instance deployments verify redirect_uris without shared RAM
+    const clientId =
+      'switchconvo_' +
+      this.signToken({
+        kind: 'oauth_client',
+        name: clientName,
+        uris: rawUris.slice(0, 10),
+        iat: nowSec
+      });
+
     const client = {
       client_id: clientId,
-      client_name: String((body && body.client_name) || 'AI Connector Client').slice(0, 80),
-      redirect_uris: validUris,
+      client_id_issued_at: nowSec,
+      client_name: clientName,
+      redirect_uris: rawUris.slice(0, 10),
       token_endpoint_auth_method: 'none',
       grant_types: ['authorization_code', 'refresh_token'],
       response_types: ['code']
     };
-    await this._saveClient(clientId, client);
+    if (this.clients.size >= MAX_CACHED_CLIENTS) {
+      const oldestClient = this.clients.keys().next().value;
+      if (oldestClient !== undefined) this.clients.delete(oldestClient);
+    }
+    this.clients.set(clientId, client);
     return client;
   }
 
-  // --- Google OAuth 2.0 Federation ---
+  validateClientRedirect(clientId, redirectUri) {
+    if (!isSafeRedirectUri(redirectUri)) {
+      return { ok: false, error: 'Invalid or unsafe redirect_uri' };
+    }
+    const prefix =
+      clientId && clientId.startsWith('switchconvo_')
+        ? 'switchconvo_'
+        : clientId && clientId.startsWith('brainer_')
+          ? 'brainer_'
+          : '';
+    if (prefix) {
+      const signedPart = clientId.slice(prefix.length);
+      const decoded = this.verifySignedToken(signedPart);
+      if (decoded && decoded.kind === 'oauth_client' && Array.isArray(decoded.uris)) {
+        if (!decoded.uris.includes(redirectUri)) {
+          return { ok: false, error: 'redirect_uri does not match registered client redirect_uris' };
+        }
+        return { ok: true, clientName: decoded.name || 'AI Connector' };
+      }
+      const cached = this.clients.get(clientId);
+      if (cached && Array.isArray(cached.redirect_uris)) {
+        if (!cached.redirect_uris.includes(redirectUri)) {
+          return { ok: false, error: 'redirect_uri does not match registered client redirect_uris' };
+        }
+        return { ok: true, clientName: cached.client_name };
+      }
+    }
+    return { ok: true, clientName: clientId || 'AI Connector' };
+  }
 
-  createGoogleAuthorizeUrl(req, flowPayload) {
-    const baseUrl = this.getBaseUrl(req);
+  createCsrfToken(clientId, redirectUri, state) {
     const nowSec = Math.floor(Date.now() / 1000);
-    const signedState = this.signToken({
-      kind: 'google_state',
-      nonce: base64UrlEncode(crypto.randomBytes(8)),
-      ...flowPayload,
+    return this.signToken({
+      kind: 'csrf',
+      cid: String(clientId || ''),
+      uri: String(redirectUri || ''),
+      st: String(state || ''),
       iat: nowSec,
-      exp: nowSec + OAUTH_STATE_TTL_SEC
+      exp: nowSec + 15 * 60
     });
-
-    const params = new URLSearchParams({
-      client_id: this.googleClientId,
-      redirect_uri: `${baseUrl}/oauth/callback/google`,
-      response_type: 'code',
-      scope: 'openid email',
-      prompt: 'select_account',
-      state: signedState
-    });
-
-    return `https://accounts.google.com/o/oauth2/v2/auth?${params.toString()}`;
   }
 
-  async handleGoogleCallback(req, queryParams) {
-    const error = queryParams.get('error');
-    if (error) {
-      return { ok: false, status: 400, error: `Google sign-in was cancelled or failed (${error}).` };
-    }
-
-    const code = queryParams.get('code') || '';
-    const stateStr = queryParams.get('state') || '';
-    const state = this.verifySignedToken(stateStr);
-    if (!code || !state || state.kind !== 'google_state') {
-      return { ok: false, status: 400, error: 'Invalid or expired login state. Please try connecting again.' };
-    }
-
-    const baseUrl = this.getBaseUrl(req);
-    const tokenRes = await fetch('https://oauth2.googleapis.com/token', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-      body: new URLSearchParams({
-        code,
-        client_id: this.googleClientId,
-        client_secret: this.googleClientSecret,
-        redirect_uri: `${baseUrl}/oauth/callback/google`,
-        grant_type: 'authorization_code'
-      })
-    });
-
-    if (!tokenRes.ok) {
-      return { ok: false, status: 502, error: 'Failed to verify sign-in with Google. Please try again.' };
-    }
-    const tokenJson = await tokenRes.json();
-    if (!tokenJson.access_token) {
-      return { ok: false, status: 502, error: 'Google did not return an access token.' };
-    }
-
-    const userRes = await fetch('https://openidconnect.googleapis.com/v1/userinfo', {
-      headers: { Authorization: `Bearer ${tokenJson.access_token}` }
-    });
-    if (!userRes.ok) {
-      return { ok: false, status: 502, error: 'Failed to fetch verified user identity from Google.' };
-    }
-    const profile = await userRes.json();
-    if (!profile || !profile.sub) {
-      return { ok: false, status: 502, error: 'Google profile missing subject identifier.' };
-    }
-
-    // Anonymized deterministic user ID (same across Claude & Gemini for this Google account)
-    const userHash = crypto
-      .createHash('sha256')
-      .update(`google:${profile.sub}`)
-      .digest('hex')
-      .slice(0, 24);
-    const userId = `g_${userHash}`;
-
-    // Enforce early-access user cap (default 500 users)
-    const capCheck = await this._registerUserWithCap(userId);
-    if (!capCheck.allowed) {
-      return {
-        ok: false,
-        status: 403,
-        capFull: true,
-        userCount: capCheck.userCount,
-        maxUsers: capCheck.maxUsers,
-        error: 'Early Access is currently full.'
-      };
-    }
-
-    // Web Account Console login flow
-    if (state.flow === 'account') {
-      const cookie = this.createSessionCookie(req, userId);
-      return { ok: true, flow: 'account', redirectTo: '/account', setCookie: cookie };
-    }
-
-    // MCP OAuth 2.1 authorization flow
-    const check = await this.validateRedirectUri(state.clientId, state.redirectUri);
-    if (!check.ok) {
-      return { ok: false, status: 400, error: check.error };
-    }
-
-    const authCode = this._issueAuthCode({
-      clientId: state.clientId || '',
-      redirectUri: state.redirectUri,
-      codeChallenge: state.codeChallenge || '',
-      codeChallengeMethod: state.codeChallengeMethod || 'S256',
-      userId,
-      scope: state.scope || 'mcp:tools mcp:prompts'
-    });
-
-    const target = new URL(state.redirectUri);
-    target.searchParams.set('code', authCode);
-    if (state.clientState) target.searchParams.set('state', state.clientState);
-    return { ok: true, flow: 'mcp', redirectTo: target.toString() };
-  }
-
-  // --- Web Account Session Cookies ---
-
-  createSessionCookie(req, userId) {
-    const nowSec = Math.floor(Date.now() / 1000);
-    const token = this.signToken({
-      kind: 'web_session',
-      sub: userId,
-      iat: nowSec,
-      exp: nowSec + WEB_SESSION_TTL_SEC
-    });
-    const isHttps = this.getBaseUrl(req).startsWith('https://');
-    const parts = [
-      `swc_session=${encodeURIComponent(token)}`,
-      'Path=/',
-      'HttpOnly',
-      'SameSite=Lax',
-      `Max-Age=${WEB_SESSION_TTL_SEC}`
-    ];
-    if (isHttps) parts.push('Secure');
-    return parts.join('; ');
-  }
-
-  clearSessionCookie(req) {
-    const isHttps = this.getBaseUrl(req).startsWith('https://');
-    const parts = ['swc_session=', 'Path=/', 'HttpOnly', 'SameSite=Lax', 'Max-Age=0'];
-    if (isHttps) parts.push('Secure');
-    return parts.join('; ');
-  }
-
-  authenticateWebSession(req) {
-    const cookies = parseCookies(req.headers.cookie);
-    const raw = cookies.swc_session;
-    if (!raw) return null;
-    const claims = this.verifySignedToken(raw);
-    if (!claims || claims.kind !== 'web_session' || !claims.sub) return null;
-    return { userId: claims.sub };
-  }
-
-  // --- Authorize Page & Code Issuance ---
-
-  _issueAuthCode({ clientId, redirectUri, codeChallenge, codeChallengeMethod, userId, scope }) {
-    const nowSec = Math.floor(Date.now() / 1000);
+  verifyCsrfToken(token, clientId, redirectUri, state) {
+    const claims = this.verifySignedToken(token);
+    if (!claims || claims.kind !== 'csrf') return false;
     return (
-      'scode_' +
-      this.signToken({
-        kind: 'auth_code',
-        jti: base64UrlEncode(crypto.randomBytes(12)),
-        clientId,
-        redirectUri,
-        codeChallenge,
-        codeChallengeMethod,
-        userId,
-        scope,
-        iat: nowSec,
-        exp: nowSec + CODE_TTL_SEC
-      })
+      claims.cid === String(clientId || '') &&
+      claims.uri === String(redirectUri || '') &&
+      claims.st === String(state || '')
     );
   }
 
-  renderAuthorizePage(req, query, errorMsg) {
-    const clientId = query.get('client_id') || '';
-    const redirectUri = query.get('redirect_uri') || '';
-    const state = query.get('state') || '';
-    const scope = query.get('scope') || 'mcp:tools mcp:prompts';
-    const codeChallenge = query.get('code_challenge') || '';
-    const codeChallengeMethod = query.get('code_challenge_method') || 'S256';
-    const useGoogle = this.isGoogleAuthEnabled();
-    const requiresPin = !useGoogle && Boolean(this.pin);
-
-    let googleHref = '';
-    if (useGoogle && redirectUri) {
-      googleHref = this.createGoogleAuthorizeUrl(req, {
-        flow: 'mcp',
-        clientId,
-        redirectUri,
-        clientState: state,
-        scope,
-        codeChallenge,
-        codeChallengeMethod
-      });
+  tryAutoAuthorize(query, req) {
+    const q = query instanceof URLSearchParams ? query : new URLSearchParams(query || {});
+    if (q.get('prompt') === 'login' || q.get('prompt') === 'consent') {
+      return { auto: false, session: this.getBrowserSession(req) };
     }
+    const session = this.getBrowserSession(req);
+    if (!session) return { auto: false, session: null };
+
+    const clientId = q.get('client_id') || '';
+    const redirectUri = q.get('redirect_uri') || '';
+    if (!redirectUri) return { auto: false, session };
+
+    const redirectCheck = this.validateClientRedirect(clientId, redirectUri);
+    if (!redirectCheck.ok) return { auto: false, session };
+
+    const redirectHost = extractRedirectHost(redirectUri);
+    const isTrusted = session.autoApprove || (redirectHost && session.trustedHosts.includes(redirectHost));
+    if (!isTrusted) {
+      return { auto: false, session };
+    }
+
+    const scope = q.get('scope') || 'mcp:tools mcp:prompts mcp:resources';
+    const state = q.get('state') || '';
+    const codeChallenge = q.get('code_challenge') || '';
+    const codeChallengeMethod = q.get('code_challenge_method') || 'S256';
+    const resource = q.get('resource') || '';
+
+    if (codeChallenge && codeChallengeMethod && codeChallengeMethod !== 'S256') {
+      return { auto: false, session };
+    }
+
+    const issued = this._issueAuthorizationRedirect({
+      clientId,
+      redirectUri,
+      state,
+      scope,
+      codeChallenge,
+      codeChallengeMethod,
+      resource,
+      userId: session.userId,
+      displayName: session.displayName,
+      email: session.email,
+      provider: session.provider
+    });
+
+    const setCookie = this.buildSessionCookieHeader(req, {
+      userId: session.userId,
+      displayName: session.displayName,
+      email: session.email,
+      provider: session.provider,
+      autoApprove: session.autoApprove,
+      trustedHosts: [...session.trustedHosts, redirectHost]
+    });
+
+    return { auto: true, redirectTo: issued.redirectTo, setCookie, session };
+  }
+
+  renderAuthorizePage(query, errorMsg, session = null) {
+    const q = query instanceof URLSearchParams ? query : new URLSearchParams(query || {});
+    const clientId = q.get('client_id') || '';
+    const redirectUri = q.get('redirect_uri') || '';
+    const state = q.get('state') || '';
+    const scope = q.get('scope') || 'mcp:tools mcp:prompts mcp:resources';
+    const codeChallenge = q.get('code_challenge') || '';
+    const codeChallengeMethod = q.get('code_challenge_method') || 'S256';
+    const resource = q.get('resource') || '';
+
+    const redirectCheck = redirectUri
+      ? this.validateClientRedirect(clientId, redirectUri)
+      : { ok: false, error: 'Missing redirect_uri parameter.' };
+    if (!redirectCheck.ok) {
+      return `<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="UTF-8" /><meta name="viewport" content="width=device-width, initial-scale=1.0" /><title>Invalid OAuth Request — SwitchConvo</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin:0; font-family:-apple-system,BlinkMacSystemFont,"SF Pro Display","SF Pro Text",system-ui,sans-serif; background:radial-gradient(circle at top,#ffffff 0%,#f5f5f7 55%,#e8eaef 100%); color:#1d1d1f; display:flex; align-items:center; justify-content:center; min-height:100vh; padding:20px; -webkit-font-smoothing:antialiased; }
+  .card { width:100%; max-width:410px; background:rgba(255,255,255,0.86); backdrop-filter:blur(36px) saturate(180%); -webkit-backdrop-filter:blur(36px) saturate(180%); border:1px solid rgba(255,59,48,0.22); border-radius:20px; padding:26px; box-shadow:0 24px 60px rgba(15,23,42,0.08),0 2px 8px rgba(15,23,42,0.04); }
+  h1 { margin:0 0 8px; font-size:18px; font-weight:600; color:#d70015; letter-spacing:-0.015em; }
+  p { margin:0; color:#6e6e73; font-size:14px; line-height:1.5; }
+</style></head>
+<body><div class="card"><h1>Blocked Unsafe Authorization Request</h1><p>${escapeHtml(redirectCheck.error)}</p></div></body></html>`;
+    }
+
+    const csrfToken = this.createCsrfToken(clientId, redirectUri, state);
+    const socialProviders = this.getEnabledSocialProviders();
+
+    const socialParams = new URLSearchParams({
+      client_id: clientId,
+      redirect_uri: redirectUri,
+      state,
+      scope,
+      code_challenge: codeChallenge,
+      code_challenge_method: codeChallengeMethod,
+      resource
+    }).toString();
+
+    const hiddenFields = `
+      <input type="hidden" name="csrf_token" value="${escapeHtml(csrfToken)}" />
+      <input type="hidden" name="client_id" value="${escapeHtml(clientId)}" />
+      <input type="hidden" name="redirect_uri" value="${escapeHtml(redirectUri)}" />
+      <input type="hidden" name="state" value="${escapeHtml(state)}" />
+      <input type="hidden" name="scope" value="${escapeHtml(scope)}" />
+      <input type="hidden" name="code_challenge" value="${escapeHtml(codeChallenge)}" />
+      <input type="hidden" name="code_challenge_method" value="${escapeHtml(codeChallengeMethod)}" />
+      <input type="hidden" name="resource" value="${escapeHtml(resource)}" />`;
+
+    const avatarInitial = session
+      ? escapeHtml((session.displayName || session.email || 'U').trim().charAt(0).toUpperCase())
+      : '';
+
+    const quickSessionBlock = session
+      ? `<div class="session-box">
+          <div class="session-head">
+            <div class="avatar">${avatarInitial}</div>
+            <div class="session-info">
+              <div class="session-title">${escapeHtml(session.displayName)}</div>
+              <div class="session-sub">${escapeHtml(session.email || session.userId)}</div>
+            </div>
+          </div>
+          <form method="POST" action="/oauth/authorize">
+            ${hiddenFields}
+            <input type="hidden" name="use_session" value="1" />
+            <label class="check-row"><input type="checkbox" name="auto_approve" value="1" checked /> <span>Auto-approve my AI connectors for 30 days</span></label>
+            <button type="submit" class="primary-btn">Continue as ${escapeHtml(session.displayName)}</button>
+          </form>
+          <a class="switch-link" href="/oauth/authorize?${escapeHtml(socialParams)}&amp;prompt=login">Use another account</a>
+        </div>`
+      : '';
+
+    const googleIcon = `<svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path fill="#4285F4" d="M23.49 12.27c0-.79-.07-1.54-.2-2.27H12v4.3h6.44a5.5 5.5 0 0 1-2.39 3.61v3h3.87c2.26-2.08 3.57-5.15 3.57-8.64z"/><path fill="#34A853" d="M12 24c3.24 0 5.95-1.07 7.93-2.91l-3.87-3c-1.07.72-2.45 1.15-4.06 1.15-3.12 0-5.77-2.11-6.72-4.95H1.29v3.1A12 12 0 0 0 12 24z"/><path fill="#FBBC05" d="M5.28 14.29A7.18 7.18 0 0 1 4.9 12c0-.79.14-1.56.38-2.29v-3.1H1.29A12 12 0 0 0 0 12c0 1.94.46 3.77 1.29 5.39l3.99-3.1z"/><path fill="#EA4335" d="M12 4.75c1.76 0 3.34.61 4.58 1.8l3.44-3.44C17.95 1.19 15.24 0 12 0A12 12 0 0 0 1.29 6.61l3.99 3.1c.95-2.84 3.6-4.96 6.72-4.96z"/></svg>`;
+    const githubIcon = `<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 .5C5.65.5.5 5.65.5 12c0 5.08 3.29 9.39 7.86 10.91.58.11.79-.25.79-.56 0-.28-.01-1.02-.02-2-3.2.7-3.87-1.54-3.87-1.54-.52-1.33-1.28-1.69-1.28-1.69-1.05-.72.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.77 2.7 1.26 3.36.96.1-.75.4-1.26.73-1.55-2.55-.29-5.24-1.28-5.24-5.69 0-1.26.45-2.29 1.19-3.1-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.18 1.18a11.08 11.08 0 0 1 5.79 0c2.21-1.49 3.18-1.18 3.18-1.18.63 1.59.23 2.76.11 3.05.74.81 1.19 1.84 1.19 3.1 0 4.42-2.69 5.39-5.26 5.68.41.36.78 1.07.78 2.15 0 1.55-.01 2.8-.01 3.18 0 .31.21.68.8.56A11.51 11.51 0 0 0 23.5 12C23.5 5.65 18.35.5 12 .5z"/></svg>`;
+
+    const googleBtn = socialProviders.includes('google')
+      ? `<a class="oauth-btn google" href="/oauth/login/google?${escapeHtml(socialParams)}">${googleIcon}<span>Continue with Google</span></a>`
+      : '';
+    const githubBtn = socialProviders.includes('github')
+      ? `<a class="oauth-btn github" href="/oauth/login/github?${escapeHtml(socialParams)}">${githubIcon}<span>Continue with GitHub</span></a>`
+      : '';
+    const noProviderNotice =
+      socialProviders.length === 0
+        ? `<div class="notice">No OAuth SSO provider is configured on this server. Set <code>GOOGLE_CLIENT_ID</code> and <code>GOOGLE_CLIENT_SECRET</code> to enable sign-in.</div>`
+        : '';
+
+    const fullLoginBlock =
+      session && q.get('prompt') !== 'login'
+        ? ''
+        : `<div class="oauth-stack">
+            ${googleBtn}
+            ${githubBtn}
+            ${noProviderNotice}
+          </div>`;
 
     return `<!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Connect switchconvo</title>
+  <title>Sign in — SwitchConvo MCP</title>
   <style>
-    body { margin:0; font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; background:#0b0f17; color:#eef2f8; display:flex; align-items:center; justify-content:center; min-height:100vh; padding:16px; }
-    .card { width:100%; max-width:420px; background:#131a26; border:1px solid #243147; border-radius:16px; padding:24px; box-shadow:0 16px 40px rgba(0,0,0,.45); }
-    h1 { margin:0 0 6px; font-size:20px; }
-    p { margin:0 0 14px; font-size:13px; color:#94a3b8; line-height:1.5; }
-    .err { background:rgba(239,68,68,.15); border:1px solid rgba(239,68,68,.4); color:#fca5a5; padding:9px 12px; border-radius:9px; font-size:13px; margin-bottom:12px; }
-    label { display:block; font-size:12px; color:#cbd5e1; margin-bottom:6px; }
-    input[type=password] { width:100%; box-sizing:border-box; padding:10px 12px; border-radius:9px; border:1px solid #2b3850; background:#0a0f18; color:#fff; font-size:14px; margin-bottom:14px; }
-    .btn { display:block; width:100%; box-sizing:border-box; text-align:center; text-decoration:none; border:0; border-radius:10px; padding:12px 14px; font-size:14px; font-weight:600; cursor:pointer; background:linear-gradient(135deg,#d97757,#4e8cff); color:#fff; }
-    .btn-google { background:#fff; color:#111827; }
-    .note { font-size:12px; color:#94a3b8; margin-top:12px; }
-    .meta { font-size:11px; color:#64748b; margin-top:14px; border-top:1px solid #1e293b; padding-top:10px; word-break:break-all; }
-    a.link { color:#93c5fd; }
+    * { box-sizing: border-box; }
+    :root {
+      color-scheme: light;
+      --bg-base: #f5f5f7;
+      --surface: rgba(255, 255, 255, 0.84);
+      --surface-inset: #f2f2f7;
+      --border: rgba(0, 0, 0, 0.08);
+      --border-strong: rgba(0, 0, 0, 0.13);
+      --text: #1d1d1f;
+      --text-secondary: #6e6e73;
+      --text-tertiary: #86868b;
+      --accent: #0071e3;
+      --accent-hover: #0077ed;
+    }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 24px 16px;
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Inter", system-ui, sans-serif;
+      color: var(--text);
+      background:
+        radial-gradient(900px 500px at 50% -10%, #ffffff 0%, transparent 65%),
+        linear-gradient(180deg, #f5f5f7 0%, #ebedf2 100%);
+      -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+    }
+    .window {
+      width: 100%;
+      max-width: 420px;
+      background: var(--surface);
+      backdrop-filter: blur(40px) saturate(180%);
+      -webkit-backdrop-filter: blur(40px) saturate(180%);
+      border: 1px solid var(--border);
+      border-top-color: rgba(255, 255, 255, 0.96);
+      border-radius: 22px;
+      overflow: hidden;
+      box-shadow:
+        0 28px 70px rgba(15, 23, 42, 0.10),
+        0 4px 14px rgba(15, 23, 42, 0.05),
+        inset 0 1px 0 rgba(255, 255, 255, 0.9);
+    }
+    .titlebar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 13px 18px;
+      background: rgba(242, 242, 247, 0.72);
+      border-bottom: 1px solid rgba(0, 0, 0, 0.06);
+    }
+    .lights {
+      display: flex;
+      gap: 7px;
+    }
+    .dot {
+      width: 11px;
+      height: 11px;
+      border-radius: 50%;
+      border: 0.5px solid rgba(0, 0, 0, 0.12);
+    }
+    .dot.red { background: #ff5f57; }
+    .dot.yellow { background: #febc2e; }
+    .dot.green { background: #28c840; }
+    .titlebar-label {
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--text-secondary);
+      letter-spacing: -0.01em;
+    }
+    .titlebar-spacer { width: 47px; }
+    .content { padding: 28px 26px 24px; }
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 11.5px;
+      font-weight: 600;
+      color: var(--accent);
+      background: rgba(0, 113, 227, 0.08);
+      border: 1px solid rgba(0, 113, 227, 0.18);
+      padding: 4px 10px;
+      border-radius: 999px;
+      margin-bottom: 14px;
+    }
+    .badge::before {
+      content: '';
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: #34c759;
+    }
+    h1 {
+      margin: 0 0 8px;
+      font-size: 22px;
+      font-weight: 600;
+      letter-spacing: -0.025em;
+      color: var(--text);
+    }
+    p {
+      margin: 0 0 22px;
+      font-size: 13.5px;
+      color: var(--text-secondary);
+      line-height: 1.52;
+    }
+    p strong { color: var(--text); font-weight: 600; }
+    .err {
+      background: rgba(255, 59, 48, 0.09);
+      border: 1px solid rgba(255, 59, 48, 0.24);
+      color: #c71f16;
+      padding: 10px 13px;
+      border-radius: 12px;
+      font-size: 13px;
+      margin-bottom: 16px;
+    }
+    .notice {
+      background: var(--surface-inset);
+      border: 1px solid var(--border);
+      color: var(--text-secondary);
+      padding: 13px 14px;
+      border-radius: 13px;
+      font-size: 13px;
+      line-height: 1.5;
+    }
+    .oauth-stack {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .oauth-btn {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      width: 100%;
+      padding: 12px 16px;
+      border-radius: 12px;
+      font-size: 14.5px;
+      font-weight: 500;
+      text-decoration: none;
+      color: var(--text);
+      background: #ffffff;
+      border: 1px solid var(--border-strong);
+      box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04), inset 0 1px 0 rgba(255, 255, 255, 0.9);
+      transition: background 0.15s ease, border-color 0.15s ease, transform 0.12s ease, box-shadow 0.15s ease;
+    }
+    .oauth-btn:hover {
+      background: #fafafa;
+      border-color: rgba(0, 0, 0, 0.2);
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.06);
+      transform: translateY(-0.5px);
+    }
+    .oauth-btn:active {
+      background: #f2f2f7;
+      transform: translateY(0);
+    }
+    .oauth-btn.github {
+      background: #2c2c2e;
+      color: #ffffff;
+      border-color: rgba(0, 0, 0, 0.18);
+    }
+    .oauth-btn.github:hover {
+      background: #1d1d1f;
+    }
+    .session-box {
+      background: var(--surface-inset);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 16px;
+      margin-bottom: 12px;
+    }
+    .session-head {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 14px;
+    }
+    .avatar {
+      width: 38px;
+      height: 38px;
+      border-radius: 50%;
+      background: linear-gradient(135deg, #8e8e93, #636366);
+      color: #ffffff;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 15px;
+      font-weight: 600;
+      flex-shrink: 0;
+    }
+    .session-info { min-width: 0; }
+    .session-title {
+      font-size: 14.5px;
+      font-weight: 600;
+      color: var(--text);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .session-sub {
+      font-size: 12px;
+      color: var(--text-secondary);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .check-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 12.5px;
+      color: var(--text-secondary);
+      margin: 0 0 14px;
+      cursor: pointer;
+    }
+    .check-row input {
+      accent-color: var(--accent);
+      width: 15px;
+      height: 15px;
+      margin: 0;
+    }
+    .primary-btn {
+      width: 100%;
+      border: 0;
+      border-radius: 11px;
+      padding: 11.5px 16px;
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+      background: var(--accent);
+      color: #ffffff;
+      box-shadow: 0 2px 8px rgba(0, 113, 227, 0.25);
+      transition: background 0.15s ease, transform 0.12s ease;
+    }
+    .primary-btn:hover { background: var(--accent-hover); }
+    .primary-btn:active { transform: scale(0.99); }
+    .switch-link {
+      display: block;
+      text-align: center;
+      margin-top: 12px;
+      font-size: 12.5px;
+      font-weight: 500;
+      color: var(--accent);
+      text-decoration: none;
+    }
+    .switch-link:hover { text-decoration: underline; }
+    code {
+      background: rgba(0, 0, 0, 0.05);
+      padding: 2px 6px;
+      border-radius: 6px;
+      color: var(--text);
+      font-size: 11.5px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    }
+    .meta {
+      font-size: 11.5px;
+      color: var(--text-tertiary);
+      margin-top: 20px;
+      padding-top: 14px;
+      border-top: 1px solid rgba(0, 0, 0, 0.06);
+      word-break: break-all;
+      line-height: 1.55;
+    }
   </style>
 </head>
 <body>
-  <div class="card">
-    <h1>Connect switchconvo</h1>
-    <p>Sign in once to hand off single conversations between Claude &amp; Gemini using <strong>convo grab this</strong> and <strong>convo continue this</strong>. Encrypted at rest &amp; auto-deleted in 6 hours.</p>
-    ${errorMsg ? `<div class="err">${escapeHtml(errorMsg)}</div>` : ''}
-    ${
-      useGoogle
-        ? `<a class="btn btn-google" href="${escapeHtml(googleHref)}">Continue with Google</a>
-           <p class="note">Use the same Google account in Claude and Gemini so both apps share your private handoff slots.</p>`
-        : `<form method="POST" action="/oauth/authorize">
-             <input type="hidden" name="client_id" value="${escapeHtml(clientId)}" />
-             <input type="hidden" name="redirect_uri" value="${escapeHtml(redirectUri)}" />
-             <input type="hidden" name="state" value="${escapeHtml(state)}" />
-             <input type="hidden" name="scope" value="${escapeHtml(scope)}" />
-             <input type="hidden" name="code_challenge" value="${escapeHtml(codeChallenge)}" />
-             <input type="hidden" name="code_challenge_method" value="${escapeHtml(codeChallengeMethod)}" />
-             ${
-               requiresPin
-                 ? '<label for="pin">Personal Access PIN</label><input id="pin" name="pin" type="password" placeholder="Enter your SWITCHCONVO_PIN" required autofocus />'
-                 : ''
-             }
-             <button class="btn" type="submit">Authorize Connector</button>
-           </form>`
-    }
-    <div class="meta">
-      Client: ${escapeHtml(clientId || 'AI Connector')}<br/>
-      Scope: ${escapeHtml(scope)} · <a class="link" href="/privacy">Privacy</a> · <a class="link" href="/terms">Terms</a>
+  <main class="window">
+    <div class="titlebar">
+      <div class="lights" aria-hidden="true">
+        <span class="dot red"></span>
+        <span class="dot yellow"></span>
+        <span class="dot green"></span>
+      </div>
+      <div class="titlebar-label">SwitchConvo</div>
+      <div class="titlebar-spacer"></div>
     </div>
-  </div>
+    <div class="content">
+      <span class="badge">OAuth 2.1 · Encrypted Vault</span>
+      <h1>Connect SwitchConvo</h1>
+      <p>Authorize <strong>${escapeHtml(redirectCheck.clientName)}</strong> to hand off individual conversations with strict isolation and zero cross-chat memory.</p>
+      ${errorMsg ? `<div class="err">${escapeHtml(errorMsg)}</div>` : ''}
+      ${quickSessionBlock}
+      ${fullLoginBlock}
+      <div class="meta">
+        Redirect: ${escapeHtml(redirectUri)}<br/>
+        Scopes: ${escapeHtml(scope)}
+      </div>
+    </div>
+  </main>
 </body>
 </html>`;
   }
 
-  async completeAuthorization(formParams) {
-    if (this.isGoogleAuthEnabled()) {
-      return { ok: false, status: 400, error: 'Please sign in with Google.' };
-    }
-
-    const params = formParams instanceof URLSearchParams ? formParams : new URLSearchParams(formParams);
-    const clientId = params.get('client_id') || '';
-    const redirectUri = params.get('redirect_uri') || '';
-    const state = params.get('state') || '';
-    const scope = params.get('scope') || 'mcp:tools mcp:prompts';
-    const codeChallenge = params.get('code_challenge') || '';
-    const codeChallengeMethod = params.get('code_challenge_method') || 'S256';
-    const submittedPin = params.get('pin') || '';
-
-    const check = await this.validateRedirectUri(clientId, redirectUri);
-    if (!check.ok) {
-      return { ok: false, status: 400, error: check.error };
-    }
-
-    if (this.pin && !timingSafeEqualStr(submittedPin, this.pin)) {
-      return { ok: false, status: 403, error: 'Invalid PIN. Please try again.' };
-    }
-
-    const code = this._issueAuthCode({
-      clientId,
-      redirectUri,
-      codeChallenge,
-      codeChallengeMethod,
-      userId: 'default',
-      scope
-    });
+  _issueAuthorizationRedirect({
+    clientId,
+    redirectUri,
+    state,
+    scope,
+    codeChallenge,
+    codeChallengeMethod,
+    resource,
+    userId,
+    displayName = '',
+    email = '',
+    provider = 'pin'
+  }) {
+    const nowSec = Math.floor(Date.now() / 1000);
+    const code =
+      'bcode_' +
+      this.signToken({
+        kind: 'auth_code',
+        jti: base64UrlEncode(crypto.randomBytes(12)),
+        clientId: String(clientId || ''),
+        redirectUri: String(redirectUri),
+        codeChallenge: String(codeChallenge || ''),
+        codeChallengeMethod: String(codeChallengeMethod || 'S256'),
+        resource: String(resource || ''),
+        userId: String(userId || 'default'),
+        name: String(displayName || '').slice(0, 80),
+        email: String(email || '').slice(0, 120),
+        provider: String(provider || 'pin').slice(0, 24),
+        scope: String(scope || 'mcp:tools mcp:prompts mcp:resources'),
+        iat: nowSec,
+        exp: nowSec + CODE_TTL_SEC
+      });
 
     const target = new URL(redirectUri);
     target.searchParams.set('code', code);
     if (state) target.searchParams.set('state', state);
-    return { ok: true, redirectTo: target.toString() };
+    return { ok: true, redirectTo: target.toString(), code };
   }
 
-  async _issueTokenPair(userId, scope) {
-    const nowSec = Math.floor(Date.now() / 1000);
-    const ver = await this._getTokenVersion(userId);
+  completeAuthorization(formParams, req) {
+    const params = formParams instanceof URLSearchParams ? formParams : new URLSearchParams(formParams || {});
+    const clientId = params.get('client_id') || '';
+    const redirectUri = params.get('redirect_uri') || '';
+    const state = params.get('state') || '';
+    const scope = params.get('scope') || 'mcp:tools mcp:prompts mcp:resources';
+    const codeChallenge = params.get('code_challenge') || '';
+    const codeChallengeMethod = params.get('code_challenge_method') || 'S256';
+    const resource = params.get('resource') || '';
+    const submittedPin = params.get('pin') || '';
+    const csrfToken = params.get('csrf_token') || '';
+    const workspace = params.get('workspace') || '';
+    const useSession = params.get('use_session') === '1';
+    const autoApprove = params.get('auto_approve') !== '0';
 
-    const accessToken = this.signToken({
-      kind: 'access',
-      sub: userId,
-      ver,
+    if (!redirectUri) {
+      return { ok: false, status: 400, error: 'Missing redirect_uri' };
+    }
+
+    const redirectCheck = this.validateClientRedirect(clientId, redirectUri);
+    if (!redirectCheck.ok) {
+      return { ok: false, status: 400, error: redirectCheck.error };
+    }
+
+    // Enforce CSRF token whenever submitted by browser form or on cross-site fetch metadata
+    const secFetchSite = req && req.headers && req.headers['sec-fetch-site'];
+    if (csrfToken || secFetchSite === 'cross-site') {
+      if (!this.verifyCsrfToken(csrfToken, clientId, redirectUri, state)) {
+        return { ok: false, status: 403, error: 'Authorization session expired or invalid CSRF token. Please reload and try again.' };
+      }
+    }
+
+    if (codeChallenge && codeChallengeMethod && codeChallengeMethod !== 'S256') {
+      return { ok: false, status: 400, error: 'Only S256 PKCE code_challenge_method is supported.' };
+    }
+
+    let identity;
+    let existingTrustedHosts = [];
+    if (!useSession) {
+      return { ok: false, status: 403, error: 'Please sign in with Google or GitHub to authorize this connector.' };
+    }
+    const existingSession = this.getBrowserSession(req);
+    if (!existingSession) {
+      return { ok: false, status: 401, error: 'Browser session expired. Please sign in with Google or GitHub.' };
+    }
+    identity = {
+      userId: existingSession.userId,
+      displayName: existingSession.displayName,
+      email: existingSession.email,
+      provider: existingSession.provider
+    };
+    existingTrustedHosts = existingSession.trustedHosts || [];
+
+    const issued = this._issueAuthorizationRedirect({
+      clientId,
+      redirectUri,
+      state,
       scope,
-      iat: nowSec,
-      exp: nowSec + ACCESS_TOKEN_TTL_SEC
+      codeChallenge,
+      codeChallengeMethod,
+      resource,
+      userId: identity.userId,
+      displayName: identity.displayName,
+      email: identity.email,
+      provider: identity.provider
     });
 
-    const refreshToken =
-      'sref_' +
-      this.signToken({
-        kind: 'refresh',
-        jti: base64UrlEncode(crypto.randomBytes(12)),
-        sub: userId,
-        ver,
-        scope,
-        iat: nowSec,
-        exp: nowSec + REFRESH_TOKEN_TTL_SEC
+    const redirectHost = extractRedirectHost(redirectUri);
+    const setCookie = req
+      ? this.buildSessionCookieHeader(req, {
+          userId: identity.userId,
+          displayName: identity.displayName,
+          email: identity.email,
+          provider: identity.provider,
+          autoApprove,
+          trustedHosts: [...existingTrustedHosts, redirectHost]
+        })
+      : null;
+
+    return { ...issued, setCookie };
+  }
+
+  /**
+   * Starts upstream Google or GitHub OAuth 2.0 login flow from /oauth/authorize.
+   */
+  startSocialLogin(provider, query, req) {
+    const q = query instanceof URLSearchParams ? query : new URLSearchParams(query || {});
+    const clientId = q.get('client_id') || '';
+    const redirectUri = q.get('redirect_uri') || '';
+    const state = q.get('state') || '';
+    const scope = q.get('scope') || 'mcp:tools mcp:prompts mcp:resources';
+    const codeChallenge = q.get('code_challenge') || '';
+    const codeChallengeMethod = q.get('code_challenge_method') || 'S256';
+    const resource = q.get('resource') || '';
+
+    const redirectCheck = this.validateClientRedirect(clientId, redirectUri);
+    if (!redirectCheck.ok) {
+      return { ok: false, status: 400, error: redirectCheck.error };
+    }
+
+    const baseUrl = this.getBaseUrl(req);
+    const nowSec = Math.floor(Date.now() / 1000);
+    const upstreamState = this.signToken({
+      kind: 'upstream_oauth',
+      provider,
+      nonce: base64UrlEncode(crypto.randomBytes(12)),
+      clientId,
+      redirectUri,
+      state,
+      scope,
+      codeChallenge,
+      codeChallengeMethod,
+      resource,
+      iat: nowSec,
+      exp: nowSec + UPSTREAM_STATE_TTL_SEC
+    });
+
+    if (provider === 'google') {
+      if (!this.googleClientId || !this.googleClientSecret) {
+        return { ok: false, status: 400, error: 'Google OAuth is not configured on this server.' };
+      }
+      const authUrl = new URL('https://accounts.google.com/o/oauth2/v2/auth');
+      authUrl.searchParams.set('client_id', this.googleClientId);
+      authUrl.searchParams.set('redirect_uri', `${baseUrl}/oauth/callback/google`);
+      authUrl.searchParams.set('response_type', 'code');
+      authUrl.searchParams.set('scope', 'openid email profile');
+      authUrl.searchParams.set('state', upstreamState);
+      authUrl.searchParams.set('prompt', 'select_account');
+      return { ok: true, redirectTo: authUrl.toString() };
+    }
+
+    if (provider === 'github') {
+      if (!this.githubClientId || !this.githubClientSecret) {
+        return { ok: false, status: 400, error: 'GitHub OAuth is not configured on this server.' };
+      }
+      const authUrl = new URL('https://github.com/login/oauth/authorize');
+      authUrl.searchParams.set('client_id', this.githubClientId);
+      authUrl.searchParams.set('redirect_uri', `${baseUrl}/oauth/callback/github`);
+      authUrl.searchParams.set('scope', 'read:user user:email');
+      authUrl.searchParams.set('state', upstreamState);
+      return { ok: true, redirectTo: authUrl.toString() };
+    }
+
+    return { ok: false, status: 404, error: 'Unknown OAuth provider' };
+  }
+
+  async handleSocialCallback(provider, query, req) {
+    const q = query instanceof URLSearchParams ? query : new URLSearchParams(query || {});
+    const code = q.get('code') || '';
+    const rawState = q.get('state') || '';
+    const oauthError = q.get('error') || '';
+
+    if (oauthError) {
+      return { ok: false, status: 400, error: `Upstream OAuth denied: ${oauthError}` };
+    }
+    const pending = this.verifySignedToken(rawState);
+    if (!pending || pending.kind !== 'upstream_oauth' || pending.provider !== provider) {
+      return { ok: false, status: 400, error: 'Invalid or expired OAuth state.' };
+    }
+    if (!code) {
+      return { ok: false, status: 400, error: 'Missing authorization code from OAuth provider.' };
+    }
+
+    // One-time state replay guard
+    if (pending.nonce) {
+      if (this.usedCodes.has(`state:${pending.nonce}`)) {
+        return { ok: false, status: 400, error: 'OAuth callback state already consumed.' };
+      }
+      if (this.store && typeof this.store.consumeOnce === 'function') {
+        const fresh = await this.store.consumeOnce(`state:${pending.nonce}`, UPSTREAM_STATE_TTL_SEC);
+        if (!fresh) {
+          return { ok: false, status: 400, error: 'OAuth callback state already consumed.' };
+        }
+      }
+      this.usedCodes.set(`state:${pending.nonce}`, (pending.exp || 0) * 1000);
+    }
+
+    const baseUrl = this.getBaseUrl(req);
+    let verifiedEmail = '';
+    let providerSub = '';
+    let displayName = '';
+
+    if (provider === 'google') {
+      const tokenRes = await fetchUpstreamJson('https://oauth2.googleapis.com/token', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: new URLSearchParams({
+          code,
+          client_id: this.googleClientId,
+          client_secret: this.googleClientSecret,
+          redirect_uri: `${baseUrl}/oauth/callback/google`,
+          grant_type: 'authorization_code'
+        })
       });
+      if (!tokenRes.ok || !tokenRes.data || typeof tokenRes.data !== 'object') {
+        return { ok: false, status: 502, error: 'Failed to exchange Google authorization code.' };
+      }
+      const tokenData = tokenRes.data;
+      if (!tokenData.access_token) {
+        return { ok: false, status: 502, error: 'Google did not return an access token.' };
+      }
+      const userRes = await fetchUpstreamJson('https://openidconnect.googleapis.com/v1/userinfo', {
+        headers: { Authorization: `Bearer ${tokenData.access_token}` }
+      });
+      if (!userRes.ok || !userRes.data || typeof userRes.data !== 'object') {
+        return { ok: false, status: 502, error: 'Failed to fetch Google user profile.' };
+      }
+      const profile = userRes.data;
+      providerSub = String(profile.sub || '');
+      displayName = String(profile.name || profile.email || '').trim();
+      if (profile.email && profile.email_verified) {
+        verifiedEmail = String(profile.email).toLowerCase();
+      }
+    } else if (provider === 'github') {
+      const tokenRes = await fetchUpstreamJson('https://github.com/login/oauth/access_token', {
+        method: 'POST',
+        headers: {
+          Accept: 'application/json',
+          'Content-Type': 'application/x-www-form-urlencoded'
+        },
+        body: new URLSearchParams({
+          code,
+          client_id: this.githubClientId,
+          client_secret: this.githubClientSecret,
+          redirect_uri: `${baseUrl}/oauth/callback/github`
+        })
+      });
+      if (!tokenRes.ok || !tokenRes.data || typeof tokenRes.data !== 'object') {
+        return { ok: false, status: 502, error: 'Failed to exchange GitHub authorization code.' };
+      }
+      const tokenData = tokenRes.data;
+      if (!tokenData.access_token) {
+        return { ok: false, status: 400, error: 'GitHub did not return an access token.' };
+      }
+      const ghHeaders = {
+        Authorization: `Bearer ${tokenData.access_token}`,
+        Accept: 'application/vnd.github+json',
+        'User-Agent': 'SwitchConvo-MCP/2.1'
+      };
+      const userRes = await fetchUpstreamJson('https://api.github.com/user', { headers: ghHeaders });
+      if (!userRes.ok || !userRes.data || typeof userRes.data !== 'object') {
+        return { ok: false, status: 502, error: 'Failed to fetch GitHub user profile.' };
+      }
+      const profile = userRes.data;
+      providerSub = String(profile.id || '');
+      displayName = String(profile.name || profile.login || '').trim();
+
+      const emailsRes = await fetchUpstreamJson('https://api.github.com/user/emails', { headers: ghHeaders });
+      if (emailsRes.ok && Array.isArray(emailsRes.data)) {
+        const primary =
+          emailsRes.data.find((e) => e && e.verified && e.primary) ||
+          emailsRes.data.find((e) => e && e.verified);
+        if (primary && primary.email) {
+          verifiedEmail = String(primary.email).toLowerCase();
+        }
+      } else if (!emailsRes.ok && this.allowedEmails.size > 0) {
+        return { ok: false, status: 502, error: 'Failed to fetch verified GitHub email addresses.' };
+      }
+    } else {
+      return { ok: false, status: 400, error: 'Unsupported OAuth provider' };
+    }
+
+    if (!providerSub && !verifiedEmail) {
+      return { ok: false, status: 502, error: 'OAuth provider returned an incomplete user identity.' };
+    }
+
+    if (this.allowedEmails.size > 0) {
+      if (!verifiedEmail || !this.allowedEmails.has(verifiedEmail)) {
+        return { ok: false, status: 403, error: 'Your account email is not authorized for this SwitchConvo instance.' };
+      }
+    }
+
+    const userId = deriveAccountUserId(provider, providerSub, verifiedEmail);
+    const resolvedName = displayName || verifiedEmail || `${provider}:${providerSub}`;
+    const issued = this._issueAuthorizationRedirect({
+      clientId: pending.clientId,
+      redirectUri: pending.redirectUri,
+      state: pending.state,
+      scope: pending.scope,
+      codeChallenge: pending.codeChallenge,
+      codeChallengeMethod: pending.codeChallengeMethod,
+      resource: pending.resource,
+      userId,
+      displayName: resolvedName,
+      email: verifiedEmail,
+      provider
+    });
+
+    const redirectHost = extractRedirectHost(pending.redirectUri);
+    const setCookie = req
+      ? this.buildSessionCookieHeader(req, {
+          userId,
+          displayName: resolvedName,
+          email: verifiedEmail,
+          provider,
+          autoApprove: true,
+          trustedHosts: [redirectHost]
+        })
+      : null;
+
+    return { ...issued, setCookie };
+  }
+
+  _mintTokenPair({ userId, scope, clientId, resource, displayName = '', email = '', provider = 'oauth' }) {
+    const nowSec = Math.floor(Date.now() / 1000);
+    const accessJti = base64UrlEncode(crypto.randomBytes(12));
+    const refreshJti = base64UrlEncode(crypto.randomBytes(12));
+
+    const accessPayload = {
+      kind: 'access_token',
+      jti: accessJti,
+      sub: userId,
+      name: displayName || undefined,
+      email: email || undefined,
+      provider: provider || undefined,
+      scope: scope || 'mcp:tools mcp:prompts mcp:resources',
+      cid: clientId || '',
+      iat: nowSec,
+      exp: nowSec + this.accessTokenTtlSec
+    };
+    if (resource) accessPayload.aud = resource;
+
+    const refreshPayload = {
+      kind: 'refresh_token',
+      jti: refreshJti,
+      sub: userId,
+      name: displayName || undefined,
+      email: email || undefined,
+      provider: provider || undefined,
+      scope: scope || 'mcp:tools mcp:prompts mcp:resources',
+      cid: clientId || '',
+      aud: resource || '',
+      iat: nowSec,
+      exp: nowSec + this.refreshTokenTtlSec
+    };
+
+    const accessToken = this.signToken(accessPayload);
+    const refreshToken = 'brt_' + this.signToken(refreshPayload);
 
     return {
-      status: 200,
-      body: {
-        access_token: accessToken,
-        refresh_token: refreshToken,
-        token_type: 'Bearer',
-        expires_in: ACCESS_TOKEN_TTL_SEC,
-        scope
-      }
+      access_token: accessToken,
+      refresh_token: refreshToken,
+      token_type: 'Bearer',
+      expires_in: this.accessTokenTtlSec,
+      scope: accessPayload.scope
     };
   }
 
-  async exchangeCodeForToken(params) {
-    const grantType = params.get('grant_type');
-
-    if (grantType === 'refresh_token') {
-      const rawRefresh = params.get('refresh_token') || '';
-      const tokenStr = rawRefresh.startsWith('sref_') ? rawRefresh.slice(5) : '';
-      const record = tokenStr ? this.verifySignedToken(tokenStr) : null;
-      if (!record || record.kind !== 'refresh' || !record.sub) {
-        return { status: 400, body: { error: 'invalid_grant', error_description: 'Refresh token invalid or expired' } };
-      }
-
-      const currentVer = await this._getTokenVersion(record.sub);
-      if (Number(record.ver || 1) < currentVer) {
-        return { status: 400, body: { error: 'invalid_grant', error_description: 'Token has been revoked' } };
-      }
-
-      const fresh = await this._consumeJti(`ref:${record.jti}`, REFRESH_TOKEN_TTL_SEC);
-      if (!fresh) {
-        return { status: 400, body: { error: 'invalid_grant', error_description: 'Refresh token already used' } };
-      }
-
-      return await this._issueTokenPair(record.sub, record.scope || 'mcp:tools mcp:prompts');
-    }
-
-    if (grantType !== 'authorization_code') {
-      return { status: 400, body: { error: 'unsupported_grant_type' } };
-    }
-
+  _validateAuthCodeGrant(params, clientId) {
     const rawCode = params.get('code') || '';
     const redirectUri = params.get('redirect_uri') || '';
     const codeVerifier = params.get('code_verifier') || '';
+    const requestedResource = params.get('resource') || '';
 
-    const tokenStr = rawCode.startsWith('scode_') ? rawCode.slice(6) : '';
+    const tokenStr = rawCode.startsWith('bcode_') ? rawCode.slice(6) : '';
     const record = tokenStr ? this.verifySignedToken(tokenStr) : null;
 
     if (!record || record.kind !== 'auth_code') {
-      return { status: 400, body: { error: 'invalid_grant', error_description: 'Code invalid or expired' } };
+      return { ok: false, status: 400, body: { error: 'invalid_grant', error_description: 'Code invalid or expired' } };
     }
 
-    const fresh = await this._consumeJti(record.jti, CODE_TTL_SEC);
-    if (!fresh) {
-      return { status: 400, body: { error: 'invalid_grant', error_description: 'Authorization code already used' } };
+    if (record.jti && this.usedCodes.has(record.jti)) {
+      return { ok: false, status: 400, body: { error: 'invalid_grant', error_description: 'Authorization code already used' } };
     }
 
     if (record.redirectUri && redirectUri && record.redirectUri !== redirectUri) {
-      return { status: 400, body: { error: 'invalid_grant', error_description: 'redirect_uri mismatch' } };
+      return { ok: false, status: 400, body: { error: 'invalid_grant', error_description: 'redirect_uri mismatch' } };
+    }
+
+    if (record.clientId && clientId && record.clientId !== clientId) {
+      return { ok: false, status: 400, body: { error: 'invalid_grant', error_description: 'client_id mismatch' } };
     }
 
     if (record.codeChallenge) {
       if (record.codeChallengeMethod && record.codeChallengeMethod !== 'S256') {
-        return { status: 400, body: { error: 'invalid_request', error_description: 'Only S256 PKCE supported' } };
+        return { ok: false, status: 400, body: { error: 'invalid_request', error_description: 'Only S256 PKCE supported' } };
+      }
+      if (!codeVerifier) {
+        return { ok: false, status: 400, body: { error: 'invalid_request', error_description: 'Missing code_verifier' } };
       }
       const computed = base64UrlEncode(crypto.createHash('sha256').update(codeVerifier).digest());
       if (!timingSafeEqualStr(computed, record.codeChallenge)) {
-        return { status: 400, body: { error: 'invalid_grant', error_description: 'PKCE verification failed' } };
+        return { ok: false, status: 400, body: { error: 'invalid_grant', error_description: 'PKCE verification failed' } };
       }
     }
 
-    return await this._issueTokenPair(record.userId, record.scope || 'mcp:tools mcp:prompts');
+    return { ok: true, record, requestedResource };
+  }
+
+  _validateRefreshTokenGrant(params, clientId) {
+    const rawRefresh = params.get('refresh_token') || '';
+    const tokenStr = rawRefresh.startsWith('brt_') ? rawRefresh.slice(4) : rawRefresh;
+    const record = tokenStr ? this.verifySignedToken(tokenStr) : null;
+
+    if (!record || record.kind !== 'refresh_token' || !record.sub) {
+      return { ok: false, status: 400, body: { error: 'invalid_grant', error_description: 'Invalid or expired refresh_token' } };
+    }
+    if (record.jti && this._isLocallyRevoked(record.jti)) {
+      return { ok: false, status: 400, body: { error: 'invalid_grant', error_description: 'Refresh token already rotated or revoked' } };
+    }
+    if (record.cid && clientId && record.cid !== clientId) {
+      return { ok: false, status: 400, body: { error: 'invalid_grant', error_description: 'client_id mismatch' } };
+    }
+    return { ok: true, record };
+  }
+
+  exchangeCodeForToken(rawParams, req) {
+    const params = rawParams instanceof URLSearchParams ? rawParams : new URLSearchParams(rawParams || {});
+    const grantType = params.get('grant_type');
+    const { clientId } = this._extractClientCredentials(req, params);
+    this._pruneLocalMaps();
+
+    if (grantType === 'authorization_code') {
+      const check = this._validateAuthCodeGrant(params, clientId);
+      if (!check.ok) return { status: check.status, body: check.body };
+
+      const { record, requestedResource } = check;
+      if (record.jti) {
+        this.usedCodes.set(record.jti, (record.exp || 0) * 1000);
+      }
+
+      const body = this._mintTokenPair({
+        userId: record.userId,
+        displayName: record.name || '',
+        email: record.email || '',
+        provider: record.provider || 'oauth',
+        scope: record.scope,
+        clientId: record.clientId || clientId,
+        resource: requestedResource || record.resource || ''
+      });
+      return { status: 200, body, consumedCodeJti: record.jti, consumedExp: record.exp };
+    }
+
+    if (grantType === 'refresh_token') {
+      const check = this._validateRefreshTokenGrant(params, clientId);
+      if (!check.ok) return { status: check.status, body: check.body };
+
+      const { record } = check;
+      if (record.jti) {
+        this.revokedJtis.set(record.jti, (record.exp || 0) * 1000);
+      }
+
+      const body = this._mintTokenPair({
+        userId: record.sub,
+        displayName: record.name || '',
+        email: record.email || '',
+        provider: record.provider || 'oauth',
+        scope: params.get('scope') || record.scope,
+        clientId: record.cid || clientId,
+        resource: params.get('resource') || record.aud || ''
+      });
+      return { status: 200, body, rotatedRefreshJti: record.jti, rotatedExp: record.exp };
+    }
+
+    return { status: 400, body: { error: 'unsupported_grant_type' } };
+  }
+
+  async exchangeTokenAsync(rawParams, req) {
+    const params = rawParams instanceof URLSearchParams ? rawParams : new URLSearchParams(rawParams || {});
+    const grantType = params.get('grant_type');
+    const { clientId } = this._extractClientCredentials(req, params);
+    this._pruneLocalMaps();
+
+    if (grantType === 'authorization_code') {
+      const check = this._validateAuthCodeGrant(params, clientId);
+      if (!check.ok) return { status: check.status, body: check.body };
+
+      const { record, requestedResource } = check;
+      if (record.jti && this.store && typeof this.store.consumeOnce === 'function') {
+        const fresh = await this.store.consumeOnce(`code:${record.jti}`, CODE_TTL_SEC);
+        if (!fresh) {
+          return { status: 400, body: { error: 'invalid_grant', error_description: 'Authorization code already used' } };
+        }
+      }
+      if (record.jti) {
+        this.usedCodes.set(record.jti, (record.exp || 0) * 1000);
+      }
+
+      const body = this._mintTokenPair({
+        userId: record.userId,
+        displayName: record.name || '',
+        email: record.email || '',
+        provider: record.provider || 'oauth',
+        scope: record.scope,
+        clientId: record.clientId || clientId,
+        resource: requestedResource || record.resource || ''
+      });
+      return { status: 200, body };
+    }
+
+    if (grantType === 'refresh_token') {
+      const check = this._validateRefreshTokenGrant(params, clientId);
+      if (!check.ok) return { status: check.status, body: check.body };
+
+      const { record } = check;
+      const ttlSec = Math.max(
+        60,
+        (record.exp || Math.floor(Date.now() / 1000) + 3600) - Math.floor(Date.now() / 1000)
+      );
+
+      if (record.jti && this.store) {
+        if (typeof this.store.isTokenRevoked === 'function' && (await this.store.isTokenRevoked(record.jti))) {
+          return { status: 400, body: { error: 'invalid_grant', error_description: 'Refresh token already rotated or revoked' } };
+        }
+        if (typeof this.store.consumeOnce === 'function') {
+          const claimed = await this.store.consumeOnce(`rt:${record.jti}`, ttlSec);
+          if (!claimed) {
+            return { status: 400, body: { error: 'invalid_grant', error_description: 'Refresh token already rotated or revoked' } };
+          }
+        }
+        if (typeof this.store.revokeTokenId === 'function') {
+          await this.store.revokeTokenId(record.jti, ttlSec);
+        }
+      }
+
+      if (record.jti) {
+        this.revokedJtis.set(record.jti, (record.exp || 0) * 1000);
+      }
+
+      const body = this._mintTokenPair({
+        userId: record.sub,
+        displayName: record.name || '',
+        email: record.email || '',
+        provider: record.provider || 'oauth',
+        scope: params.get('scope') || record.scope,
+        clientId: record.cid || clientId,
+        resource: params.get('resource') || record.aud || ''
+      });
+      return { status: 200, body };
+    }
+
+    return { status: 400, body: { error: 'unsupported_grant_type' } };
+  }
+
+  async revokeToken(rawParams) {
+    const params = rawParams instanceof URLSearchParams ? rawParams : new URLSearchParams(rawParams || {});
+    const raw = params.get('token') || '';
+    if (!raw) return { status: 200, body: { ok: true } };
+
+    const stripped = raw.startsWith('brt_') ? raw.slice(4) : raw;
+    const claims = this.verifySignedToken(stripped);
+    if (claims && claims.jti) {
+      const expMs = (claims.exp || Math.floor(Date.now() / 1000) + 86400) * 1000;
+      this.revokedJtis.set(claims.jti, expMs);
+      if (this.store && typeof this.store.revokeTokenId === 'function') {
+        const ttlSec = Math.max(60, Math.ceil((expMs - Date.now()) / 1000));
+        await this.store.revokeTokenId(claims.jti, ttlSec);
+      }
+    }
+    return { status: 200, body: { ok: true } };
+  }
+
+  mintPersonalAccessToken({ pin, workspace = '' }) {
+    if (!this.pin) {
+      return {
+        status: 403,
+        body: { error: 'pin_not_configured', message: 'Set SWITCHCONVO_PIN on the server to mint personal access tokens.' }
+      };
+    }
+    if (!timingSafeEqualStr(String(pin || ''), this.pin)) {
+      return { status: 403, body: { error: 'invalid_pin', message: 'Invalid SWITCHCONVO_PIN.' } };
+    }
+    const nowSec = Math.floor(Date.now() / 1000);
+    const identity = resolveUserIdentity(workspace);
+    const token = this.signToken({
+      kind: 'personal_token',
+      jti: base64UrlEncode(crypto.randomBytes(12)),
+      sub: identity.userId,
+      name: identity.displayName || undefined,
+      email: identity.email || undefined,
+      provider: identity.provider,
+      scope: SUPPORTED_SCOPES.join(' '),
+      iat: nowSec,
+      exp: nowSec + PERSONAL_TOKEN_TTL_SEC
+    });
+    return {
+      status: 200,
+      body: {
+        access_token: token,
+        token_type: 'Bearer',
+        expires_in: PERSONAL_TOKEN_TTL_SEC,
+        workspace: identity.userId
+      }
+    };
   }
 }
 
 module.exports = {
   AuthManager,
+  SlidingWindowRateLimiter,
   base64UrlEncode,
-  escapeHtml,
-  ACCESS_TOKEN_TTL_SEC,
-  REFRESH_TOKEN_TTL_SEC,
-  DEFAULT_MAX_USERS
+  isSafeRedirectUri,
+  deriveAccountUserId,
+  sanitizeWorkspaceUserId,
+  resolveUserIdentity,
+  SESSION_COOKIE_NAME
 };
