@@ -242,9 +242,38 @@ function hasAnyHandoffContent(input) {
   return false;
 }
 
-async function executeTool(store, userId, name, args = {}) {
+async function executeTool(store, userId, name, rawArgs = {}) {
+  const args = rawArgs && typeof rawArgs === 'object' && !Array.isArray(rawArgs) ? rawArgs : {};
   switch (name) {
     case 'grab_conversation': {
+      const arrayFields = ['messages', 'artifacts', 'decisions', 'tags'];
+      for (const field of arrayFields) {
+        if (args[field] !== undefined && !Array.isArray(args[field])) {
+          return {
+            isError: true,
+            content: [{ type: 'text', text: `Invalid "${field}" parameter: expected an array.` }]
+          };
+        }
+      }
+
+      if (args.mode !== undefined && args.mode !== 'overwrite' && args.mode !== 'append') {
+        return {
+          isError: true,
+          content: [{ type: 'text', text: 'Invalid "mode" parameter: expected "overwrite" or "append".' }]
+        };
+      }
+
+      const rawTtl = args.ttl_hours !== undefined ? args.ttl_hours : args.ttlHours;
+      if (rawTtl !== undefined && rawTtl !== null && rawTtl !== '') {
+        const ttlNum = Number(rawTtl);
+        if (!Number.isFinite(ttlNum) || ttlNum <= 0) {
+          return {
+            isError: true,
+            content: [{ type: 'text', text: 'Invalid "ttl_hours" parameter: expected a positive number.' }]
+          };
+        }
+      }
+
       const normalizedInput = {
         sourcePlatform: args.source_ai || args.sourcePlatform,
         title: args.title,
@@ -272,7 +301,7 @@ async function executeTool(store, userId, name, args = {}) {
       const mode = args.mode === 'append' ? 'append' : 'overwrite';
       const saved = await store.saveSlot(userId, normalizedInput, {
         mode,
-        ttlHours: args.ttl_hours !== undefined ? args.ttl_hours : args.ttlHours
+        ttlHours: rawTtl
       });
 
       const estimatedTokens = Core.estimateTokens(
@@ -306,7 +335,23 @@ async function executeTool(store, userId, name, args = {}) {
     }
 
     case 'continue_conversation': {
+      const rawMaxTurns = args.max_turns !== undefined ? args.max_turns : args.maxTurns;
+      if (rawMaxTurns !== undefined && rawMaxTurns !== null && (!Number.isFinite(Number(rawMaxTurns)) || Number(rawMaxTurns) <= 0)) {
+        return {
+          isError: true,
+          content: [{ type: 'text', text: 'Invalid "max_turns" parameter: expected a positive number.' }]
+        };
+      }
+      const rawMaxTokens = args.max_tokens !== undefined ? args.max_tokens : args.maxTokens;
+      if (rawMaxTokens !== undefined && rawMaxTokens !== null && (!Number.isFinite(Number(rawMaxTokens)) || Number(rawMaxTokens) <= 0)) {
+        return {
+          isError: true,
+          content: [{ type: 'text', text: 'Invalid "max_tokens" parameter: expected a positive number.' }]
+        };
+      }
+
       const consume = args.consume === true;
+      const includeArtifacts = args.include_artifacts !== undefined ? args.include_artifacts : args.includeArtifacts;
       const record =
         consume && typeof store.getAndConsumeSlot === 'function'
           ? await store.getAndConsumeSlot(userId, args.slot)
@@ -327,10 +372,25 @@ async function executeTool(store, userId, name, args = {}) {
 
       const promptText = Core.buildContinuationPrompt(record, {
         targetPlatform: args.target_ai || args.targetPlatform,
-        maxTurns: args.max_turns || args.maxTurns,
-        maxTokens: args.max_tokens || args.maxTokens,
-        includeArtifacts: args.include_artifacts !== undefined ? args.include_artifacts : args.includeArtifacts
+        maxTurns: rawMaxTurns,
+        maxTokens: rawMaxTokens,
+        includeArtifacts
       });
+
+      if (!promptText) {
+        return {
+          isError: true,
+          content: [
+            {
+              type: 'text',
+              text:
+                includeArtifacts === false
+                  ? `Slot "${record.slot}" only contains artifacts and has no messages or active state. Retry with include_artifacts: true.`
+                  : `Slot "${record.slot}" has no renderable continuation content.`
+            }
+          ]
+        };
+      }
 
       if (consume && typeof store.getAndConsumeSlot !== 'function') {
         await store.dropSlot(userId, record.slot);
@@ -444,7 +504,8 @@ async function executeTool(store, userId, name, args = {}) {
   }
 }
 
-function getPromptMessages(name, args = {}) {
+function getPromptMessages(name, rawArgs = {}) {
+  const args = rawArgs && typeof rawArgs === 'object' && !Array.isArray(rawArgs) ? rawArgs : {};
   const slot = Core.sanitizeSlotName(args.slot);
   if (name === 'grab') {
     return {

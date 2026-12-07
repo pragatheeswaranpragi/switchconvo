@@ -1,59 +1,97 @@
 import React, { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { ArrowRight, Check, Code2, Lock } from 'lucide-react';
+import {
+  ArrowDown,
+  ArrowRight,
+  Check,
+  Code2,
+  Globe,
+  Laptop,
+  Lock,
+  MessageSquare,
+  Terminal
+} from 'lucide-react';
 import GridContainer from '../GridContainer';
 import { BrandIcon } from '../BrandLogos';
 import CopyButton from '../CopyButton';
-import { ENDPOINT_URL, PROTOCOL_VERSION } from '../../data/switchconvoData';
+import { ENDPOINT_URL } from '../../data/switchconvoData';
 
 const EASE = [0.22, 1, 0.36, 1];
 const SPRING = { type: 'spring', stiffness: 380, damping: 32 };
 
 const LIVE_ROUTES = [
   {
-    id: 'cc2agy',
+    id: 'cli-ide',
+    tag: 'CLI → IDE',
     from: 'Claude Code',
+    fromType: 'CLI',
     to: 'Antigravity',
+    toType: 'IDE',
     slot: 'stripe-fix',
     artifact: 'routes/webhook.js',
     turns: 6,
-    tokens: '2,420',
-    saved: '93%'
+    decisions: 2
   },
   {
-    id: 'agy2oc',
+    id: 'ide-cli',
+    tag: 'IDE → CLI',
     from: 'Antigravity',
+    fromType: 'IDE',
     to: 'OpenCode',
-    slot: 'oauth-v2',
+    toType: 'CLI',
+    slot: 'oauth-flow',
     artifact: 'server/auth.js',
     turns: 8,
-    tokens: '2,850',
-    saved: '94%'
+    decisions: 3
   },
   {
-    id: 'oc2cc',
-    from: 'OpenCode',
-    to: 'Claude Code',
+    id: 'chat-ide',
+    tag: 'AI Chat → IDE',
+    from: 'Claude',
+    fromType: 'AI Chat',
+    to: 'Cursor',
+    toType: 'IDE',
     slot: 'redis-kv',
-    artifact: 'lib/idempotency.js',
+    artifact: 'lib/cache.js',
     turns: 5,
-    tokens: '1,910',
-    saved: '92%'
+    decisions: 2
   },
   {
-    id: 'cc2g',
-    from: 'Claude Code',
+    id: 'cli-web',
+    tag: 'CLI → Web App',
+    from: 'OpenCode',
+    fromType: 'CLI',
     to: 'Gemini',
-    slot: 'api-edge',
+    toType: 'Web App',
+    slot: 'api-schema',
     artifact: 'schema.sql',
     turns: 7,
-    tokens: '2,640',
-    saved: '93%'
+    decisions: 2
   }
 ];
 
-const PRIMARY_AGENTS = ['Claude Code', 'Antigravity', 'OpenCode'];
-const SECONDARY_AGENTS = ['Cursor', 'Claude', 'Gemini', 'ChatGPT'];
+const SURFACE_CARDS = [
+  {
+    title: 'IDEs',
+    icon: Laptop,
+    tools: 'Antigravity, Cursor'
+  },
+  {
+    title: 'CLI',
+    icon: Terminal,
+    tools: 'Claude Code, OpenCode'
+  },
+  {
+    title: 'Web Apps',
+    icon: Globe,
+    tools: 'Claude Web, Gemini Web'
+  },
+  {
+    title: 'AI Chats',
+    icon: MessageSquare,
+    tools: 'Claude, Gemini, ChatGPT'
+  }
+];
 
 export default function VisualHero({ health, onNavigate }) {
   const [routeIdx, setRouteIdx] = useState(0);
@@ -61,238 +99,235 @@ export default function VisualHero({ health, onNavigate }) {
   const isHealthy = health?.ok !== false;
 
   return (
-    <section id="overview" className="pt-14 pb-20 sm:pt-20 sm:pb-24">
-      <GridContainer>
-        <div className="space-y-10">
-          {/* Open Editorial Header */}
+    <section
+      id="overview"
+      className="relative overflow-hidden border-b border-black/[0.08] bg-arch-grid pt-12 pb-16 sm:pt-16 sm:pb-24"
+    >
+      {/* Soft architectural fade over grid */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 bg-gradient-to-b from-[#FAFAF9]/40 via-[#FAFAF9]/80 to-[#FAFAF9]"
+      />
+
+      <GridContainer className="relative z-10">
+        <div className="grid grid-cols-1 gap-10 lg:grid-cols-12 lg:items-center lg:gap-12">
+          {/* LEFT COLUMN (7 cols): Clear Editorial Message + 4-Surface Grid */}
           <motion.div
             initial={{ opacity: 0, y: 14 }}
             animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.55, ease: EASE }}
-            className="space-y-5 max-w-4xl"
+            transition={{ duration: 0.5, ease: EASE }}
+            className="lg:col-span-7 space-y-7"
           >
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs font-medium text-[#6E6E73]">
-              <span className="inline-flex items-center gap-2 text-[#1D1D1F]">
-                <span className="h-1.5 w-1.5 rounded-full bg-[#1D1D1F]" />
-                {isHealthy ? 'Cloud Run Live' : 'SwitchConvo v2.1'}
+            {/* Status Pill */}
+            <div className="inline-flex flex-wrap items-center gap-2 rounded-full border border-black/[0.08] bg-white px-3.5 py-1.5 text-xs font-medium text-[#52525B] shadow-[0_1px_2px_rgba(0,0,0,0.03)]">
+              <span className="h-2 w-2 rounded-full bg-[#059669]" />
+              <span className="text-[#111111]">
+                {isHealthy ? 'MCP Server Online' : 'SwitchConvo MCP'}
               </span>
               <span className="text-black/20">·</span>
-              <span className="font-mono">MCP {PROTOCOL_VERSION}</span>
+              <span>Streamable HTTP</span>
               <span className="text-black/20">·</span>
               <span>OAuth 2.1 + AES-256-GCM</span>
-              <span className="text-black/20">·</span>
-              <span>0 Backend Deps</span>
             </div>
 
-            <h1 className="text-4xl sm:text-5xl lg:text-[56px] font-semibold tracking-[-0.035em] text-[#1D1D1F] leading-[1.06]">
-              Switch coding agents mid-sprint.
-              <br />
-              <span className="text-[#86868B]">Cut handoff tokens by 93%.</span>
-            </h1>
-
-            <p className="text-base sm:text-[19px] leading-relaxed text-[#6E6E73] max-w-3xl">
-              Built for <span className="font-medium text-[#1D1D1F]">Claude Code</span>,{' '}
-              <span className="font-medium text-[#1D1D1F]">Antigravity</span>, and{' '}
-              <span className="font-medium text-[#1D1D1F]">OpenCode</span>. Carry only the active
-              thread, verbatim code files, and agreed decisions — with zero global memory bleed and
-              18ms encrypted Redis sync.
-            </p>
-          </motion.div>
-
-          {/* Clean Borderless Agent Row */}
-          <motion.div
-            initial={{ opacity: 0, y: 10 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.5, delay: 0.08, ease: EASE }}
-            className="flex flex-wrap items-center gap-x-6 gap-y-2.5 text-sm"
-          >
-            {PRIMARY_AGENTS.map((name) => (
-              <span
-                key={name}
-                className="inline-flex items-center gap-2 font-semibold text-[#1D1D1F]"
-              >
-                <BrandIcon name={name} className="h-4 w-4" />
-                <span>{name}</span>
-              </span>
-            ))}
-            <span className="hidden sm:inline-block h-4 w-px bg-black/12" />
-            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-[#86868B]">
-              {SECONDARY_AGENTS.map((name) => (
-                <span key={name} className="inline-flex items-center gap-1.5">
-                  <BrandIcon name={name} className="h-3.5 w-3.5 opacity-65 grayscale" />
-                  <span>{name}</span>
-                </span>
-              ))}
-            </div>
-          </motion.div>
-
-          {/* Primary Actions + Endpoint */}
-          <motion.div
-            initial={{ opacity: 0, y: 10 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.5, delay: 0.14, ease: EASE }}
-            className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between pt-1"
-          >
-            <div className="flex flex-wrap items-center gap-4">
-              <motion.a
-                href="/docs#install"
-                onClick={(e) => {
-                  if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
-                  e.preventDefault();
-                  onNavigate('/docs', 'install');
-                }}
-                whileHover={{ y: -1 }}
-                whileTap={{ scale: 0.985 }}
-                transition={SPRING}
-                className="inline-flex items-center gap-2 rounded-full bg-[#1D1D1F] hover:bg-[#333336] px-6 py-2.5 text-sm font-medium text-white transition-colors"
-              >
-                <span>Connect in 30s</span>
-                <ArrowRight className="h-4 w-4" />
-              </motion.a>
-
-              <motion.button
-                type="button"
-                onClick={() => onNavigate('/', 'token-performance')}
-                whileHover={{ x: 2 }}
-                transition={SPRING}
-                className="inline-flex items-center gap-1.5 py-2.5 text-sm font-medium text-[#1D1D1F] hover:text-[#007AFF] transition-colors"
-              >
-                <span>See Token Math</span>
-                <ArrowRight className="h-3.5 w-3.5" />
-              </motion.button>
+            {/* Headline & Subtext */}
+            <div className="space-y-4">
+              <h1 className="text-4xl sm:text-5xl lg:text-[52px] font-semibold tracking-[-0.035em] text-[#111111] leading-[1.08]">
+                Continue any AI conversation across tools.
+              </h1>
+              <p className="text-lg sm:text-[19px] font-medium text-[#2563EB] tracking-[-0.015em]">
+                One MCP server that works across IDEs, CLI, web apps, and AI chats.
+              </p>
+              <p className="text-base leading-relaxed text-[#52525B] max-w-2xl">
+                Save your current chat—including its recent messages, code files, and key
+                decisions—and pick it up in another tool without copy-pasting or pulling in
+                unrelated history.
+              </p>
             </div>
 
-            <div className="flex items-center justify-between gap-3 rounded-xl bg-white border border-black/[0.08] px-3.5 py-2 max-w-full transition-shadow hover:shadow-[0_4px_16px_rgba(0,0,0,0.05)]">
-              <code className="truncate font-mono text-xs text-[#1D1D1F]">{ENDPOINT_URL}</code>
-              <CopyButton
-                text={ENDPOINT_URL}
-                label="Copy"
-                copiedLabel="Copied"
-                className="py-1 px-2.5 text-[11px] shrink-0"
-              />
+            {/* Actions + Endpoint Bar */}
+            <div className="space-y-3 pt-1">
+              <div className="flex flex-wrap items-center gap-3">
+                <motion.a
+                  href="/docs#install"
+                  onClick={(e) => {
+                    if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+                    e.preventDefault();
+                    onNavigate('/docs', 'install');
+                  }}
+                  whileHover={{ y: -1 }}
+                  whileTap={{ scale: 0.985 }}
+                  transition={SPRING}
+                  className="inline-flex items-center gap-2 rounded-xl bg-[#111111] hover:bg-[#27272A] px-5 py-3 text-sm font-medium text-white transition-colors"
+                >
+                  <span>Open Setup Guide</span>
+                  <ArrowRight className="h-4 w-4" />
+                </motion.a>
+
+                <button
+                  type="button"
+                  onClick={() => onNavigate('/', 'how-it-works')}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-black/[0.10] bg-white hover:border-black/[0.2] px-5 py-3 text-sm font-medium text-[#111111] transition-colors"
+                >
+                  <span>See How It Works</span>
+                </button>
+              </div>
+
+              <div className="flex items-center justify-between gap-3 rounded-xl border border-black/[0.08] bg-white px-3.5 py-2.5 max-w-xl shadow-[0_1px_2px_rgba(0,0,0,0.03)]">
+                <div className="min-w-0 flex items-center gap-2">
+                  <span className="rounded bg-[#2563EB]/10 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-[#2563EB] shrink-0">
+                    MCP
+                  </span>
+                  <code className="truncate font-mono text-xs text-[#111111]">{ENDPOINT_URL}</code>
+                </div>
+                <CopyButton
+                  text={ENDPOINT_URL}
+                  label="Copy"
+                  copiedLabel="Copied"
+                  className="py-1 px-2.5 text-[11px] shrink-0"
+                />
+              </div>
+            </div>
+
+            {/* 4-Surface Capability Matrix */}
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 pt-2">
+              {SURFACE_CARDS.map((item) => {
+                const Icon = item.icon;
+                return (
+                  <div
+                    key={item.title}
+                    className="rounded-xl border border-black/[0.08] bg-white/90 p-3 space-y-1.5"
+                  >
+                    <div className="flex items-center gap-1.5 text-xs font-semibold text-[#111111]">
+                      <Icon className="h-3.5 w-3.5 text-[#2563EB]" />
+                      <span>{item.title}</span>
+                    </div>
+                    <div className="text-[11px] leading-snug text-[#71717A]">{item.tools}</div>
+                  </div>
+                );
+              })}
             </div>
           </motion.div>
 
-          {/* Authentic Monochrome macOS Window — Live Handoff Preview */}
+          {/* RIGHT COLUMN (5 cols): Interactive Vertical Handoff Flow */}
           <motion.div
             initial={{ opacity: 0, y: 16 }}
             animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.6, delay: 0.2, ease: EASE }}
-            className="rounded-2xl bg-white border border-black/[0.08] shadow-[0_14px_40px_rgba(0,0,0,0.045)] overflow-hidden"
+            transition={{ duration: 0.55, delay: 0.1, ease: EASE }}
+            className="lg:col-span-5"
           >
-            {/* Titlebar */}
-            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-black/[0.06] bg-[#F5F5F7]/75 px-5 py-3">
-              <div className="flex items-center gap-1.5" aria-hidden="true">
-                <span className="h-2.5 w-2.5 rounded-full bg-black/15" />
-                <span className="h-2.5 w-2.5 rounded-full bg-black/15" />
-                <span className="h-2.5 w-2.5 rounded-full bg-black/15" />
+            <div className="rounded-2xl border border-black/[0.12] bg-[#111215] bg-dark-grid p-5 sm:p-6 text-white shadow-[0_24px_60px_rgba(17,17,17,0.14)] space-y-5">
+              {/* Top Route Switcher Pills */}
+              <div className="flex items-center justify-between gap-2 border-b border-white/[0.08] pb-4">
+                <div className="flex flex-wrap gap-1.5">
+                  {LIVE_ROUTES.map((item, i) => {
+                    const active = routeIdx === i;
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        onClick={() => setRouteIdx(i)}
+                        className={`rounded-lg px-2.5 py-1 text-[11px] font-medium transition-colors ${
+                          active
+                            ? 'bg-white text-[#111111]'
+                            : 'bg-white/[0.06] text-[#A1A1AA] hover:text-white'
+                        }`}
+                      >
+                        {item.tag}
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
 
-              {/* Sliding macOS Segmented Route Switcher */}
-              <div className="flex flex-wrap items-center gap-0.5 rounded-lg bg-black/[0.045] p-0.5">
-                {LIVE_ROUTES.map((item, i) => {
-                  const active = routeIdx === i;
-                  return (
-                    <button
-                      key={item.id}
-                      type="button"
-                      onClick={() => setRouteIdx(i)}
-                      className={`relative inline-flex items-center gap-1.5 rounded-md px-3 py-1 text-xs font-medium transition-colors ${
-                        active ? 'text-[#1D1D1F]' : 'text-[#6E6E73] hover:text-[#1D1D1F]'
-                      }`}
-                    >
-                      {active && (
-                        <motion.span
-                          layoutId="hero-route-slider"
-                          transition={SPRING}
-                          className="absolute inset-0 rounded-md bg-white shadow-[0_1px_3px_rgba(0,0,0,0.08)]"
-                        />
-                      )}
-                      <span className="relative z-10 inline-flex items-center gap-1.5">
-                        <BrandIcon name={item.from} className="h-3.5 w-3.5" />
-                        <span>{item.from}</span>
-                        <span className="text-[#86868B]">→</span>
-                        <BrandIcon name={item.to} className="h-3.5 w-3.5" />
-                        <span>{item.to}</span>
+              {/* Animated Vertical Flow */}
+              <AnimatePresence mode="wait">
+                <motion.div
+                  key={route.id}
+                  initial={{ opacity: 0, y: 6 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: -6 }}
+                  transition={{ duration: 0.22, ease: EASE }}
+                  className="space-y-3"
+                >
+                  {/* Step 1: Source Tool */}
+                  <div className="rounded-xl border border-white/[0.10] bg-[#18191D] p-4 space-y-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="inline-flex items-center gap-2 text-sm font-semibold">
+                        <BrandIcon name={route.from} className="h-4 w-4" />
+                        <span>{route.from}</span>
+                        <span className="rounded bg-white/[0.08] px-1.5 py-0.5 text-[10px] font-medium text-[#A1A1AA]">
+                          {route.fromType}
+                        </span>
+                      </div>
+                      <span className="font-mono text-[10px] text-[#71717A]">grab_conversation</span>
+                    </div>
+
+                    <div className="rounded-lg bg-black/50 border border-white/[0.06] px-3 py-2.5 font-mono text-xs text-[#E4E4E7]">
+                      <span className="text-[#71717A]">$ </span>convo grab this as{' '}
+                      <span className="text-[#60A5FA]">{route.slot}</span>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2 font-mono text-[11px] text-[#A1A1AA]">
+                      <span className="rounded bg-white/[0.06] px-2 py-0.5">
+                        {route.turns} turns
                       </span>
-                    </button>
-                  );
-                })}
-              </div>
+                      <span className="rounded bg-white/[0.06] px-2 py-0.5 text-white">
+                        {route.artifact}
+                      </span>
+                      <span className="rounded bg-white/[0.06] px-2 py-0.5">
+                        {route.decisions} decisions
+                      </span>
+                    </div>
+                  </div>
 
-              <span className="inline-flex items-center gap-1.5 font-mono text-[11px] text-[#6E6E73]">
-                <Lock className="h-3 w-3" />
-                slot:{route.slot}
-              </span>
+                  {/* Vault Connector */}
+                  <div className="flex items-center justify-center gap-2.5 py-0.5">
+                    <div className="h-px flex-1 bg-white/[0.08]" />
+                    <div className="inline-flex items-center gap-1.5 rounded-full border border-[#059669]/30 bg-[#059669]/15 px-3 py-1 font-mono text-[11px] text-[#6EE7B7]">
+                      <Lock className="h-3 w-3" />
+                      <span>slot:{route.slot}</span>
+                      <ArrowDown className="h-3 w-3" />
+                    </div>
+                    <div className="h-px flex-1 bg-white/[0.08]" />
+                  </div>
+
+                  {/* Step 2: Target Tool */}
+                  <div className="rounded-xl border border-[#2563EB]/35 bg-[#161B26] p-4 space-y-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="inline-flex items-center gap-2 text-sm font-semibold">
+                        <BrandIcon name={route.to} className="h-4 w-4" />
+                        <span>{route.to}</span>
+                        <span className="rounded bg-white/[0.08] px-1.5 py-0.5 text-[10px] font-medium text-[#A1A1AA]">
+                          {route.toType}
+                        </span>
+                      </div>
+                      <span className="font-mono text-[10px] text-[#93C5FD]">
+                        continue_conversation
+                      </span>
+                    </div>
+
+                    <div className="rounded-lg bg-black/50 border border-white/[0.08] px-3 py-2.5 font-mono text-xs text-white flex items-center justify-between gap-2">
+                      <span className="truncate">
+                        <span className="text-[#71717A]">&gt; </span>convo continue{' '}
+                        <span className="text-[#60A5FA]">{route.slot}</span>
+                      </span>
+                      <span className="inline-flex items-center gap-1 text-[11px] text-[#6EE7B7] shrink-0">
+                        <Check className="h-3.5 w-3.5" /> Loaded
+                      </span>
+                    </div>
+
+                    <div className="flex items-center justify-between font-mono text-[11px] text-[#A1A1AA]">
+                      <span className="inline-flex items-center gap-1.5 text-[#E4E4E7]">
+                        <Code2 className="h-3.5 w-3.5 text-[#60A5FA]" />
+                        {route.artifact} attached
+                      </span>
+                      <span>Active thread only</span>
+                    </div>
+                  </div>
+                </motion.div>
+              </AnimatePresence>
             </div>
-
-            {/* Smooth Cross-Fading 2-Column Split */}
-            <AnimatePresence mode="wait">
-              <motion.div
-                key={route.id}
-                initial={{ opacity: 0, y: 6 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: -6 }}
-                transition={{ duration: 0.25, ease: EASE }}
-                className="grid grid-cols-1 md:grid-cols-2 divide-y md:divide-y-0 md:divide-x divide-black/[0.06]"
-              >
-                {/* Left: Grab */}
-                <div className="p-6 sm:p-7 space-y-4">
-                  <div className="flex items-center justify-between">
-                    <span className="inline-flex items-center gap-2 text-sm font-semibold text-[#1D1D1F]">
-                      <BrandIcon name={route.from} className="h-4 w-4" />
-                      <span>1. Grab in {route.from}</span>
-                    </span>
-                    <span className="font-mono text-[11px] text-[#86868B]">grab_conversation</span>
-                  </div>
-
-                  <div className="rounded-xl bg-[#1D1D1F] px-4 py-3 font-mono text-xs text-[#F5F5F7]">
-                    <span className="text-[#86868B]">$ </span>
-                    convo grab this as <span className="text-white underline decoration-white/30">{route.slot}</span>
-                  </div>
-
-                  <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs font-mono text-[#6E6E73]">
-                    <span>{route.turns} scoped turns</span>
-                    <span className="text-black/20">·</span>
-                    <span className="text-[#1D1D1F]">{route.artifact}</span>
-                    <span className="text-black/20">·</span>
-                    <span>2 decisions</span>
-                  </div>
-                </div>
-
-                {/* Right: Continue */}
-                <div className="p-6 sm:p-7 space-y-4 bg-[#FAFAFC]">
-                  <div className="flex items-center justify-between">
-                    <span className="inline-flex items-center gap-2 text-sm font-semibold text-[#1D1D1F]">
-                      <BrandIcon name={route.to} className="h-4 w-4" />
-                      <span>2. Continue in {route.to}</span>
-                    </span>
-                    <span className="font-mono text-xs font-semibold text-[#1D1D1F]">
-                      {route.tokens} tok{' '}
-                      <span className="text-[#007AFF]">({route.saved} saved)</span>
-                    </span>
-                  </div>
-
-                  <div className="rounded-xl bg-white border border-black/[0.08] px-4 py-3 font-mono text-xs text-[#1D1D1F] flex items-center justify-between">
-                    <span>
-                      <span className="text-[#86868B]">&gt; </span>convo continue{' '}
-                      <span className="text-[#007AFF]">{route.slot}</span>
-                    </span>
-                    <span className="inline-flex items-center gap-1 text-[11px] text-[#6E6E73] font-medium">
-                      <Check className="h-3.5 w-3.5 text-[#1D1D1F]" /> 18ms
-                    </span>
-                  </div>
-
-                  <div className="flex items-center justify-between text-xs font-mono text-[#6E6E73]">
-                    <span className="inline-flex items-center gap-1.5 text-[#1D1D1F]">
-                      <Code2 className="h-3.5 w-3.5 text-[#6E6E73]" />
-                      {route.artifact} verbatim
-                    </span>
-                    <span>0 unrelated memory</span>
-                  </div>
-                </div>
-              </motion.div>
-            </AnimatePresence>
           </motion.div>
         </div>
       </GridContainer>

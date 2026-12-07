@@ -5,20 +5,18 @@ const { createSwitchConvoServer } = require('../server/server');
 const { AuthManager, base64UrlEncode, isSafeRedirectUri } = require('../server/auth');
 
 function startProtectedServer(extraAuthOptions = {}) {
+  const auth = new AuthManager({
+    secret: 'test-signing-secret-123',
+    pin: '4242',
+    googleClientId: 'google-cid',
+    googleClientSecret: 'google-csecret',
+    ...extraAuthOptions
+  });
   return new Promise((resolve) => {
-    const server = createSwitchConvoServer({
-      storePath: null,
-      authOptions: {
-        requireAuth: true,
-        secret: 'test-signing-secret-123',
-        pin: '4242',
-        staticToken: 'brn-static-test-token',
-        ...extraAuthOptions
-      }
-    });
+    const server = createSwitchConvoServer({ auth });
     server.listen(0, '127.0.0.1', () => {
       const addr = server.address();
-      resolve({ server, baseUrl: `http://127.0.0.1:${addr.port}` });
+      resolve({ server, auth, baseUrl: `http://127.0.0.1:${addr.port}` });
     });
   });
 }
@@ -30,8 +28,8 @@ function stopServer(server) {
   });
 }
 
-test('OAuth 2.1 PKCE discovery, registration, refresh rotation, revocation, and MCP access', async (t) => {
-  const { server, baseUrl } = await startProtectedServer();
+test('OAuth 2.1 PKCE discovery, registration, macOS SSO UI, refresh rotation, revocation, and MCP access', async (t) => {
+  const { server, auth, baseUrl } = await startProtectedServer();
   t.after(() => stopServer(server));
 
   // 1. Unauthenticated /mcp -> 401 with RFC 9728 WWW-Authenticate header
@@ -80,6 +78,22 @@ test('OAuth 2.1 PKCE discovery, registration, refresh rotation, revocation, and 
   const client = await regRes.json();
   assert.ok(client.client_id.startsWith('switchconvo_'));
 
+  // 3b. Authorize UI uses macOS light-grey theme, Google SSO, and has NO workspace/email or PIN inputs
+  const authPageRes = await fetch(
+    `${baseUrl}/oauth/authorize?` +
+      new URLSearchParams({
+        client_id: client.client_id,
+        redirect_uri: 'https://claude.ai/api/mcp/auth_callback',
+        state: 'ui-check'
+      })
+  );
+  assert.equal(authPageRes.status, 200);
+  const authHtml = await authPageRes.text();
+  assert.match(authHtml, /#f5f5f7/);
+  assert.match(authHtml, /Continue with Google/);
+  assert.doesNotMatch(authHtml, /id="workspace"/);
+  assert.doesNotMatch(authHtml, /id="pin"/);
+
   // Mismatched redirect_uri against registered client_id is rejected
   const mismatchAuthRes = await fetch(`${baseUrl}/oauth/authorize`, {
     method: 'POST',
@@ -87,17 +101,17 @@ test('OAuth 2.1 PKCE discovery, registration, refresh rotation, revocation, and 
     body: new URLSearchParams({
       client_id: client.client_id,
       redirect_uri: 'https://evil.example.com/callback',
-      pin: '4242'
+      use_session: '1'
     }),
     redirect: 'manual'
   });
   assert.equal(mismatchAuthRes.status, 400);
 
-  // 4. PKCE challenge + wrong PIN rejected
+  // 4. PKCE challenge + unauthenticated direct POST (without SSO session) is rejected
   const verifier = 'verifier-random-string-for-pkce-test-0123456789';
   const challenge = base64UrlEncode(crypto.createHash('sha256').update(verifier).digest());
 
-  const badPinRes = await fetch(`${baseUrl}/oauth/authorize`, {
+  const directPostRes = await fetch(`${baseUrl}/oauth/authorize`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
     body: new URLSearchParams({
@@ -106,24 +120,33 @@ test('OAuth 2.1 PKCE discovery, registration, refresh rotation, revocation, and 
       state: 'xyz',
       code_challenge: challenge,
       code_challenge_method: 'S256',
-      pin: '0000'
+      workspace: 'victim@gmail.com'
     }),
     redirect: 'manual'
   });
-  assert.equal(badPinRes.status, 403);
+  assert.equal(directPostRes.status, 403);
 
-  // 5. Correct PIN -> 302 redirect with auth code
+  // 5. Verified SSO session cookie -> 302 redirect with auth code
+  const sessionCookie = auth
+    .buildSessionCookieHeader(
+      { headers: { host: '127.0.0.1' } },
+      { userId: 'acct_team_alpha', displayName: 'Team Alpha', email: 'alpha@example.com', provider: 'google', autoApprove: true }
+    )
+    .split(';')[0];
+
   const authRes = await fetch(`${baseUrl}/oauth/authorize`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    headers: {
+      'Content-Type': 'application/x-www-form-urlencoded',
+      Cookie: sessionCookie
+    },
     body: new URLSearchParams({
       client_id: client.client_id,
       redirect_uri: 'https://claude.ai/api/mcp/auth_callback',
       state: 'xyz',
       code_challenge: challenge,
       code_challenge_method: 'S256',
-      workspace: 'team-alpha',
-      pin: '4242'
+      use_session: '1'
     }),
     redirect: 'manual'
   });
@@ -226,12 +249,13 @@ test('OAuth 2.1 PKCE discovery, registration, refresh rotation, revocation, and 
   });
   assert.equal(patMcpRes.status, 200);
 
+  // Static URL-token shortcut is removed -> 404
   const staticRes = await fetch(`${baseUrl}/mcp/brn-static-test-token`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ jsonrpc: '2.0', id: 11, method: 'ping' })
   });
-  assert.equal(staticRes.status, 200);
+  assert.equal(staticRes.status, 404);
 });
 
 test('Upstream Google and GitHub OAuth 2.0 SSO isolate accounts by verified email', async (t) => {
@@ -330,6 +354,13 @@ test('Stateless OAuth 2.1 DCR and code exchange work across separate serverless 
   const verifier = 'pkce-verifier-for-cross-instance-test-123456';
   const challenge = base64UrlEncode(crypto.createHash('sha256').update(verifier).digest());
 
+  const sessionHeaderA = instanceA
+    .buildSessionCookieHeader(
+      { headers: { host: 'localhost' } },
+      { userId: 'acct_cross_instance', displayName: 'Cross Instance', email: 'ci@example.com', provider: 'google' }
+    )
+    .split(';')[0];
+
   const authResult = instanceA.completeAuthorization(
     new URLSearchParams({
       client_id: registered.client_id,
@@ -337,8 +368,9 @@ test('Stateless OAuth 2.1 DCR and code exchange work across separate serverless 
       state: 'abc',
       code_challenge: challenge,
       code_challenge_method: 'S256',
-      pin: '9999'
-    })
+      use_session: '1'
+    }),
+    { headers: { cookie: sessionHeaderA, host: 'localhost' } }
   );
   assert.equal(authResult.ok, true);
   const code = new URL(authResult.redirectTo).searchParams.get('code');
@@ -364,25 +396,34 @@ test('Stateless OAuth 2.1 DCR and code exchange work across separate serverless 
 
 
 test('Browser SSO enables 0-click re-auth across Claude & Gemini and enforces strict per-user vault isolation', async (t) => {
-  const { server, baseUrl } = await startProtectedServer();
+  const { server, auth, baseUrl } = await startProtectedServer();
   t.after(() => stopServer(server));
 
-  // 1. Alice signs in once while connecting Claude
+  // 1. Alice signs in via verified Google SSO session while connecting Claude
   const claudeVerifier = 'claude-pkce-verifier-0123456789abcdef';
   const claudeChallenge = base64UrlEncode(crypto.createHash('sha256').update(claudeVerifier).digest());
 
+  const initialAliceCookie = auth
+    .buildSessionCookieHeader(
+      { headers: { host: '127.0.0.1' } },
+      { userId: 'acct_alice_google', displayName: 'Alice', email: 'alice@example.com', provider: 'google', autoApprove: true }
+    )
+    .split(';')[0];
+
   const firstAuthRes = await fetch(`${baseUrl}/oauth/authorize`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    headers: {
+      'Content-Type': 'application/x-www-form-urlencoded',
+      Cookie: initialAliceCookie
+    },
     body: new URLSearchParams({
       client_id: 'claude-web',
       redirect_uri: 'https://claude.ai/api/mcp/auth_callback',
       state: 'st-claude',
       code_challenge: claudeChallenge,
       code_challenge_method: 'S256',
-      workspace: 'alice@example.com',
-      auto_approve: '1',
-      pin: '4242'
+      use_session: '1',
+      auto_approve: '1'
     }),
     redirect: 'manual'
   });

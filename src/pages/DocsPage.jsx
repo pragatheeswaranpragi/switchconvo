@@ -1,16 +1,21 @@
 import React from 'react';
 import { motion } from 'framer-motion';
 import { ArrowLeft, BookOpen, Command, ShieldCheck, Wrench } from 'lucide-react';
+import GridContainer from '../components/GridContainer';
 import InstallationGuide from '../components/InstallationGuide';
+import AuthFlowGuide from '../components/docs/AuthFlowGuide';
 import UserWorkflowGuide from '../components/docs/UserWorkflowGuide';
 import DocumentationHub from '../components/DocumentationHub';
 import CopyButton from '../components/CopyButton';
-import { APP_VERSION, ENDPOINT_URL, PROTOCOL_VERSION, SPRING_PHYSICS } from '../data/switchconvoData';
+import { ENDPOINT_URL } from '../data/switchconvoData';
+
+const EASE = [0.22, 1, 0.36, 1];
 
 const QUICK_JUMPS = [
-  { id: 'install', label: 'Installation Guide', icon: Wrench },
-  { id: 'workflow-guide', label: 'How Users Work', icon: Command },
-  { id: 'docs', label: 'Protocol & API Reference', icon: BookOpen }
+  { id: 'install', label: '1. Installation', icon: Wrench },
+  { id: 'auth-flow', label: '2. Auth Flow', icon: ShieldCheck },
+  { id: 'workflow-guide', label: '3. Daily Commands', icon: Command },
+  { id: 'docs', label: '4. API Reference', icon: BookOpen }
 ];
 
 export default function DocsPage({ health, onNavigate }) {
@@ -23,53 +28,48 @@ export default function DocsPage({ health, onNavigate }) {
 
   return (
     <div className="relative">
-      {/* Docs Page Header */}
-      <section className="relative pt-12 pb-10 sm:pt-16 sm:pb-14">
-        <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 -top-20 -z-10 overflow-hidden">
-          <div className="mx-auto relative h-[380px] max-w-5xl">
-            <div className="absolute left-1/2 top-0 h-[280px] w-[560px] -translate-x-1/2 rounded-full bg-[#007AFF]/[0.11] blur-[120px]" />
-            <div className="absolute right-[10%] top-10 h-[220px] w-[320px] rounded-full bg-[#5856D6]/[0.10] blur-[110px]" />
-          </div>
-        </div>
+      {/* Architectural Docs Header */}
+      <section className="relative overflow-hidden border-b border-black/[0.08] bg-arch-grid pt-12 pb-12 sm:pt-16 sm:pb-16">
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 bg-gradient-to-b from-[#FAFAF9]/40 via-[#FAFAF9]/85 to-[#FAFAF9]"
+        />
 
-        <div className="mx-auto max-w-5xl px-4 sm:px-6">
+        <GridContainer className="relative z-10">
           <motion.div
-            initial={{ opacity: 0, y: 16 }}
+            initial={{ opacity: 0, y: 12 }}
             animate={{ opacity: 1, y: 0 }}
-            transition={SPRING_PHYSICS}
+            transition={{ duration: 0.45, ease: EASE }}
             className="space-y-6"
           >
             <div className="flex flex-wrap items-center justify-between gap-3">
               <button
                 type="button"
                 onClick={() => onNavigate('/')}
-                className="inline-flex items-center gap-1.5 rounded-full bg-white/80 hover:bg-white border border-black/[0.08] px-3.5 py-1.5 text-xs font-medium text-[#1D1D1F] shadow-[0_4px_12px_rgba(15,23,42,0.05)] transition-colors"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-black/[0.10] bg-white hover:border-black/[0.2] px-3.5 py-1.5 text-xs font-medium text-[#111111] transition-colors"
               >
-                <ArrowLeft className="h-3.5 w-3.5 text-[#007AFF]" />
-                <span>Back to Product Overview</span>
+                <ArrowLeft className="h-3.5 w-3.5 text-[#2563EB]" />
+                <span>Back to Overview</span>
               </button>
 
-              <div className="inline-flex items-center gap-2 rounded-full bg-white/80 border border-black/[0.08] px-3 py-1 text-[11px] font-mono text-[#6E6E73]">
-                <ShieldCheck className="h-3.5 w-3.5 text-[#248A3D]" />
-                <span>v{APP_VERSION} · MCP {PROTOCOL_VERSION}</span>
+              <div className="inline-flex items-center gap-2 rounded-full border border-black/[0.08] bg-white px-3 py-1 font-mono text-[11px] text-[#52525B]">
+                <ShieldCheck className="h-3.5 w-3.5 text-[#059669]" />
+                <span>Streamable HTTP MCP · OAuth 2.1</span>
               </div>
             </div>
 
-            <div className="max-w-3xl">
-              <h1 className="text-3xl font-semibold tracking-[-0.03em] text-[#1D1D1F] sm:text-5xl sm:leading-[1.08]">
-                Installation, User Workflows &{' '}
-                <span className="bg-gradient-to-r from-[#007AFF] via-[#5856D6] to-[#0071A4] bg-clip-text text-transparent">
-                  Technical Docs
-                </span>
+            <div className="max-w-3xl space-y-3">
+              <h1 className="text-3xl sm:text-5xl font-semibold tracking-[-0.035em] text-[#111111] leading-[1.08]">
+                Setup, Auth Flow &amp; Docs
               </h1>
-              <p className="mt-4 text-base text-[#6E6E73] sm:text-lg">
-                Everything you need to connect Claude, Gemini, ChatGPT, Cursor, or Antigravity,
-                master daily handoff commands, or self-host your own encrypted MCP server.
+              <p className="text-base sm:text-lg text-[#52525B] leading-relaxed">
+                Step-by-step instructions to connect SwitchConvo across your IDEs, CLI tools, web
+                apps, and AI chats—plus how sign-in, daily commands, and MCP tools work.
               </p>
             </div>
 
-            {/* Quick-Jump Bar + Endpoint Capsule */}
-            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between pt-2">
+            {/* Quick-Jump Bar + Endpoint Copy */}
+            <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between pt-2">
               <div className="flex flex-wrap items-center gap-2">
                 {QUICK_JUMPS.map((item) => {
                   const Icon = item.icon;
@@ -78,33 +78,39 @@ export default function DocsPage({ health, onNavigate }) {
                       key={item.id}
                       type="button"
                       onClick={() => scrollToSection(item.id)}
-                      className="inline-flex items-center gap-1.5 rounded-full bg-white/85 hover:bg-white border border-black/[0.08] border-t-white px-4 py-2 text-xs font-medium text-[#1D1D1F] shadow-[0_4px_14px_rgba(15,23,42,0.05)] transition-all hover:-translate-y-0.5"
+                      className="inline-flex items-center gap-1.5 rounded-xl border border-black/[0.08] bg-white hover:border-black/[0.2] px-3.5 py-2 text-xs font-medium text-[#111111] transition-colors shadow-[0_1px_2px_rgba(0,0,0,0.03)]"
                     >
-                      <Icon className="h-3.5 w-3.5 text-[#007AFF]" />
+                      <Icon className="h-3.5 w-3.5 text-[#2563EB]" />
                       <span>{item.label}</span>
                     </button>
                   );
                 })}
               </div>
 
-              <div className="inline-flex items-center gap-2 rounded-full bg-white/80 border border-black/[0.08] px-3 py-1.5 shadow-[0_4px_14px_rgba(15,23,42,0.04)] max-w-full">
-                <code className="truncate font-mono text-xs font-medium text-[#0066CC] pl-1">
-                  {ENDPOINT_URL}
-                </code>
-                <CopyButton text={ENDPOINT_URL} label="Copy" copiedLabel="Copied" className="py-1 px-2.5 text-[11px]" />
+              <div className="inline-flex items-center justify-between gap-2.5 rounded-xl border border-black/[0.08] bg-white px-3.5 py-2 max-w-full shadow-[0_1px_2px_rgba(0,0,0,0.03)]">
+                <code className="truncate font-mono text-xs text-[#111111]">{ENDPOINT_URL}</code>
+                <CopyButton
+                  text={ENDPOINT_URL}
+                  label="Copy"
+                  copiedLabel="Copied"
+                  className="py-1 px-2.5 text-[11px] shrink-0"
+                />
               </div>
             </div>
           </motion.div>
-        </div>
+        </GridContainer>
       </section>
 
       {/* 1. Installation Guide */}
       <InstallationGuide health={health} />
 
-      {/* 2. How Users Work (Playbooks, Cheat Sheet & FAQs) */}
+      {/* 2. Authentication Flow */}
+      <AuthFlowGuide />
+
+      {/* 3. Daily Commands & Workflows */}
       <UserWorkflowGuide />
 
-      {/* 3. Engineering & Protocol Reference */}
+      {/* 4. Technical & API Reference */}
       <DocumentationHub />
     </div>
   );

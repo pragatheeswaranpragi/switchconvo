@@ -13,11 +13,9 @@ import {
 import SpotlightCard from './SpotlightCard';
 import CodeBlock from './CodeBlock';
 import {
-  APP_VERSION,
   ENV_VARS,
   MCP_TOOLS,
   OAUTH_ENDPOINTS,
-  PROTOCOL_VERSION,
   SPRING_PHYSICS,
   VIEWPORT_CONFIG
 } from '../data/switchconvoData';
@@ -37,14 +35,8 @@ export default function DocumentationHub() {
   const selectedTool = MCP_TOOLS.find((t) => t.name === activeToolName) || MCP_TOOLS[0];
 
   return (
-    <section id="docs" className="relative py-20 sm:py-28">
-      {/* Subtle Sequoia indigo & sky daylight ambient light */}
-      <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-20 -z-10 flex justify-center">
-        <div className="h-[340px] w-[520px] rounded-full bg-[#5856D6]/[0.09] blur-[140px]" />
-        <div className="h-[300px] w-[420px] rounded-full bg-[#007AFF]/[0.08] blur-[140px] -ml-16" />
-      </div>
-
-      <div className="mx-auto max-w-5xl px-4 sm:px-6">
+    <section id="docs" className="py-20 sm:py-24 bg-[#FAFAF9]">
+      <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
         <motion.div
           initial={{ opacity: 0, y: 18 }}
           whileInView={{ opacity: 1, y: 0 }}
@@ -54,7 +46,7 @@ export default function DocumentationHub() {
         >
           <span className="inline-flex items-center gap-1.5 rounded-full bg-[#5856D6]/10 border border-[#5856D6]/25 px-3 py-1 text-xs font-medium text-[#5856D6]">
             <BookOpen className="h-3.5 w-3.5" />
-            <span>Engineering Documentation · v{APP_VERSION}</span>
+            <span>Engineering Documentation</span>
           </span>
           <h2 className="mt-4 text-3xl font-semibold tracking-[-0.03em] text-[#1D1D1F] sm:text-4xl">
             Complete protocol & API reference.
@@ -111,8 +103,8 @@ export default function DocumentationHub() {
                 {/* Quick Specs Box */}
                 <div className="mt-6 hidden lg:block rounded-2xl bg-white/80 border border-black/[0.07] p-3.5 space-y-2 text-[11px]">
                   <div className="flex items-center justify-between text-[#6E6E73]">
-                    <span>Protocol</span>
-                    <span className="font-mono font-medium text-[#1D1D1F]">{PROTOCOL_VERSION}</span>
+                    <span>Transport</span>
+                    <span className="font-mono font-medium text-[#1D1D1F]">Streamable HTTP</span>
                   </div>
                   <div className="flex items-center justify-between text-[#6E6E73]">
                     <span>Runtime Deps</span>
@@ -145,9 +137,7 @@ export default function DocumentationHub() {
                           System Architecture & Streamable HTTP MCP
                         </h3>
                         <p className="mt-2 text-sm leading-relaxed text-[#6E6E73]">
-                          SwitchConvo implements the{' '}
-                          <code className="font-medium text-[#1D1D1F]">2025-06-18</code> Streamable
-                          HTTP MCP transport on{' '}
+                          SwitchConvo implements the Streamable HTTP MCP transport on{' '}
                           <code className="font-medium text-[#0066CC]">/mcp</code>, supporting
                           JSON-RPC 2.0 <code className="font-medium text-[#1D1D1F]">POST</code>,
                           batch requests,{' '}
@@ -212,9 +202,7 @@ export default function DocumentationHub() {
   "ok": true,
   "status": "healthy",
   "service": "switchconvo-mcp",
-  "version": "2.1.0",
   "protocol": "mcp-streamable-http",
-  "supportedProtocolVersions": ["2025-06-18", "2025-03-26", "2024-11-05"],
   "authRequired": true,
   "storage": { "backend": "redis", "persistent": true, "encryptedAtRest": true }
 }`}

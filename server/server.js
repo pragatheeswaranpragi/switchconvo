@@ -43,7 +43,13 @@ function tryServeDistFile(res, relPath, isHtml = false) {
   if (!safePath.startsWith(distDir + path.sep) && safePath !== distDir) {
     return false;
   }
-  if (!fs.existsSync(safePath) || !fs.statSync(safePath).isFile()) {
+  let stat;
+  try {
+    stat = fs.statSync(safePath);
+  } catch (_err) {
+    return false;
+  }
+  if (!stat.isFile()) {
     return false;
   }
   const ext = path.extname(safePath).toLowerCase();
@@ -57,14 +63,35 @@ function tryServeDistFile(res, relPath, isHtml = false) {
     headers['Content-Security-Policy'] =
       "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'";
   }
-  res.writeHead(200, headers);
-  fs.createReadStream(safePath).pipe(res);
+  const stream = fs.createReadStream(safePath);
+  let headersWritten = false;
+  stream.on('open', () => {
+    if (res.headersSent || res.writableEnded) {
+      stream.destroy();
+      return;
+    }
+    headersWritten = true;
+    res.writeHead(200, headers);
+    stream.pipe(res);
+  });
+  stream.on('error', (err) => {
+    console.error('[switchconvo] Static file stream error:', err && err.code ? err.code : err);
+    if (!headersWritten && !res.headersSent) {
+      sendJson(res, 500, { error: 'internal_server_error', message: 'Failed to serve static asset.' });
+    } else if (!res.writableEnded) {
+      res.destroy();
+    }
+  });
+  res.on('close', () => {
+    if (!stream.destroyed) stream.destroy();
+  });
   return true;
 }
 
 const APP_VERSION = '2.1.0';
 const DEFAULT_PORT = Number(process.env.PORT || 3847);
 const MAX_BODY_BYTES = 2 * 1024 * 1024; // 2 MB
+const BODY_READ_TIMEOUT_MS = 15_000; // 15 seconds
 
 const BASE_SECURITY_HEADERS = {
   'X-Content-Type-Options': 'nosniff',
@@ -73,6 +100,7 @@ const BASE_SECURITY_HEADERS = {
 };
 
 function sendJson(res, statusCode, data, extraHeaders = {}) {
+  if (res.headersSent || res.writableEnded) return;
   res.writeHead(statusCode, {
     'Content-Type': 'application/json; charset=utf-8',
     'Access-Control-Allow-Origin': '*',
@@ -85,6 +113,7 @@ function sendJson(res, statusCode, data, extraHeaders = {}) {
 }
 
 function sendHtml(res, statusCode, html, extraHeaders = {}) {
+  if (res.headersSent || res.writableEnded) return;
   res.writeHead(statusCode, {
     'Content-Type': 'text/html; charset=utf-8',
     'Cache-Control': 'no-store',
@@ -94,6 +123,30 @@ function sendHtml(res, statusCode, html, extraHeaders = {}) {
     ...extraHeaders
   });
   res.end(html);
+}
+
+function sendBodyReadError(res, err, fallbackError = 'invalid_request') {
+  if (err && err.message === 'CLIENT_ABORTED') return;
+  if (err && err.message === 'PAYLOAD_TOO_LARGE') {
+    sendJson(res, 413, { error: 'payload_too_large', message: 'Request body exceeds maximum allowed size.' });
+    return;
+  }
+  if (err && err.message === 'BODY_READ_TIMEOUT') {
+    sendJson(res, 408, { error: 'request_timeout', message: 'Timed out while reading request body.' });
+    return;
+  }
+  sendJson(res, 400, { error: fallbackError });
+}
+
+function isTransientStorageError(err) {
+  return Boolean(
+    err &&
+      err.name === 'StorageError' &&
+      (err.code === 'STORAGE_UNAVAILABLE' ||
+        err.code === 'STORAGE_TIMEOUT' ||
+        err.code === 'STORAGE_RATE_LIMITED' ||
+        err.code === 'STORAGE_CONFLICT')
+  );
 }
 
 function sendRateLimited(res, retryAfterSec) {
@@ -108,7 +161,7 @@ function sendRateLimited(res, retryAfterSec) {
   );
 }
 
-function readRawBody(req) {
+function readRawBody(req, timeoutMs = BODY_READ_TIMEOUT_MS) {
   return new Promise((resolve, reject) => {
     const contentLength = Number(req.headers && req.headers['content-length']);
     if (Number.isFinite(contentLength) && contentLength > MAX_BODY_BYTES) {
@@ -116,32 +169,60 @@ function readRawBody(req) {
       req.resume();
       return;
     }
+    let settled = false;
     let size = 0;
     const chunks = [];
+
+    const finish = (err, value) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      if (err) reject(err);
+      else resolve(value);
+    };
+
+    const timer = setTimeout(() => {
+      finish(new Error('BODY_READ_TIMEOUT'));
+      if (typeof req.destroy === 'function') req.destroy();
+    }, timeoutMs);
+    if (typeof timer.unref === 'function') timer.unref();
+
     req.on('data', (chunk) => {
       size += chunk.length;
       if (size > MAX_BODY_BYTES) {
-        reject(new Error('PAYLOAD_TOO_LARGE'));
-        req.destroy();
+        finish(new Error('PAYLOAD_TOO_LARGE'));
+        if (typeof req.destroy === 'function') req.destroy();
         return;
       }
       chunks.push(chunk);
     });
-    req.on('end', () => resolve(Buffer.concat(chunks).toString('utf8')));
-    req.on('error', reject);
+    req.on('end', () => finish(null, Buffer.concat(chunks).toString('utf8')));
+    req.on('aborted', () => finish(new Error('CLIENT_ABORTED')));
+    req.on('close', () => {
+      if (!settled) finish(new Error('CLIENT_ABORTED'));
+    });
+    req.on('error', (err) => finish(err));
   });
 }
 
 async function readBodyParams(req) {
   if (req.body !== undefined) {
     if (typeof req.body === 'string') return new URLSearchParams(req.body);
-    if (req.body && typeof req.body === 'object') return new URLSearchParams(req.body);
+    if (req.body && typeof req.body === 'object' && !Array.isArray(req.body)) {
+      return new URLSearchParams(req.body);
+    }
+    throw new Error('INVALID_BODY_PARAMS');
   }
   const raw = await readRawBody(req);
-  const contentType = String(req.headers['content-type'] || '');
-  return contentType.includes('application/json')
-    ? new URLSearchParams(JSON.parse(raw || '{}'))
-    : new URLSearchParams(raw);
+  const contentType = String((req.headers && req.headers['content-type']) || '');
+  if (contentType.includes('application/json')) {
+    const parsed = JSON.parse(raw || '{}');
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      throw new Error('INVALID_BODY_PARAMS');
+    }
+    return new URLSearchParams(parsed);
+  }
+  return new URLSearchParams(raw);
 }
 
 async function readJsonBody(req) {
@@ -185,17 +266,36 @@ function buildHealthReport(auth, store) {
   };
 }
 
+async function buildHealthReportAsync(auth, store) {
+  const report = buildHealthReport(auth, store);
+  if (store && typeof store.ping === 'function') {
+    try {
+      const ping = await store.ping();
+      report.storage = { ...report.storage, reachable: Boolean(ping && ping.ok), latencyMs: ping ? ping.latencyMs : undefined };
+      if (!ping || !ping.ok) {
+        report.ok = false;
+        report.status = 'degraded';
+        report.warnings.push('Storage backend health ping failed.');
+      }
+    } catch (err) {
+      console.error('[switchconvo] Health ping failed:', err && err.code ? `${err.code}: ${err.message}` : err);
+      report.ok = false;
+      report.status = 'degraded';
+      report.storage = { ...report.storage, reachable: false };
+      report.warnings.push('Storage backend is unreachable.');
+    }
+  }
+  return report;
+}
+
 function renderDashboardHtml(baseUrl, auth, store) {
   const mcpUrl = `${baseUrl}/mcp`;
   const health = buildHealthReport(auth, store);
   const social = health.auth.socialProviders;
-  const authBadge = !auth.requireAuth
-    ? 'Open Mode (Local Dev)'
-    : social.length > 0
+  const authBadge =
+    social.length > 0
       ? `OAuth 2.1 + ${social.map((p) => p[0].toUpperCase() + p.slice(1)).join('/')} SSO`
-      : health.auth.pinProtected
-        ? 'OAuth 2.1 + PKCE + PIN'
-        : 'OAuth 2.1 + PKCE';
+      : 'OAuth 2.1 + PKCE';
 
   const warningHtml =
     health.warnings.length > 0
@@ -211,25 +311,26 @@ function renderDashboardHtml(baseUrl, auth, store) {
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>SwitchConvo — Cloud MCP Connector</title>
   <style>
-    :root { --bg:#090d16; --card:#121927; --border:#24324a; --text:#eef2f8; --muted:#94a3b8; }
+    :root { --bg:#f5f5f7; --card:rgba(255,255,255,0.82); --border:rgba(0,0,0,0.08); --text:#1d1d1f; --muted:#6e6e73; }
     * { box-sizing:border-box; }
-    body { margin:0; font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; background:var(--bg); color:var(--text); line-height:1.55; padding:28px 16px; }
+    body { margin:0; font-family:-apple-system,BlinkMacSystemFont,"SF Pro Display","SF Pro Text",system-ui,sans-serif; background:radial-gradient(circle at top,#ffffff 0%,#f5f5f7 55%,#eceef2 100%); color:var(--text); line-height:1.55; padding:32px 16px; min-height:100vh; -webkit-font-smoothing:antialiased; }
     .wrap { max-width:740px; margin:0 auto; }
     .hero { margin-bottom:22px; }
-    .hero h1 { margin:0 0 6px; font-size:26px; letter-spacing:-0.02em; }
+    .hero h1 { margin:0 0 6px; font-size:26px; letter-spacing:-0.025em; color:#1d1d1f; }
     .hero p { margin:0; color:var(--muted); font-size:14px; }
     .badges { display:flex; flex-wrap:wrap; gap:8px; margin-top:12px; }
-    .pill { display:inline-block; font-size:12px; font-weight:600; padding:3px 10px; border-radius:999px; background:rgba(34,197,94,.14); color:#86efac; border:1px solid rgba(34,197,94,.32); }
-    .pill.blue { background:rgba(59,130,246,.14); color:#93c5fd; border-color:rgba(59,130,246,.32); }
-    .card { background:var(--card); border:1px solid var(--border); border-radius:16px; padding:20px; margin-bottom:16px; }
-    .card h2 { margin:0 0 10px; font-size:16px; }
+    .pill { display:inline-block; font-size:12px; font-weight:600; padding:4px 11px; border-radius:999px; background:rgba(52,199,89,.12); color:#1f7a38; border:1px solid rgba(52,199,89,.28); }
+    .pill.blue { background:rgba(0,113,227,.09); color:#0066cc; border-color:rgba(0,113,227,.2); }
+    .card { background:var(--card); backdrop-filter:blur(32px) saturate(180%); -webkit-backdrop-filter:blur(32px) saturate(180%); border:1px solid var(--border); border-top-color:rgba(255,255,255,0.95); border-radius:18px; padding:22px; margin-bottom:16px; box-shadow:0 12px 32px rgba(15,23,42,.06),0 1px 3px rgba(15,23,42,.04); }
+    .card h2 { margin:0 0 10px; font-size:16px; color:#1d1d1f; }
     .url-box { display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin:10px 0; }
-    code { background:#0a0f18; border:1px solid #26344b; padding:5px 9px; border-radius:8px; font-size:13px; color:#93c5fd; word-break:break-all; }
-    pre { background:#0a0f18; border:1px solid #26344b; padding:12px; border-radius:10px; overflow-x:auto; font-size:12.5px; color:#cbd5e1; margin:8px 0 0; }
-    .btn { border:1px solid #3b82f6; background:#1d4ed8; color:#fff; border-radius:8px; padding:6px 12px; font-size:12px; font-weight:600; cursor:pointer; }
-    .warn { background:rgba(245,158,11,.12); border:1px solid rgba(245,158,11,.38); color:#fde68a; border-radius:12px; padding:12px 16px; margin-bottom:16px; font-size:13px; }
+    code { background:#f0f1f4; border:1px solid rgba(0,0,0,.07); padding:4px 8px; border-radius:8px; font-size:13px; color:#0066cc; word-break:break-all; }
+    pre { background:#f0f1f4; border:1px solid rgba(0,0,0,.07); padding:12px; border-radius:12px; overflow-x:auto; font-size:12.5px; color:#1d1d1f; margin:10px 0 0; }
+    .btn { border:0; background:#0071e3; color:#fff; border-radius:9px; padding:7px 14px; font-size:12px; font-weight:600; cursor:pointer; }
+    .btn:hover { background:#0077ed; }
+    .warn { background:rgba(255,159,10,.12); border:1px solid rgba(255,159,10,.32); color:#8a5200; border-radius:14px; padding:12px 16px; margin-bottom:16px; font-size:13px; }
     .warn ul { margin:6px 0 0; padding-left:18px; }
-    ol { margin:8px 0 0; padding-left:20px; color:#cbd5e1; font-size:14px; }
+    ol { margin:8px 0 0; padding-left:20px; color:#424245; font-size:14px; }
     li { margin-bottom:7px; }
   </style>
 </head>
@@ -251,7 +352,7 @@ function renderDashboardHtml(baseUrl, auth, store) {
       <h2>Remote MCP Endpoint</h2>
       <div class="url-box">
         <code id="mcp-url">${mcpUrl}</code>
-        <button class="btn" onclick="navigator.clipboard.writeText('${mcpUrl}');this.textContent='Copied!';setTimeout(()=>this.textContent='Copy URL',1500)">Copy URL</button>
+        <button class="btn" onclick="const b=this;if(!navigator.clipboard){b.textContent='Copy failed';setTimeout(()=>b.textContent='Copy URL',1500);return;}navigator.clipboard.writeText('${mcpUrl}').then(()=>{b.textContent='Copied!';setTimeout(()=>b.textContent='Copy URL',1500)}).catch(()=>{b.textContent='Copy failed';setTimeout(()=>b.textContent='Copy URL',1500)})">Copy URL</button>
       </div>
       <p style="font-size:13px;color:#94a3b8;margin:6px 0 0;">OAuth 2.1 Discovery: <code>${baseUrl}/.well-known/oauth-protected-resource</code> · Health: <code>${baseUrl}/api/health</code></p>
     </section>
@@ -277,14 +378,22 @@ function renderDashboardHtml(baseUrl, auth, store) {
 }
 
 function createRequestHandler(options = {}) {
-  const store = options.store || createSlotStore({ filePath: options.storePath });
+  const store = options.store || createSlotStore();
   const auth = options.auth || new AuthManager({ store, ...(options.authOptions || {}) });
   if (!auth.store) auth.store = store;
   const mcp = new McpHandler({ store });
 
   return async function handleRequest(req, res) {
-    const urlObj = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
+    let urlObj;
+    try {
+      urlObj = new URL(req.url || '/', `http://${req.headers.host || 'localhost'}`);
+    } catch (_err) {
+      sendJson(res, 400, { error: 'invalid_request', message: 'Malformed request URL or Host header.' });
+      return;
+    }
     const pathname = urlObj.pathname;
+
+    try {
 
     if (req.method === 'OPTIONS') {
       res.writeHead(204, {
@@ -301,7 +410,8 @@ function createRequestHandler(options = {}) {
 
     // Health & production readiness check
     if (req.method === 'GET' && pathname === '/api/health') {
-      sendJson(res, 200, buildHealthReport(auth, store));
+      const report = await buildHealthReportAsync(auth, store);
+      sendJson(res, report.ok ? 200 : 503, report);
       return;
     }
 
@@ -334,8 +444,14 @@ function createRequestHandler(options = {}) {
         sendRateLimited(res, rl.retryAfterSec);
         return;
       }
+      let body;
       try {
-        const body = (await readJsonBody(req)) || {};
+        body = (await readJsonBody(req)) || {};
+      } catch (err) {
+        sendBodyReadError(res, err, 'invalid_client_metadata');
+        return;
+      }
+      try {
         const client = auth.registerClient(body);
         sendJson(res, 201, client);
       } catch (err) {
@@ -364,20 +480,22 @@ function createRequestHandler(options = {}) {
         sendRateLimited(res, rl.retryAfterSec);
         return;
       }
+      let form;
       try {
-        const form = await readBodyParams(req);
-        const result = auth.completeAuthorization(form, req);
-        if (!result.ok) {
-          sendHtml(res, result.status, auth.renderAuthorizePage(form, result.error, auth.getBrowserSession(req)));
-          return;
-        }
-        const headers = { Location: result.redirectTo, ...BASE_SECURITY_HEADERS };
-        if (result.setCookie) headers['Set-Cookie'] = result.setCookie;
-        res.writeHead(302, headers);
-        res.end();
-      } catch (_err) {
-        sendJson(res, 400, { error: 'invalid_request' });
+        form = await readBodyParams(req);
+      } catch (err) {
+        sendBodyReadError(res, err);
+        return;
       }
+      const result = auth.completeAuthorization(form, req);
+      if (!result.ok) {
+        sendHtml(res, result.status, auth.renderAuthorizePage(form, result.error, auth.getBrowserSession(req)));
+        return;
+      }
+      const headers = { Location: result.redirectTo, ...BASE_SECURITY_HEADERS };
+      if (result.setCookie) headers['Set-Cookie'] = result.setCookie;
+      res.writeHead(302, headers);
+      res.end();
       return;
     }
 
@@ -412,7 +530,11 @@ function createRequestHandler(options = {}) {
         res.writeHead(302, headers);
         res.end();
       } catch (err) {
-        sendJson(res, 502, { error: 'upstream_oauth_error', error_description: err.message });
+        console.error('[switchconvo] Upstream OAuth callback error:', err && err.message ? err.message : err);
+        sendJson(res, 502, {
+          error: 'upstream_oauth_error',
+          error_description: 'Upstream OAuth provider request failed.'
+        });
       }
       return;
     }
@@ -424,31 +546,35 @@ function createRequestHandler(options = {}) {
         sendRateLimited(res, rl.retryAfterSec);
         return;
       }
+      let params;
       try {
-        const params = await readBodyParams(req);
-        const result = await auth.exchangeTokenAsync(params, req);
-        sendJson(res, result.status, result.body, { 'Cache-Control': 'no-store', Pragma: 'no-cache' });
-      } catch (_err) {
-        sendJson(res, 400, { error: 'invalid_request' });
+        params = await readBodyParams(req);
+      } catch (err) {
+        sendBodyReadError(res, err);
+        return;
       }
+      const result = await auth.exchangeTokenAsync(params, req);
+      sendJson(res, result.status, result.body, { 'Cache-Control': 'no-store', Pragma: 'no-cache' });
       return;
     }
 
     // OAuth 2.1 Token Revocation (RFC 7009)
     if (req.method === 'POST' && pathname === '/oauth/revoke') {
+      let params;
       try {
-        const params = await readBodyParams(req);
-        const result = await auth.revokeToken(params);
-        sendJson(res, result.status, result.body, { 'Cache-Control': 'no-store' });
-      } catch (_err) {
-        sendJson(res, 400, { error: 'invalid_request' });
+        params = await readBodyParams(req);
+      } catch (err) {
+        sendBodyReadError(res, err);
+        return;
       }
+      const result = await auth.revokeToken(params);
+      sendJson(res, result.status, result.body, { 'Cache-Control': 'no-store' });
       return;
     }
 
     // OIDC UserInfo endpoint (authenticated via OAuth Bearer token)
     if (req.method === 'GET' && pathname === '/oauth/userinfo') {
-      const authResult = await auth.authenticateRequestAsync(req, null);
+      const authResult = await auth.authenticateRequestAsync(req);
       if (!authResult.ok) {
         auth.sendUnauthorized(req, res);
         return;
@@ -504,21 +630,21 @@ function createRequestHandler(options = {}) {
         sendRateLimited(res, rl.retryAfterSec);
         return;
       }
+      let body;
       try {
-        const body = (await readJsonBody(req)) || {};
-        const result = auth.mintPersonalAccessToken(body);
-        sendJson(res, result.status, result.body, { 'Cache-Control': 'no-store' });
-      } catch (_err) {
-        sendJson(res, 400, { error: 'invalid_request' });
+        body = (await readJsonBody(req)) || {};
+      } catch (err) {
+        sendBodyReadError(res, err);
+        return;
       }
+      const result = auth.mintPersonalAccessToken(body);
+      sendJson(res, result.status, result.body, { 'Cache-Control': 'no-store' });
       return;
     }
 
-    // Streamable HTTP MCP Endpoint: /mcp or /mcp/:token
-    const mcpMatch = pathname.match(/^\/mcp(?:\/([^/]+))?$/);
-    if (mcpMatch) {
-      const urlToken = mcpMatch[1] ? decodeURIComponent(mcpMatch[1]) : null;
-      const authResult = await auth.authenticateRequestAsync(req, urlToken);
+    // Streamable HTTP MCP Endpoint: /mcp
+    if (pathname === '/mcp') {
+      const authResult = await auth.authenticateRequestAsync(req);
       if (!authResult.ok) {
         auth.sendUnauthorized(req, res);
         return;
@@ -529,7 +655,13 @@ function createRequestHandler(options = {}) {
         try {
           body = await readJsonBody(req);
         } catch (err) {
-          const status = err.message === 'PAYLOAD_TOO_LARGE' ? 413 : 400;
+          if (err && err.message === 'CLIENT_ABORTED') return;
+          const status =
+            err && err.message === 'PAYLOAD_TOO_LARGE'
+              ? 413
+              : err && err.message === 'BODY_READ_TIMEOUT'
+                ? 408
+                : 400;
           sendJson(res, status, {
             jsonrpc: '2.0',
             id: null,
@@ -541,22 +673,27 @@ function createRequestHandler(options = {}) {
         try {
           await mcp.handlePost(req, res, body, authResult);
         } catch (err) {
-          sendJson(res, 500, {
-            jsonrpc: '2.0',
-            id: null,
-            error: { code: -32603, message: 'Internal error', data: err.message }
-          });
+          console.error('[switchconvo] MCP POST error:', err && err.code ? `${err.code}: ${err.message}` : err);
+          if (!res.headersSent) {
+            sendJson(res, 500, {
+              jsonrpc: '2.0',
+              id: null,
+              error: { code: -32603, message: 'Internal error' }
+            });
+          } else if (!res.writableEnded) {
+            res.end();
+          }
         }
         return;
       }
 
       if (req.method === 'GET') {
-        mcp.handleGet(req, res);
+        mcp.handleGet(req, res, authResult);
         return;
       }
 
       if (req.method === 'DELETE') {
-        mcp.handleDelete(req, res);
+        mcp.handleDelete(req, res, authResult);
         return;
       }
 
@@ -582,6 +719,24 @@ function createRequestHandler(options = {}) {
     }
 
     sendJson(res, 404, { error: 'NOT_FOUND' });
+    } catch (err) {
+      console.error(`[switchconvo] Unhandled error on ${req.method} ${pathname}:`, err && err.code ? `${err.code}: ${err.message}` : (err && err.message ? err.message : err));
+      if (res.headersSent) {
+        if (!res.writableEnded) res.end();
+        return;
+      }
+      if (isTransientStorageError(err)) {
+        sendJson(res, 503, {
+          error: 'temporarily_unavailable',
+          message: 'Storage service temporarily unavailable. Please retry.'
+        });
+        return;
+      }
+      sendJson(res, 500, {
+        error: 'internal_server_error',
+        message: 'An unexpected server error occurred.'
+      });
+    }
   };
 }
 
@@ -595,18 +750,41 @@ function createSwitchConvoServer(options = {}) {
 
 if (require.main === module) {
   const server = createSwitchConvoServer();
+
+  server.on('error', (err) => {
+    if (err && err.code === 'EADDRINUSE') {
+      console.error(`Port ${DEFAULT_PORT} is already in use.`);
+    } else if (err && err.code === 'EACCES') {
+      console.error(`Insufficient privileges to bind to port ${DEFAULT_PORT}.`);
+    } else {
+      console.error('Server error:', err);
+    }
+    process.exit(1);
+  });
+
   server.listen(DEFAULT_PORT, '0.0.0.0', () => {
     console.log(`SwitchConvo MCP v${APP_VERSION} listening at http://localhost:${DEFAULT_PORT}`);
     console.log(`MCP Endpoint: http://localhost:${DEFAULT_PORT}/mcp`);
   });
 
-  const shutdown = (signal) => {
+  let shuttingDown = false;
+  const shutdown = (signal, exitCode = 0) => {
+    if (shuttingDown) return;
+    shuttingDown = true;
     console.log(`Received ${signal}, shutting down SwitchConvo MCP gracefully...`);
-    server.close(() => process.exit(0));
-    setTimeout(() => process.exit(0), 5000).unref();
+    server.close(() => process.exit(exitCode));
+    setTimeout(() => process.exit(exitCode), 5000).unref();
   };
-  process.on('SIGTERM', () => shutdown('SIGTERM'));
-  process.on('SIGINT', () => shutdown('SIGINT'));
+
+  process.on('SIGTERM', () => shutdown('SIGTERM', 0));
+  process.on('SIGINT', () => shutdown('SIGINT', 0));
+  process.on('unhandledRejection', (reason) => {
+    console.error('[switchconvo] Unhandled promise rejection:', reason);
+  });
+  process.on('uncaughtException', (err) => {
+    console.error('[switchconvo] Uncaught exception:', err);
+    shutdown('uncaughtException', 1);
+  });
 }
 
 module.exports = {

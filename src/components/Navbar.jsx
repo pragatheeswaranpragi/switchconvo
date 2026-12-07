@@ -2,26 +2,27 @@ import React, { useState, useEffect } from 'react';
 import { motion } from 'framer-motion';
 import { ArrowLeftRight, Check, Copy, Menu, X } from 'lucide-react';
 import GridContainer from './GridContainer';
-import { APP_VERSION, ENDPOINT_URL } from '../data/switchconvoData';
+import { ENDPOINT_URL } from '../data/switchconvoData';
 
-const SPRING = { type: 'spring', stiffness: 380, damping: 32 };
+const SPRING = { type: 'spring', stiffness: 400, damping: 34 };
 
 const PAGE_TABS = [
-  { id: 'landing', path: '/', label: 'Product' },
-  { id: 'docs', path: '/docs', label: 'Docs & Setup' }
+  { id: 'landing', path: '/', label: 'Overview' },
+  { id: 'docs', path: '/docs', label: 'Docs' }
 ];
 
 const SECTION_LINKS = {
   landing: [
-    { id: 'token-performance', label: 'Token Savings' },
     { id: 'how-it-works', label: 'How It Works' },
-    { id: 'architecture', label: 'Architecture' },
-    { id: 'why-this', label: 'Compare' }
+    { id: 'token-performance', label: 'Context' },
+    { id: 'architecture', label: 'Setup & Stack' },
+    { id: 'why-this', label: 'What It Solves' }
   ],
   docs: [
     { id: 'install', label: 'Install' },
-    { id: 'workflow-guide', label: 'Workflows' },
-    { id: 'docs', label: 'API Reference' }
+    { id: 'auth-flow', label: 'Auth Flow' },
+    { id: 'workflow-guide', label: 'Commands' },
+    { id: 'docs', label: 'Reference' }
   ]
 };
 
@@ -70,9 +71,9 @@ export default function Navbar({ currentPage, onNavigate }) {
   };
 
   return (
-    <header className="sticky top-0 z-50 border-b border-black/[0.07] bg-[#F5F5F7]/85 backdrop-blur-xl">
+    <header className="sticky top-0 z-50 border-b border-black/[0.08] bg-[#FAFAF9]/90 backdrop-blur-md">
       <GridContainer>
-        <nav className="flex h-14 items-center justify-between gap-4">
+        <nav className="flex h-16 items-center justify-between gap-4">
           {/* Brand */}
           <button
             type="button"
@@ -80,22 +81,24 @@ export default function Navbar({ currentPage, onNavigate }) {
               setMobileOpen(false);
               onNavigate('/');
             }}
-            className="flex items-center gap-2.5 text-left shrink-0"
+            className="flex items-center gap-2.5 text-left shrink-0 group"
           >
-            <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-[#1D1D1F] text-white">
-              <ArrowLeftRight className="h-3.5 w-3.5" strokeWidth={2.2} />
+            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#111111] text-white transition-transform group-hover:scale-105">
+              <ArrowLeftRight className="h-4 w-4" strokeWidth={2.2} />
             </div>
-            <span className="text-sm font-semibold tracking-[-0.02em] text-[#1D1D1F]">
-              SwitchConvo
-            </span>
-            <span className="hidden sm:inline font-mono text-[11px] text-[#86868B]">
-              v{APP_VERSION.slice(0, 3)}
-            </span>
+            <div className="flex flex-col">
+              <span className="text-[15px] font-semibold tracking-[-0.02em] text-[#111111] leading-none">
+                SwitchConvo
+              </span>
+              <span className="text-[10px] font-medium text-[#71717A] tracking-wide uppercase mt-0.5">
+                Remote MCP
+              </span>
+            </div>
           </button>
 
           {/* Center Navigation */}
-          <div className="hidden md:flex items-center gap-6">
-            <div className="flex items-center gap-0.5 rounded-lg bg-black/[0.05] p-0.5">
+          <div className="hidden md:flex items-center gap-7">
+            <div className="flex items-center gap-1 rounded-full border border-black/[0.08] bg-white p-1">
               {PAGE_TABS.map((tab) => {
                 const isActive = currentPage === tab.id;
                 return (
@@ -107,15 +110,15 @@ export default function Navbar({ currentPage, onNavigate }) {
                       e.preventDefault();
                       onNavigate(tab.path);
                     }}
-                    className={`relative rounded-md px-3 py-1 text-xs font-medium transition-colors ${
-                      isActive ? 'text-[#1D1D1F]' : 'text-[#6E6E73] hover:text-[#1D1D1F]'
+                    className={`relative rounded-full px-3.5 py-1 text-xs font-medium transition-colors ${
+                      isActive ? 'text-white' : 'text-[#52525B] hover:text-[#111111]'
                     }`}
                   >
                     {isActive && (
                       <motion.span
-                        layoutId="nav-page-slider"
+                        layoutId="nav-page-pill"
                         transition={SPRING}
-                        className="absolute inset-0 rounded-md bg-white shadow-[0_1px_2px_rgba(0,0,0,0.08)]"
+                        className="absolute inset-0 rounded-full bg-[#111111]"
                       />
                     )}
                     <span className="relative z-10">{tab.label}</span>
@@ -124,7 +127,7 @@ export default function Navbar({ currentPage, onNavigate }) {
               })}
             </div>
 
-            <div className="hidden lg:flex items-center gap-5">
+            <div className="hidden lg:flex items-center gap-6">
               {subLinks.map((item) => {
                 const active = activeSection === item.id;
                 return (
@@ -133,7 +136,7 @@ export default function Navbar({ currentPage, onNavigate }) {
                     type="button"
                     onClick={() => handleSectionClick(item.id)}
                     className={`text-xs font-medium transition-colors ${
-                      active ? 'text-[#007AFF]' : 'text-[#6E6E73] hover:text-[#1D1D1F]'
+                      active ? 'text-[#2563EB]' : 'text-[#52525B] hover:text-[#111111]'
                     }`}
                   >
                     {item.label}
@@ -143,24 +146,23 @@ export default function Navbar({ currentPage, onNavigate }) {
             </div>
           </div>
 
-          {/* Right Action */}
+          {/* Right Actions */}
           <div className="flex items-center gap-2 shrink-0">
             <motion.button
               type="button"
               onClick={handleCopyEndpoint}
-              whileHover={{ y: -1 }}
               whileTap={{ scale: 0.98 }}
               transition={SPRING}
-              className="inline-flex items-center gap-1.5 rounded-full bg-[#1D1D1F] hover:bg-[#333336] px-4 py-1.5 text-xs font-medium text-white transition-colors"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-black/[0.10] bg-white hover:border-black/[0.2] px-3.5 py-2 text-xs font-medium text-[#111111] transition-colors shadow-[0_1px_2px_rgba(0,0,0,0.03)]"
             >
               {copied ? (
                 <>
-                  <Check className="h-3.5 w-3.5" />
-                  <span>Copied</span>
+                  <Check className="h-3.5 w-3.5 text-[#059669]" />
+                  <span>Copied URL</span>
                 </>
               ) : (
                 <>
-                  <Copy className="h-3.5 w-3.5" />
+                  <Copy className="h-3.5 w-3.5 text-[#52525B]" />
                   <span>Copy MCP URL</span>
                 </>
               )}
@@ -170,7 +172,7 @@ export default function Navbar({ currentPage, onNavigate }) {
               type="button"
               aria-label="Toggle Menu"
               onClick={() => setMobileOpen((v) => !v)}
-              className="flex md:hidden h-8 w-8 items-center justify-center rounded-lg bg-black/[0.05] text-[#1D1D1F]"
+              className="flex md:hidden h-9 w-9 items-center justify-center rounded-lg border border-black/[0.08] bg-white text-[#111111]"
             >
               {mobileOpen ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}
             </button>
@@ -179,8 +181,8 @@ export default function Navbar({ currentPage, onNavigate }) {
 
         {/* Mobile Dropdown */}
         {mobileOpen && (
-          <div className="border-t border-black/[0.07] py-3 md:hidden space-y-3">
-            <div className="grid grid-cols-2 gap-1.5 rounded-lg bg-black/[0.05] p-1">
+          <div className="border-t border-black/[0.08] py-4 md:hidden space-y-3">
+            <div className="grid grid-cols-2 gap-1.5 rounded-xl bg-black/[0.04] p-1">
               {PAGE_TABS.map((tab) => {
                 const isActive = currentPage === tab.id;
                 return (
@@ -191,8 +193,8 @@ export default function Navbar({ currentPage, onNavigate }) {
                       setMobileOpen(false);
                       onNavigate(tab.path);
                     }}
-                    className={`rounded-md py-1.5 text-xs font-medium ${
-                      isActive ? 'bg-white text-[#1D1D1F] shadow-sm' : 'text-[#6E6E73]'
+                    className={`rounded-lg py-2 text-xs font-medium ${
+                      isActive ? 'bg-[#111111] text-white' : 'text-[#52525B]'
                     }`}
                   >
                     {tab.label}
@@ -206,7 +208,7 @@ export default function Navbar({ currentPage, onNavigate }) {
                   key={item.id}
                   type="button"
                   onClick={() => handleSectionClick(item.id)}
-                  className="rounded-md px-2.5 py-1.5 text-left text-xs font-medium text-[#6E6E73] hover:text-[#1D1D1F]"
+                  className="rounded-lg px-3 py-2 text-left text-xs font-medium text-[#52525B] hover:bg-black/[0.04] hover:text-[#111111]"
                 >
                   {item.label}
                 </button>

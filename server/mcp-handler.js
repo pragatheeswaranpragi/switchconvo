@@ -6,6 +6,7 @@ const { TOOLS, PROMPTS, executeTool, getPromptMessages } = require('./mcp-tools'
 const SUPPORTED_VERSIONS = ['2025-06-18', '2025-03-26', '2024-11-05'];
 const SESSION_TTL_MS = 24 * 60 * 60 * 1000;
 const MAX_ACTIVE_SESSIONS = 2000;
+const MAX_BATCH_SIZE = 50;
 const COMPRESS_MIN_BYTES = 1024;
 
 // Pre-allocated static payloads to avoid per-request object creation
@@ -130,6 +131,13 @@ class McpHandler {
       return { response: null, isNotification: true };
     }
 
+    if (msg.params !== undefined && (msg.params === null || typeof msg.params !== 'object' || Array.isArray(msg.params))) {
+      return {
+        isNotification,
+        response: jsonRpcError(msg.id, -32602, 'Invalid params: expected object')
+      };
+    }
+
     const params = msg.params || {};
 
     switch (msg.method) {
@@ -167,6 +175,15 @@ class McpHandler {
 
       case 'tools/call': {
         const toolName = params.name;
+        if (
+          params.arguments !== undefined &&
+          (params.arguments === null || typeof params.arguments !== 'object' || Array.isArray(params.arguments))
+        ) {
+          return {
+            isNotification,
+            response: jsonRpcError(msg.id, -32602, 'Invalid params: tool arguments must be an object')
+          };
+        }
         const toolArgs = params.arguments || {};
         const result = await executeTool(this.store, userId, toolName, toolArgs);
         if (!result) {
@@ -179,6 +196,15 @@ class McpHandler {
         return { isNotification, response: jsonRpcResult(msg.id, PROMPTS_LIST_RESULT) };
 
       case 'prompts/get': {
+        if (
+          params.arguments !== undefined &&
+          (params.arguments === null || typeof params.arguments !== 'object' || Array.isArray(params.arguments))
+        ) {
+          return {
+            isNotification,
+            response: jsonRpcError(msg.id, -32602, 'Invalid params: prompt arguments must be an object')
+          };
+        }
         const promptData = getPromptMessages(params.name, params.arguments || {});
         if (!promptData) {
           return { isNotification, response: jsonRpcError(msg.id, -32602, `Unknown prompt: ${params.name}`) };
@@ -210,7 +236,12 @@ class McpHandler {
         if (!match) {
           return { isNotification, response: jsonRpcError(msg.id, -32602, `Invalid resource URI: ${uri}`) };
         }
-        const slotName = decodeURIComponent(match[1]);
+        let slotName;
+        try {
+          slotName = decodeURIComponent(match[1]);
+        } catch (_err) {
+          return { isNotification, response: jsonRpcError(msg.id, -32602, 'Invalid resource URI encoding') };
+        }
         const record = await this.store.getSlot(userId, slotName);
         if (!record) {
           return { isNotification, response: jsonRpcError(msg.id, -32002, `Slot not found: ${slotName}`) };
@@ -235,6 +266,24 @@ class McpHandler {
           isNotification,
           response: jsonRpcError(msg.id, -32601, `Method not found: ${msg.method}`)
         };
+    }
+  }
+
+  async _safeHandleBatchMessage(msg, sessionCtx, userId) {
+    try {
+      return await this._handleSingleMessage(msg, sessionCtx, userId);
+    } catch (err) {
+      console.error('[switchconvo] MCP batch item error:', err && err.code ? `${err.code}: ${err.message}` : err);
+      const hasId =
+        msg &&
+        typeof msg === 'object' &&
+        Object.prototype.hasOwnProperty.call(msg, 'id') &&
+        msg.id !== null &&
+        msg.id !== undefined;
+      return {
+        isNotification: !hasId,
+        response: hasId ? jsonRpcError(msg.id, -32603, 'Internal error') : null
+      };
     }
   }
 
@@ -269,20 +318,34 @@ class McpHandler {
       return;
     }
 
+    if (isBatch && messages.length > MAX_BATCH_SIZE) {
+      res.writeHead(400, {
+        'Content-Type': 'application/json; charset=utf-8',
+        'X-Content-Type-Options': 'nosniff'
+      });
+      res.end(JSON.stringify(jsonRpcError(null, -32600, `Batch size exceeds maximum limit of ${MAX_BATCH_SIZE}`)));
+      return;
+    }
+
     const responses = [];
     if (isBatch && messages.length > 1 && messages.every(isParallelizableMessage)) {
       const results = await Promise.all(
-        messages.map((msg) => this._handleSingleMessage(msg, sessionCtx, authInfo.userId))
+        messages.map((msg) => this._safeHandleBatchMessage(msg, sessionCtx, authInfo.userId))
       );
       for (const { response, isNotification } of results) {
         if (!isNotification && response) responses.push(response);
       }
-    } else {
+    } else if (isBatch) {
       for (const msg of messages) {
-        const { response, isNotification } = await this._handleSingleMessage(msg, sessionCtx, authInfo.userId);
+        const { response, isNotification } = await this._safeHandleBatchMessage(msg, sessionCtx, authInfo.userId);
         if (!isNotification && response) {
           responses.push(response);
         }
+      }
+    } else {
+      const { response, isNotification } = await this._handleSingleMessage(messages[0], sessionCtx, authInfo.userId);
+      if (!isNotification && response) {
+        responses.push(response);
       }
     }
 
@@ -310,7 +373,7 @@ class McpHandler {
     sendJsonPayload(req, res, 200, headers, isBatch ? responses : responses[0]);
   }
 
-  handleGet(req, res) {
+  handleGet(req, res, authInfo = null) {
     const accept = String(req.headers.accept || '');
     if (!accept.includes('text/event-stream')) {
       res.writeHead(405, {
@@ -325,12 +388,12 @@ class McpHandler {
     const incomingSessionId = req.headers['mcp-session-id'];
     if (incomingSessionId && this.sessions.has(incomingSessionId)) {
       const sess = this.sessions.get(incomingSessionId);
-      if (sess.terminated) {
+      if (sess.terminated || (sess.userId && authInfo && authInfo.userId && sess.userId !== authInfo.userId)) {
         res.writeHead(404, {
           'Content-Type': 'application/json; charset=utf-8',
           'X-Content-Type-Options': 'nosniff'
         });
-        res.end(JSON.stringify({ error: 'Session terminated' }));
+        res.end(JSON.stringify({ error: 'Session not found' }));
         return;
       }
       sess.lastActivityAt = Date.now();
@@ -345,21 +408,33 @@ class McpHandler {
     });
     res.write(': connected\n\n');
 
+    let cleanedUp = false;
+    const cleanup = () => {
+      if (cleanedUp) return;
+      cleanedUp = true;
+      clearInterval(heartbeat);
+    };
+
     const heartbeat = setInterval(() => {
+      if (res.writableEnded || res.destroyed) {
+        cleanup();
+        return;
+      }
       try {
         res.write(': ping\n\n');
       } catch (_err) {
-        clearInterval(heartbeat);
+        cleanup();
       }
     }, 25000);
     if (typeof heartbeat.unref === 'function') heartbeat.unref();
 
-    const cleanup = () => clearInterval(heartbeat);
     req.on('close', cleanup);
+    req.on('error', cleanup);
     res.on('close', cleanup);
+    res.on('error', cleanup);
   }
 
-  handleDelete(req, res) {
+  handleDelete(req, res, authInfo = null) {
     const sessionId = req.headers['mcp-session-id'];
     if (!sessionId) {
       res.writeHead(400, {
@@ -370,7 +445,7 @@ class McpHandler {
       return;
     }
     const sess = this.sessions.get(sessionId);
-    if (!sess || sess.terminated) {
+    if (!sess || sess.terminated || (sess.userId && authInfo && authInfo.userId && sess.userId !== authInfo.userId)) {
       res.writeHead(404, {
         'Content-Type': 'application/json; charset=utf-8',
         'X-Content-Type-Options': 'nosniff'

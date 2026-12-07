@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { Check, Copy } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
+import { AlertCircle, Check, Copy } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { SPRING_PHYSICS } from '../data/switchconvoData';
 
@@ -7,26 +7,52 @@ export default function CopyButton({
   text,
   label = 'Copy',
   copiedLabel = 'Copied',
+  failedLabel = 'Copy failed',
   variant = 'glass',
   className = ''
 }) {
-  const [copied, setCopied] = useState(false);
+  const [status, setStatus] = useState('idle'); // 'idle' | 'copied' | 'failed'
+  const timerRef = useRef(null);
+
+  useEffect(() => {
+    return () => {
+      if (timerRef.current) clearTimeout(timerRef.current);
+    };
+  }, []);
 
   const handleCopy = async () => {
+    let ok = false;
     try {
-      await navigator.clipboard.writeText(text);
+      if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+        await navigator.clipboard.writeText(text);
+        ok = true;
+      }
     } catch {
-      const textarea = document.createElement('textarea');
-      textarea.value = text;
-      textarea.style.position = 'fixed';
-      textarea.style.opacity = '0';
-      document.body.appendChild(textarea);
-      textarea.select();
-      document.execCommand('copy');
-      document.body.removeChild(textarea);
+      ok = false;
     }
-    setCopied(true);
-    setTimeout(() => setCopied(false), 1800);
+
+    if (!ok) {
+      let textarea;
+      try {
+        textarea = document.createElement('textarea');
+        textarea.value = text;
+        textarea.style.position = 'fixed';
+        textarea.style.opacity = '0';
+        document.body.appendChild(textarea);
+        textarea.select();
+        ok = Boolean(document.execCommand('copy'));
+      } catch {
+        ok = false;
+      } finally {
+        if (textarea && textarea.parentNode) {
+          textarea.parentNode.removeChild(textarea);
+        }
+      }
+    }
+
+    setStatus(ok ? 'copied' : 'failed');
+    if (timerRef.current) clearTimeout(timerRef.current);
+    timerRef.current = setTimeout(() => setStatus('idle'), 1800);
   };
 
   const styles =
@@ -43,7 +69,7 @@ export default function CopyButton({
       className={`inline-flex items-center justify-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-medium tracking-tight transition-colors ${styles} ${className}`}
     >
       <AnimatePresence mode="wait" initial={false}>
-        {copied ? (
+        {status === 'copied' ? (
           <motion.span
             key="copied"
             initial={{ opacity: 0, scale: 0.85 }}
@@ -54,6 +80,18 @@ export default function CopyButton({
           >
             <Check className="h-3.5 w-3.5" />
             <span>{copiedLabel}</span>
+          </motion.span>
+        ) : status === 'failed' ? (
+          <motion.span
+            key="failed"
+            initial={{ opacity: 0, scale: 0.85 }}
+            animate={{ opacity: 1, scale: 1 }}
+            exit={{ opacity: 0, scale: 0.85 }}
+            transition={SPRING_PHYSICS}
+            className="inline-flex items-center gap-1.5 text-[#D70015]"
+          >
+            <AlertCircle className="h-3.5 w-3.5" />
+            <span>{failedLabel}</span>
           </motion.span>
         ) : (
           <motion.span

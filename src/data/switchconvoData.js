@@ -1,7 +1,5 @@
 export const ENDPOINT_URL = 'https://switchconvo-342930770242.us-central1.run.app/mcp';
 export const BASE_URL = 'https://switchconvo-342930770242.us-central1.run.app';
-export const APP_VERSION = '2.1.0';
-export const PROTOCOL_VERSION = '2025-06-18';
 
 export const SPRING_PHYSICS = {
   type: 'spring',
@@ -86,7 +84,7 @@ export const INSTALL_PLATFORMS = [
       },
       {
         title: 'Cursor, Antigravity & OpenCode',
-        body: 'Add the Streamable HTTP URL to .cursor/mcp.json, mcp_config.json, or opencode.json ("type": "remote"). All 3 MCP versions (2025-06-18, 2025-03-26, 2024-11-05) are negotiated automatically.'
+        body: 'Add the Streamable HTTP URL to .cursor/mcp.json, mcp_config.json, or opencode.json ("type": "remote"). Standard Streamable HTTP MCP transport is negotiated automatically.'
       },
       {
         title: 'Headless CLI: 90-Day Personal Token',
@@ -285,11 +283,11 @@ export const MCP_TOOLS = [
 ];
 
 export const OAUTH_ENDPOINTS = [
-  { method: 'POST/GET/DEL', path: '/mcp', spec: 'MCP 2025-06-18', desc: 'Streamable HTTP JSON-RPC 2.0 endpoint, batching, Mcp-Session-Id, SSE stream & termination.' },
+  { method: 'POST/GET/DEL', path: '/mcp', spec: 'Streamable HTTP', desc: 'Streamable HTTP JSON-RPC 2.0 endpoint, batching, Mcp-Session-Id, SSE stream & termination.' },
   { method: 'GET', path: '/.well-known/oauth-protected-resource', spec: 'RFC 9728', desc: 'Protected resource metadata advertised via 401 WWW-Authenticate header.' },
   { method: 'GET', path: '/.well-known/oauth-authorization-server', spec: 'RFC 8414', desc: 'OAuth 2.1 authorization server metadata (also aliased at openid-configuration).' },
   { method: 'POST', path: '/oauth/register', spec: 'RFC 7591', desc: 'Stateless HMAC-signed Dynamic Client Registration with strict redirect_uri validation.' },
-  { method: 'GET/POST', path: '/oauth/authorize', spec: 'PKCE S256', desc: 'CSRF-hardened consent screen supporting Google SSO, GitHub SSO, or Workspace + PIN.' },
+  { method: 'GET/POST', path: '/oauth/authorize', spec: 'PKCE S256', desc: 'CSRF-hardened consent screen supporting Google SSO, GitHub SSO, and 30-day session reuse.' },
   { method: 'GET', path: '/oauth/login/{google|github}', spec: 'OAuth 2.0', desc: 'Upstream SSO login deriving per-email isolated vaults (acct_<sha256>).' },
   { method: 'POST', path: '/oauth/token', spec: 'OAuth 2.1', desc: 'Authorization code exchange (atomic replay guard) & rotating refresh tokens.' },
   { method: 'POST', path: '/oauth/revoke', spec: 'RFC 7009', desc: 'Cross-instance token revocation persisted in Redis.' },
@@ -314,14 +312,14 @@ export const ARCHITECTURE_LAYERS = [
     id: 'clients',
     step: '01',
     title: 'Universal MCP Clients',
-    subtitle: 'Web · Mobile · IDE · CLI',
-    badge: '3 MCP Versions',
-    accent: '#007AFF',
+    subtitle: 'IDEs · CLI · Web Apps · AI Chats',
+    badge: 'Streamable HTTP',
+    accent: '#2563EB',
     summary:
-      'Connects Claude Code, Antigravity, and OpenCode — plus Cursor, Claude, Gemini, and ChatGPT — over standard Streamable HTTP with zero extensions.',
+      'Works across IDEs (Antigravity, Cursor), CLI tools (Claude Code, OpenCode), web apps, and AI chats (Claude, Gemini, ChatGPT) over standard Streamable HTTP.',
     specs: [
-      { label: 'Protocol', value: '2025-06-18 · 2025-03-26 · 2024-11-05' },
-      { label: 'Transport', value: 'JSON-RPC 2.0 POST · SSE GET · DELETE' },
+      { label: 'Transport', value: 'Streamable HTTP (JSON-RPC 2.0)' },
+      { label: 'Streaming', value: 'POST · SSE GET · DELETE' },
       { label: 'Primitives', value: '5 Tools · 3 Prompts · switchconvo:// Resources' }
     ]
   },
@@ -333,7 +331,7 @@ export const ARCHITECTURE_LAYERS = [
     badge: '0 npm Deps',
     accent: '#5856D6',
     summary:
-      'Pure native Node.js HTTP server containerized on Google Cloud Run (with Vercel serverless fallback). Scales to zero on idle for $0/month personal hosting.',
+      'Native Node.js HTTP server containerized on Google Cloud Run (with Vercel serverless fallback). Scales to zero when idle to stay within personal free-tier limits.',
     specs: [
       { label: 'Runtime', value: 'Native http · crypto · fs (0 backend deps)' },
       { label: 'Hardening', value: 'Sliding-Window Rate Limit · Strict CSP · 2 MB cap' },
@@ -345,7 +343,7 @@ export const ARCHITECTURE_LAYERS = [
     step: '03',
     title: 'Multi-User OAuth 2.1 + SSO',
     subtitle: 'RFC 9728 · 8414 · 7591 · 7009',
-    badge: '0-Click Re-Auth',
+    badge: 'OAuth 2.1 SSO',
     accent: '#D97757',
     summary:
       'Stateless HMAC Dynamic Client Registration, PKCE S256, Google & GitHub OAuth 2.0 SSO, 30-day browser SSO cookie, rotating refresh tokens, and 90-day CLI tokens.',

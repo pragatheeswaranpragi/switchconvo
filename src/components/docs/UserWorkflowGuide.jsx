@@ -152,11 +152,11 @@ const FAQS = [
   },
   {
     q: 'Why does the same account need to be used across Claude and Gemini?',
-    a: 'Because each verified Google/GitHub email (or Workspace + PIN) unlocks its own isolated encrypted vault. Signing in with the same email on Claude, Gemini, and your IDE automatically links them to the same 50-slot bucket.'
+    a: 'Because each verified Google or GitHub email unlocks its own isolated encrypted vault. Signing in with the same email on Claude, Gemini, your IDE, and CLI automatically links them to the same 50-slot bucket.'
   },
   {
     q: 'Do I need any Chrome extension or background desktop app?',
-    a: 'No. SwitchConvo uses the native Remote Streamable HTTP MCP standard (2025-06-18). Once you paste the connector URL in Settings, it works natively across Web, Desktop, iOS, Android, and MCP-compatible IDEs.'
+    a: 'No. SwitchConvo uses the native Remote Streamable HTTP MCP standard. Once you add the endpoint URL in your tool settings, it works across IDEs, CLI, web apps, and AI chats.'
   }
 ];
 
@@ -167,12 +167,8 @@ export default function UserWorkflowGuide() {
   const currentPlaybook = USER_PLAYBOOKS.find((p) => p.id === activePlaybook) || USER_PLAYBOOKS[0];
 
   return (
-    <section id="workflow-guide" className="relative py-16 sm:py-24">
-      <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-12 -z-10 flex justify-center">
-        <div className="h-[320px] w-[580px] rounded-full bg-[#5856D6]/[0.08] blur-[140px]" />
-      </div>
-
-      <div className="mx-auto max-w-5xl px-4 sm:px-6 space-y-14">
+    <section id="workflow-guide" className="py-20 sm:py-24 bg-white border-b border-black/[0.08]">
+      <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8 space-y-14">
         {/* Section Heading */}
         <motion.div
           initial={{ opacity: 0, y: 18 }}

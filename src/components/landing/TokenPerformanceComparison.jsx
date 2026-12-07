@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Check, Minus, X } from 'lucide-react';
+import { Check, FileCode2, Filter, Search, X } from 'lucide-react';
 import GridContainer from '../GridContainer';
 
 const EASE = [0.22, 1, 0.36, 1];
@@ -15,41 +15,33 @@ const SCENARIOS = [
     otherTotal: 18400,
     switchTotal: 1650,
     savedPct: 91,
-    otherTime: '2.5 min',
-    switchTime: '1.2 sec',
-    otherAccuracy: '54%',
-    quotaRunway: '11×',
     otherBreakdown: [
-      { label: 'Noisy terminal & tool logs', tokens: 7800, tone: 'bg-[#6E6E73]' },
-      { label: 'Global memory / past chats', tokens: 5200, tone: 'bg-[#AEAEB2]' },
-      { label: 'Re-explaining & retry turns', tokens: 5400, tone: 'bg-[#D1D1D6]' }
+      { label: 'Terminal & tool logs', tokens: 7800, tone: 'bg-[#71717A]' },
+      { label: 'Global memory / past chats', tokens: 5200, tone: 'bg-[#A1A1AA]' },
+      { label: 'Re-explaining context', tokens: 5400, tone: 'bg-[#D4D4D8]' }
     ],
     switchBreakdown: [
-      { label: 'Scoped recent turns (max_turns)', tokens: 750, tone: 'bg-[#1D1D1F]' },
-      { label: 'Pinned verbatim code artifacts', tokens: 650, tone: 'bg-[#007AFF]' },
-      { label: 'Decisions + open question', tokens: 250, tone: 'bg-[#6E6E73]' }
+      { label: 'Scoped recent turns (max_turns)', tokens: 750, tone: 'bg-[#111111]' },
+      { label: 'Pinned code files & diffs', tokens: 650, tone: 'bg-[#2563EB]' },
+      { label: 'Decisions + open question', tokens: 250, tone: 'bg-[#059669]' }
     ]
   },
   {
     id: 'sprint',
-    label: 'Feature Sprint',
+    label: 'Feature Build',
     turns: '40 turns',
     otherTotal: 42000,
     switchTotal: 2850,
     savedPct: 93,
-    otherTime: '6.0 min',
-    switchTime: '1.2 sec',
-    otherAccuracy: '38%',
-    quotaRunway: '14×',
     otherBreakdown: [
-      { label: 'Full transcript & stale diffs', tokens: 19500, tone: 'bg-[#6E6E73]' },
-      { label: 'Global memory / RAG dump', tokens: 11200, tone: 'bg-[#AEAEB2]' },
-      { label: 'Repo re-scans & correction turns', tokens: 11300, tone: 'bg-[#D1D1D6]' }
+      { label: 'Full transcript & stale diffs', tokens: 19500, tone: 'bg-[#71717A]' },
+      { label: 'Global memory / RAG dump', tokens: 11200, tone: 'bg-[#A1A1AA]' },
+      { label: 'Repo re-scans & clarifications', tokens: 11300, tone: 'bg-[#D4D4D8]' }
     ],
     switchBreakdown: [
-      { label: 'Scoped recent turns (max_turns)', tokens: 1200, tone: 'bg-[#1D1D1F]' },
-      { label: 'Pinned verbatim code artifacts', tokens: 1250, tone: 'bg-[#007AFF]' },
-      { label: 'Decisions + open question', tokens: 400, tone: 'bg-[#6E6E73]' }
+      { label: 'Scoped recent turns (max_turns)', tokens: 1200, tone: 'bg-[#111111]' },
+      { label: 'Pinned code files & diffs', tokens: 1250, tone: 'bg-[#2563EB]' },
+      { label: 'Decisions + open question', tokens: 400, tone: 'bg-[#059669]' }
     ]
   },
   {
@@ -59,68 +51,37 @@ const SCENARIOS = [
     otherTotal: 86500,
     switchTotal: 4100,
     savedPct: 95,
-    otherTime: '11.0 min',
-    switchTime: '1.4 sec',
-    otherAccuracy: '24%',
-    quotaRunway: '21×',
     otherBreakdown: [
-      { label: 'Bloated history & dead branches', tokens: 44000, tone: 'bg-[#6E6E73]' },
-      { label: 'Cross-project memory bleed', tokens: 19500, tone: 'bg-[#AEAEB2]' },
-      { label: 'Hallucination recovery & retries', tokens: 23000, tone: 'bg-[#D1D1D6]' }
+      { label: 'Long history & dead branches', tokens: 44000, tone: 'bg-[#71717A]' },
+      { label: 'Cross-project memory bleed', tokens: 19500, tone: 'bg-[#A1A1AA]' },
+      { label: 'Follow-up clarifications', tokens: 23000, tone: 'bg-[#D4D4D8]' }
     ],
     switchBreakdown: [
-      { label: 'Scoped recent turns (max_turns)', tokens: 1650, tone: 'bg-[#1D1D1F]' },
-      { label: 'Pinned verbatim code artifacts', tokens: 1900, tone: 'bg-[#007AFF]' },
-      { label: 'Decisions + open question', tokens: 550, tone: 'bg-[#6E6E73]' }
+      { label: 'Scoped recent turns (max_turns)', tokens: 1650, tone: 'bg-[#111111]' },
+      { label: 'Pinned code files & diffs', tokens: 1900, tone: 'bg-[#2563EB]' },
+      { label: 'Decisions + open question', tokens: 550, tone: 'bg-[#059669]' }
     ]
   }
 ];
 
 const MECHANISMS = [
   {
-    step: '01',
-    title: 'Conversation-Only Firewall',
-    metric: '0 wasted memory tokens',
-    body: 'Global memory plugins inject unrelated past chats and profile facts into every prompt. SwitchConvo enforces strict isolation so only the active thread crosses over.'
+    icon: Filter,
+    title: 'Active Conversation Only',
+    tag: 'Scoped',
+    body: 'Global memory tools can pull unrelated past chats into every prompt. SwitchConvo keeps each handoff strictly scoped to the current thread.'
   },
   {
-    step: '02',
-    title: 'Pinned Artifacts & Decisions',
-    metric: '0 retry turns',
-    body: 'Instead of pasting 40 turns of trial-and-error logs, SwitchConvo pins exact files, diffs, SQL schemas, and agreed decisions so Turn 1 lands accurately.'
+    icon: FileCode2,
+    title: 'Pinned Files & Decisions',
+    tag: 'Structured',
+    body: 'Instead of pasting long trial-and-error logs, SwitchConvo attaches the relevant code files, schemas, and agreed decisions directly to the slot.'
   },
   {
-    step: '03',
+    icon: Search,
     title: 'Metadata Search + max_turns',
-    metric: 'Up to 95% smaller payload',
-    body: 'search_conversations previews slot titles, tags, and open questions without loading full transcripts; max_turns caps context strictly to recent turns.'
-  }
-];
-
-const BENCHMARKS = [
-  {
-    process: 'Manual Copy-Paste',
-    tokens: '25,000 – 60,000+',
-    latency: '3 – 6 min',
-    bleed: 'Partial',
-    runway: '1× baseline',
-    highlight: false
-  },
-  {
-    process: 'Global Memory / RAG MCP',
-    tokens: '35,000 – 85,000+',
-    latency: '2 – 8 sec',
-    bleed: 'High bleed',
-    runway: '0.8× (hits limits faster)',
-    highlight: false
-  },
-  {
-    process: 'SwitchConvo v2.1 MCP',
-    tokens: '1,650 – 4,100',
-    latency: '18ms KV · 1.2s total',
-    bleed: '0% (isolated)',
-    runway: '11× – 21× runway',
-    highlight: true
+    tag: 'Compact',
+    body: 'search_conversations previews slot titles, tags, and open questions without loading full transcripts, and max_turns caps recent turns.'
   }
 ];
 
@@ -131,37 +92,33 @@ function fmt(n) {
 export default function TokenPerformanceComparison() {
   const [scenarioId, setScenarioId] = useState('sprint');
   const sc = SCENARIOS.find((s) => s.id === scenarioId) || SCENARIOS[1];
-  const savedTokens = sc.otherTotal - sc.switchTotal;
-  const switchScalePct = Math.max(5, Math.round((sc.switchTotal / sc.otherTotal) * 100));
+  const switchScalePct = Math.max(6, Math.round((sc.switchTotal / sc.otherTotal) * 100));
 
   return (
-    <section
-      id="token-performance"
-      className="py-20 sm:py-28 bg-white border-y border-black/[0.07]"
-    >
-      <GridContainer className="space-y-14">
-        {/* Header + Sliding macOS Segmented Control */}
+    <section id="token-performance" className="py-20 sm:py-28 bg-[#FAFAF9]">
+      <GridContainer className="space-y-12">
+        {/* Header + Scenario Selector */}
         <motion.div
           initial={{ opacity: 0, y: 14 }}
           whileInView={{ opacity: 1, y: 0 }}
           viewport={VIEWPORT}
-          transition={{ duration: 0.55, ease: EASE }}
+          transition={{ duration: 0.5, ease: EASE }}
           className="flex flex-col gap-6 md:flex-row md:items-end md:justify-between"
         >
-          <div className="space-y-2.5 max-w-2xl">
-            <div className="font-mono text-xs font-medium uppercase tracking-wider text-[#86868B]">
-              Token Efficiency &amp; Performance
-            </div>
-            <h2 className="text-3xl sm:text-4xl font-semibold tracking-[-0.03em] text-[#1D1D1F] leading-tight">
-              Why SwitchConvo burns up to 95% fewer tokens.
+          <div className="space-y-3 max-w-2xl">
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-black/[0.06] px-3 py-1 font-mono text-[11px] font-semibold uppercase tracking-wider text-[#52525B]">
+              Context Efficiency
+            </span>
+            <h2 className="text-3xl sm:text-4xl font-semibold tracking-[-0.03em] text-[#111111]">
+              Send only what the next tool needs.
             </h2>
-            <p className="text-base text-[#6E6E73]">
-              Compare the exact input token load when switching a live sprint between Claude Code,
-              Antigravity, and OpenCode.
+            <p className="text-base text-[#52525B]">
+              Illustrative comparison of input tokens when moving a session between IDEs, CLI
+              tools, web apps, and AI chats. Actual usage varies by chat length and file size.
             </p>
           </div>
 
-          <div className="inline-flex self-start rounded-xl bg-[#F5F5F7] p-1 border border-black/[0.06]">
+          <div className="inline-flex self-start rounded-xl border border-black/[0.08] bg-white p-1 shadow-[0_1px_2px_rgba(0,0,0,0.03)]">
             {SCENARIOS.map((item) => {
               const active = scenarioId === item.id;
               return (
@@ -170,19 +127,23 @@ export default function TokenPerformanceComparison() {
                   type="button"
                   onClick={() => setScenarioId(item.id)}
                   className={`relative rounded-lg px-3.5 py-1.5 text-xs font-medium transition-colors ${
-                    active ? 'text-[#1D1D1F]' : 'text-[#6E6E73] hover:text-[#1D1D1F]'
+                    active ? 'text-white' : 'text-[#52525B] hover:text-[#111111]'
                   }`}
                 >
                   {active && (
                     <motion.span
-                      layoutId="token-scenario-slider"
+                      layoutId="token-scenario-pill"
                       transition={SPRING}
-                      className="absolute inset-0 rounded-lg bg-white shadow-[0_1px_3px_rgba(0,0,0,0.08)]"
+                      className="absolute inset-0 rounded-lg bg-[#111111]"
                     />
                   )}
                   <span className="relative z-10">
                     <span>{item.label}</span>
-                    <span className="ml-1.5 font-mono text-[11px] text-[#86868B]">
+                    <span
+                      className={`ml-1.5 font-mono text-[11px] ${
+                        active ? 'text-white/70' : 'text-[#71717A]'
+                      }`}
+                    >
                       {item.turns}
                     </span>
                   </span>
@@ -192,263 +153,168 @@ export default function TokenPerformanceComparison() {
           </div>
         </motion.div>
 
-        {/* Open Borderless Key Numbers */}
+        {/* Side-by-Side Comparison Cards */}
         <AnimatePresence mode="wait">
           <motion.div
-            key={`kpi-${sc.id}`}
-            initial={{ opacity: 0, y: 6 }}
+            key={sc.id}
+            initial={{ opacity: 0, y: 8 }}
             animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -6 }}
+            exit={{ opacity: 0, y: -8 }}
             transition={{ duration: 0.25, ease: EASE }}
-            className="grid grid-cols-2 sm:grid-cols-4 gap-8 py-6 border-y border-black/[0.07]"
+            className="grid grid-cols-1 lg:grid-cols-2 gap-6"
           >
-            <div>
-              <div className="text-xs text-[#6E6E73]">Tokens Saved / Handoff</div>
-              <div className="mt-1.5 font-mono text-2xl sm:text-3xl font-semibold tabular-nums text-[#1D1D1F]">
-                -{fmt(savedTokens)}
+            {/* LEFT CARD: Full Transcript / Global Memory */}
+            <div className="rounded-2xl border border-black/[0.08] bg-white p-6 sm:p-7 flex flex-col justify-between gap-6">
+              <div className="space-y-5">
+                <div className="flex items-start justify-between gap-4">
+                  <div>
+                    <div className="inline-flex items-center gap-1.5 text-sm font-semibold text-[#52525B]">
+                      <X className="h-4 w-4 text-[#A1A1AA]" strokeWidth={2.2} />
+                      <span>Copy-Paste or Global Memory</span>
+                    </div>
+                    <p className="mt-1 text-xs text-[#71717A]">
+                      Full transcripts, noisy logs, or unrelated history
+                    </p>
+                  </div>
+                  <div className="text-right">
+                    <div className="font-mono text-2xl sm:text-3xl font-semibold tabular-nums text-[#52525B]">
+                      ~{fmt(sc.otherTotal)}
+                    </div>
+                    <div className="font-mono text-[11px] text-[#71717A]">est. input tokens</div>
+                  </div>
+                </div>
+
+                {/* Stacked Bar */}
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between text-xs text-[#71717A]">
+                    <span>Illustrative prompt footprint</span>
+                    <span className="font-mono">100% baseline</span>
+                  </div>
+                  <div className="flex h-3 w-full overflow-hidden rounded-full bg-black/[0.06] gap-0.5">
+                    {sc.otherBreakdown.map((seg) => (
+                      <motion.div
+                        key={seg.label}
+                        initial={false}
+                        animate={{ width: `${(seg.tokens / sc.otherTotal) * 100}%` }}
+                        transition={{ duration: 0.45, ease: EASE }}
+                        className={`h-full ${seg.tone}`}
+                      />
+                    ))}
+                  </div>
+                </div>
+
+                {/* Breakdown Rows */}
+                <div className="divide-y divide-black/[0.06] border-t border-black/[0.06]">
+                  {sc.otherBreakdown.map((seg) => (
+                    <div key={seg.label} className="flex items-center justify-between py-2.5 text-sm">
+                      <span className="inline-flex items-center gap-2.5 text-[#52525B]">
+                        <span className={`h-2 w-2 rounded-full ${seg.tone}`} />
+                        <span>{seg.label}</span>
+                      </span>
+                      <span className="font-mono tabular-nums text-xs text-[#71717A]">
+                        ~{fmt(seg.tokens)}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              <div className="rounded-xl bg-[#FAFAF9] border border-black/[0.06] px-4 py-2.5 text-xs text-[#71717A] flex items-center justify-between">
+                <span>Scope: Full chat + unrelated memory</span>
+                <span className="font-mono">High noise</span>
               </div>
             </div>
-            <div>
-              <div className="text-xs text-[#6E6E73]">Prompt Size Reduction</div>
-              <div className="mt-1.5 font-mono text-2xl sm:text-3xl font-semibold tabular-nums text-[#007AFF]">
-                {sc.savedPct}%
+
+            {/* RIGHT CARD: SwitchConvo Scoped Slot */}
+            <div className="rounded-2xl border-2 border-[#2563EB]/25 bg-white p-6 sm:p-7 flex flex-col justify-between gap-6 shadow-[0_12px_36px_rgba(37,99,235,0.06)]">
+              <div className="space-y-5">
+                <div className="flex items-start justify-between gap-4">
+                  <div>
+                    <div className="inline-flex items-center gap-1.5 text-sm font-semibold text-[#111111]">
+                      <Check className="h-4 w-4 text-[#2563EB]" strokeWidth={2.5} />
+                      <span>SwitchConvo MCP Slot</span>
+                    </div>
+                    <p className="mt-1 text-xs text-[#52525B]">
+                      Scoped recent turns + pinned code files + decisions
+                    </p>
+                  </div>
+                  <div className="text-right">
+                    <div className="font-mono text-2xl sm:text-3xl font-semibold tabular-nums text-[#111111]">
+                      ~{fmt(sc.switchTotal)}
+                    </div>
+                    <div className="font-mono text-[11px] font-semibold text-[#2563EB]">
+                      ~{sc.savedPct}% smaller payload
+                    </div>
+                  </div>
+                </div>
+
+                {/* Same-Scale Bar */}
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between text-xs text-[#52525B]">
+                    <span>Same-scale prompt footprint</span>
+                    <span className="font-mono text-[#2563EB] font-medium">
+                      ~{100 - sc.savedPct}% of baseline
+                    </span>
+                  </div>
+                  <div className="h-3 w-full overflow-hidden rounded-full bg-black/[0.06]">
+                    <motion.div
+                      initial={false}
+                      animate={{ width: `${switchScalePct}%` }}
+                      transition={{ duration: 0.45, ease: EASE }}
+                      className="h-full rounded-full bg-[#2563EB]"
+                    />
+                  </div>
+                </div>
+
+                {/* Breakdown Rows */}
+                <div className="divide-y divide-black/[0.06] border-t border-black/[0.06]">
+                  {sc.switchBreakdown.map((seg) => (
+                    <div key={seg.label} className="flex items-center justify-between py-2.5 text-sm">
+                      <span className="inline-flex items-center gap-2.5 text-[#111111]">
+                        <span className={`h-2 w-2 rounded-full ${seg.tone}`} />
+                        <span>{seg.label}</span>
+                      </span>
+                      <span className="font-mono tabular-nums text-xs font-semibold text-[#111111]">
+                        ~{fmt(seg.tokens)}
+                      </span>
+                    </div>
+                  ))}
+                </div>
               </div>
-            </div>
-            <div>
-              <div className="text-xs text-[#6E6E73]">Rate-Limit Runway</div>
-              <div className="mt-1.5 font-mono text-2xl sm:text-3xl font-semibold tabular-nums text-[#1D1D1F]">
-                {sc.quotaRunway}
-              </div>
-            </div>
-            <div>
-              <div className="text-xs text-[#6E6E73]">Vault Fetch Latency</div>
-              <div className="mt-1.5 font-mono text-2xl sm:text-3xl font-semibold tabular-nums text-[#1D1D1F]">
-                18ms
+
+              <div className="rounded-xl bg-[#EFF6FF] border border-[#2563EB]/15 px-4 py-2.5 text-xs text-[#1E40AF] flex items-center justify-between">
+                <span>Scope: Active thread + pinned files only</span>
+                <span className="font-mono font-semibold">Isolated</span>
               </div>
             </div>
           </motion.div>
         </AnimatePresence>
 
-        {/* Clean Monochrome Side-by-Side Comparison */}
-        <motion.div
-          initial={{ opacity: 0, y: 16 }}
-          whileInView={{ opacity: 1, y: 0 }}
-          viewport={VIEWPORT}
-          transition={{ duration: 0.55, ease: EASE }}
-          className="rounded-2xl border border-black/[0.08] overflow-hidden grid grid-cols-1 lg:grid-cols-2 divide-y lg:divide-y-0 lg:divide-x divide-black/[0.08]"
-        >
-          {/* LEFT: OTHER PROCESSES */}
-          <div className="p-7 sm:p-8 bg-[#FAFAFC] flex flex-col justify-between gap-7">
-            <div className="space-y-6">
-              <div className="flex items-start justify-between gap-4">
-                <div>
-                  <div className="inline-flex items-center gap-1.5 text-sm font-semibold text-[#6E6E73]">
-                    <X className="h-4 w-4 text-[#86868B]" strokeWidth={2.3} />
-                    <span>Other Processes</span>
+        {/* 3 Mechanism Bento Cards */}
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+          {MECHANISMS.map((m, idx) => {
+            const Icon = m.icon;
+            return (
+              <motion.div
+                key={m.title}
+                initial={{ opacity: 0, y: 12 }}
+                whileInView={{ opacity: 1, y: 0 }}
+                viewport={VIEWPORT}
+                transition={{ duration: 0.4, delay: idx * 0.06, ease: EASE }}
+                className="rounded-2xl border border-black/[0.08] bg-white p-6 space-y-3"
+              >
+                <div className="flex items-center justify-between">
+                  <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#FAFAF9] border border-black/[0.08] text-[#111111]">
+                    <Icon className="h-4 w-4" />
                   </div>
-                  <p className="mt-1 text-xs text-[#86868B]">
-                    Copy-paste, full transcripts, or global memory MCPs
-                  </p>
+                  <span className="font-mono text-[11px] font-medium text-[#71717A]">{m.tag}</span>
                 </div>
-                <div className="text-right">
-                  <div className="font-mono text-2xl sm:text-3xl font-semibold tabular-nums text-[#6E6E73]">
-                    {fmt(sc.otherTotal)}
-                  </div>
-                  <div className="font-mono text-[11px] text-[#86868B]">input tokens</div>
-                </div>
-              </div>
-
-              {/* Proportional Bar (100% Baseline — Neutral Graphite) */}
-              <div className="space-y-2">
-                <div className="flex items-center justify-between text-xs text-[#86868B]">
-                  <span>Prompt footprint</span>
-                  <span className="font-mono">100% baseline</span>
-                </div>
-                <div className="flex h-2.5 w-full overflow-hidden rounded-full bg-black/[0.06] gap-0.5">
-                  {sc.otherBreakdown.map((seg) => (
-                    <motion.div
-                      key={seg.label}
-                      initial={false}
-                      animate={{ width: `${(seg.tokens / sc.otherTotal) * 100}%` }}
-                      transition={{ duration: 0.55, ease: EASE }}
-                      className={`h-full ${seg.tone}`}
-                    />
-                  ))}
-                </div>
-              </div>
-
-              {/* Clean Hairline Ledger */}
-              <div className="divide-y divide-black/[0.06] border-t border-black/[0.06]">
-                {sc.otherBreakdown.map((seg) => (
-                  <div key={seg.label} className="flex items-center justify-between py-3 text-sm">
-                    <span className="inline-flex items-center gap-2.5 text-[#6E6E73]">
-                      <span className={`h-2 w-2 rounded-full ${seg.tone}`} />
-                      <span>{seg.label}</span>
-                    </span>
-                    <span className="font-mono tabular-nums text-xs text-[#6E6E73]">
-                      +{fmt(seg.tokens)}
-                    </span>
-                  </div>
-                ))}
-              </div>
-            </div>
-
-            <div className="flex items-center justify-between pt-4 border-t border-black/[0.06] text-xs text-[#86868B]">
-              <span>
-                Time to edit: <strong className="font-mono text-[#6E6E73]">{sc.otherTime}</strong>
-              </span>
-              <span>
-                Turn-1 accuracy:{' '}
-                <strong className="font-mono text-[#6E6E73]">{sc.otherAccuracy}</strong>
-              </span>
-            </div>
-          </div>
-
-          {/* RIGHT: SWITCHCONVO MCP */}
-          <div className="p-7 sm:p-8 bg-white flex flex-col justify-between gap-7">
-            <div className="space-y-6">
-              <div className="flex items-start justify-between gap-4">
-                <div>
-                  <div className="inline-flex items-center gap-1.5 text-sm font-semibold text-[#1D1D1F]">
-                    <Check className="h-4 w-4 text-[#007AFF]" strokeWidth={2.6} />
-                    <span>SwitchConvo v2.1 MCP</span>
-                  </div>
-                  <p className="mt-1 text-xs text-[#6E6E73]">
-                    Scoped turns + pinned verbatim artifacts only
-                  </p>
-                </div>
-                <div className="text-right">
-                  <div className="font-mono text-2xl sm:text-3xl font-semibold tabular-nums text-[#1D1D1F]">
-                    {fmt(sc.switchTotal)}
-                  </div>
-                  <div className="font-mono text-[11px] font-semibold text-[#007AFF]">
-                    -{sc.savedPct}% tokens
-                  </div>
-                </div>
-              </div>
-
-              {/* Same-Scale Proportional Bar */}
-              <div className="space-y-2">
-                <div className="flex items-center justify-between text-xs text-[#6E6E73]">
-                  <span>Same-scale prompt footprint</span>
-                  <span className="font-mono text-[#007AFF] font-medium">
-                    {100 - sc.savedPct}% of baseline
-                  </span>
-                </div>
-                <div className="h-2.5 w-full overflow-hidden rounded-full bg-black/[0.06]">
-                  <motion.div
-                    initial={false}
-                    animate={{ width: `${switchScalePct}%` }}
-                    transition={{ duration: 0.55, ease: EASE }}
-                    className="h-full rounded-full bg-[#007AFF]"
-                  />
-                </div>
-              </div>
-
-              {/* Clean Hairline Ledger */}
-              <div className="divide-y divide-black/[0.06] border-t border-black/[0.06]">
-                {sc.switchBreakdown.map((seg) => (
-                  <div key={seg.label} className="flex items-center justify-between py-3 text-sm">
-                    <span className="inline-flex items-center gap-2.5 text-[#1D1D1F]">
-                      <span className={`h-2 w-2 rounded-full ${seg.tone}`} />
-                      <span>{seg.label}</span>
-                    </span>
-                    <span className="font-mono tabular-nums text-xs font-semibold text-[#1D1D1F]">
-                      {fmt(seg.tokens)}
-                    </span>
-                  </div>
-                ))}
-              </div>
-            </div>
-
-            <div className="flex items-center justify-between pt-4 border-t border-black/[0.06] text-xs text-[#6E6E73]">
-              <span>
-                Time to edit:{' '}
-                <strong className="font-mono text-[#1D1D1F]">{sc.switchTime}</strong>
-              </span>
-              <span>
-                Turn-1 accuracy: <strong className="font-mono text-[#007AFF]">100%</strong> ·{' '}
-                <strong className="font-mono text-[#1D1D1F]">0 bleed</strong>
-              </span>
-            </div>
-          </div>
-        </motion.div>
-
-        {/* Open 3-Column Engineering Explanation */}
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-10 pt-2">
-          {MECHANISMS.map((m, idx) => (
-            <motion.div
-              key={m.step}
-              initial={{ opacity: 0, y: 12 }}
-              whileInView={{ opacity: 1, y: 0 }}
-              viewport={VIEWPORT}
-              transition={{ duration: 0.45, delay: idx * 0.06, ease: EASE }}
-              className="space-y-2.5 border-t border-black/[0.08] pt-5"
-            >
-              <div className="flex items-center justify-between font-mono text-xs">
-                <span className="text-[#86868B]">{m.step}</span>
-                <span className="text-[#1D1D1F] font-medium">{m.metric}</span>
-              </div>
-              <h3 className="text-base font-semibold text-[#1D1D1F]">{m.title}</h3>
-              <p className="text-sm leading-relaxed text-[#6E6E73]">{m.body}</p>
-            </motion.div>
-          ))}
+                <h3 className="text-base font-semibold text-[#111111]">{m.title}</h3>
+                <p className="text-sm leading-relaxed text-[#52525B]">{m.body}</p>
+              </motion.div>
+            );
+          })}
         </div>
-
-        {/* Open Horizontal-Rule Benchmark Table */}
-        <motion.div
-          initial={{ opacity: 0, y: 12 }}
-          whileInView={{ opacity: 1, y: 0 }}
-          viewport={VIEWPORT}
-          transition={{ duration: 0.5, ease: EASE }}
-          className="overflow-x-auto pt-2"
-        >
-          <table className="w-full text-left text-sm">
-            <thead>
-              <tr className="border-b border-black/[0.10] text-xs font-medium text-[#86868B]">
-                <th className="py-3 pr-4">Handoff Process</th>
-                <th className="py-3 px-4">Tokens / Handoff</th>
-                <th className="py-3 px-4">Latency</th>
-                <th className="py-3 px-4">Context Noise</th>
-                <th className="py-3 pl-4 text-right">Quota Runway</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-black/[0.06]">
-              {BENCHMARKS.map((row) => (
-                <tr key={row.process} className="transition-colors hover:bg-black/[0.015]">
-                  <td className="py-4 pr-4 font-medium text-[#1D1D1F]">
-                    <span className="inline-flex items-center gap-2">
-                      {row.highlight ? (
-                        <Check className="h-4 w-4 text-[#007AFF]" strokeWidth={2.5} />
-                      ) : (
-                        <Minus className="h-4 w-4 text-[#C7C7CC]" />
-                      )}
-                      <span className={row.highlight ? 'font-semibold' : 'text-[#6E6E73]'}>
-                        {row.process}
-                      </span>
-                    </span>
-                  </td>
-                  <td
-                    className={`py-4 px-4 font-mono text-xs tabular-nums ${
-                      row.highlight ? 'font-semibold text-[#1D1D1F]' : 'text-[#86868B]'
-                    }`}
-                  >
-                    {row.tokens}
-                  </td>
-                  <td className="py-4 px-4 font-mono text-xs text-[#6E6E73]">{row.latency}</td>
-                  <td className="py-4 px-4 text-xs text-[#6E6E73]">{row.bleed}</td>
-                  <td
-                    className={`py-4 pl-4 text-right font-mono text-xs ${
-                      row.highlight ? 'font-semibold text-[#007AFF]' : 'text-[#86868B]'
-                    }`}
-                  >
-                    {row.runway}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </motion.div>
       </GridContainer>
     </section>
   );

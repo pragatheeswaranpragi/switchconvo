@@ -8,14 +8,13 @@
   }
 
   html {
-    background-color: #f5f5f7;
-    color: #1d1d1f;
+    background-color: #fafaf9;
+    color: #111111;
     font-family:
+      'Inter',
       -apple-system,
       BlinkMacSystemFont,
-      'SF Pro Display',
-      'SF Pro Text',
-      'Inter',
+      'Segoe UI',
       system-ui,
       sans-serif;
     -webkit-font-smoothing: antialiased;
@@ -24,8 +23,23 @@
 
   body {
     overflow-x: hidden;
-    background-color: #f5f5f7;
+    background-color: #fafaf9;
   }
+}
+
+/* Architectural subtle dot & grid backgrounds */
+.bg-arch-grid {
+  background-image:
+    linear-gradient(to right, rgba(17, 17, 17, 0.04) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(17, 17, 17, 0.04) 1px, transparent 1px);
+  background-size: 36px 36px;
+}
+
+.bg-dark-grid {
+  background-image:
+    linear-gradient(to right, rgba(255, 255, 255, 0.045) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(255, 255, 255, 0.045) 1px, transparent 1px);
+  background-size: 28px 28px;
 }
 
 /* macOS Sequoia Light ambient vibrancy glass surface */

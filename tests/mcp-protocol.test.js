@@ -1,21 +1,28 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const fs = require('node:fs');
-const os = require('node:os');
-const path = require('node:path');
 const { createSwitchConvoServer } = require('../server/server');
-const { SlotStore, RedisSlotStore } = require('../server/store');
+const { AuthManager } = require('../server/auth');
+const { SlotStore, RedisSlotStore, encryptBucketPayload, decryptBucketPayload } = require('../server/store');
+
+const TEST_AUTH_SECRET = 'mcp-protocol-test-secret';
 
 function startTestServer(options = {}) {
+  const auth = new AuthManager({ secret: TEST_AUTH_SECRET });
+  const token = auth.signToken({
+    kind: 'access_token',
+    sub: 'acct_test_user',
+    exp: Math.floor(Date.now() / 1000) + 3600
+  });
+  const authHeaders = { Authorization: `Bearer ${token}` };
+
   return new Promise((resolve) => {
     const server = createSwitchConvoServer({
-      storePath: null,
-      authOptions: { requireAuth: false },
+      auth,
       ...options
     });
     server.listen(0, '127.0.0.1', () => {
       const addr = server.address();
-      resolve({ server, baseUrl: `http://127.0.0.1:${addr.port}` });
+      resolve({ server, baseUrl: `http://127.0.0.1:${addr.port}`, authHeaders });
     });
   });
 }
@@ -36,20 +43,24 @@ async function rpc(baseUrl, body, headers = {}) {
 }
 
 test('Streamable HTTP MCP full lifecycle: initialize -> grab -> append -> search -> resources -> continue -> drop -> delete', async (t) => {
-  const { server, baseUrl } = await startTestServer();
+  const { server, baseUrl, authHeaders } = await startTestServer();
   t.after(() => stopTestServer(server));
 
   // 1. Initialize
-  const initRes = await rpc(baseUrl, {
-    jsonrpc: '2.0',
-    id: 1,
-    method: 'initialize',
-    params: {
-      protocolVersion: '2025-06-18',
-      capabilities: {},
-      clientInfo: { name: 'claude-mobile', version: '1.0' }
-    }
-  });
+  const initRes = await rpc(
+    baseUrl,
+    {
+      jsonrpc: '2.0',
+      id: 1,
+      method: 'initialize',
+      params: {
+        protocolVersion: '2025-06-18',
+        capabilities: {},
+        clientInfo: { name: 'claude-mobile', version: '1.0' }
+      }
+    },
+    authHeaders
+  );
   assert.equal(initRes.status, 200);
   const sessionId = initRes.headers.get('mcp-session-id');
   assert.ok(sessionId);
@@ -57,11 +68,13 @@ test('Streamable HTTP MCP full lifecycle: initialize -> grab -> append -> search
   assert.equal(initJson.result.protocolVersion, '2025-06-18');
   assert.ok(initJson.result.capabilities.resources);
 
+  const sessHeaders = { ...authHeaders, 'Mcp-Session-Id': sessionId };
+
   // 2. Notification -> 202
   const notifRes = await rpc(
     baseUrl,
     { jsonrpc: '2.0', method: 'notifications/initialized' },
-    { 'Mcp-Session-Id': sessionId }
+    sessHeaders
   );
   assert.equal(notifRes.status, 202);
 
@@ -69,7 +82,7 @@ test('Streamable HTTP MCP full lifecycle: initialize -> grab -> append -> search
   const listToolsRes = await rpc(
     baseUrl,
     { jsonrpc: '2.0', id: 2, method: 'tools/list' },
-    { 'Mcp-Session-Id': sessionId }
+    sessHeaders
   );
   const listToolsJson = await listToolsRes.json();
   const toolNames = listToolsJson.result.tools.map((tool) => tool.name);
@@ -111,7 +124,7 @@ test('Streamable HTTP MCP full lifecycle: initialize -> grab -> append -> search
         }
       }
     },
-    { 'Mcp-Session-Id': sessionId }
+    sessHeaders
   );
   const grabJson = await grabRes.json();
   assert.equal(grabJson.result.isError, false);
@@ -135,7 +148,7 @@ test('Streamable HTTP MCP full lifecycle: initialize -> grab -> append -> search
         }
       }
     },
-    { 'Mcp-Session-Id': sessionId }
+    sessHeaders
   );
   const appendJson = await appendRes.json();
   assert.equal(appendJson.result.structuredContent.revision, 2);
@@ -153,24 +166,28 @@ test('Streamable HTTP MCP full lifecycle: initialize -> grab -> append -> search
         arguments: { query: 'ACCESS_TTL', tag: 'security' }
       }
     },
-    { 'Mcp-Session-Id': sessionId }
+    sessHeaders
   );
   const searchJson = await searchRes.json();
   assert.equal(searchJson.result.structuredContent.count, 1);
   assert.equal(searchJson.result.structuredContent.results[0].slot, 'auth-flow');
 
   // 7. MCP resources/list & resources/read
-  const resList = await (await rpc(baseUrl, { jsonrpc: '2.0', id: 33, method: 'resources/list' })).json();
+  const resList = await (await rpc(baseUrl, { jsonrpc: '2.0', id: 33, method: 'resources/list' }, authHeaders)).json();
   assert.equal(resList.result.resources.length, 1);
   assert.equal(resList.result.resources[0].uri, 'switchconvo://slots/auth-flow');
 
   const resRead = await (
-    await rpc(baseUrl, {
-      jsonrpc: '2.0',
-      id: 34,
-      method: 'resources/read',
-      params: { uri: 'switchconvo://slots/auth-flow' }
-    })
+    await rpc(
+      baseUrl,
+      {
+        jsonrpc: '2.0',
+        id: 34,
+        method: 'resources/read',
+        params: { uri: 'switchconvo://slots/auth-flow' }
+      },
+      authHeaders
+    )
   ).json();
   assert.match(resRead.result.contents[0].text, /ACCESS_TTL = 900/);
   assert.match(resRead.result.contents[0].text, /Revision: v2/);
@@ -187,7 +204,7 @@ test('Streamable HTTP MCP full lifecycle: initialize -> grab -> append -> search
         arguments: { target_ai: 'antigravity' }
       }
     },
-    { 'Mcp-Session-Id': sessionId }
+    sessHeaders
   );
   const contJson = await contRes.json();
   assert.match(contJson.result.content[0].text, /Source: Gemini -> Target: Antigravity/);
@@ -195,72 +212,70 @@ test('Streamable HTTP MCP full lifecycle: initialize -> grab -> append -> search
   assert.match(contJson.result.content[0].text, /Now add RFC 7009 revocation\./);
 
   // 9. prompts/list & prompts/get
-  const promptsRes = await rpc(baseUrl, { jsonrpc: '2.0', id: 6, method: 'prompts/list' });
+  const promptsRes = await rpc(baseUrl, { jsonrpc: '2.0', id: 6, method: 'prompts/list' }, authHeaders);
   const promptsJson = await promptsRes.json();
   assert.deepEqual(promptsJson.result.prompts.map((p) => p.name), ['grab', 'continue', 'search']);
 
   // 10. drop_conversation & DELETE /mcp
-  const dropRes = await rpc(baseUrl, {
-    jsonrpc: '2.0',
-    id: 8,
-    method: 'tools/call',
-    params: { name: 'drop_conversation', arguments: { slot: 'auth-flow' } }
-  });
+  const dropRes = await rpc(
+    baseUrl,
+    {
+      jsonrpc: '2.0',
+      id: 8,
+      method: 'tools/call',
+      params: { name: 'drop_conversation', arguments: { slot: 'auth-flow' } }
+    },
+    authHeaders
+  );
   const dropJson = await dropRes.json();
   assert.equal(dropJson.result.structuredContent.dropped, 1);
 
   const delRes = await fetch(`${baseUrl}/mcp`, {
     method: 'DELETE',
-    headers: { 'Mcp-Session-Id': sessionId }
+    headers: sessHeaders
   });
   assert.equal(delRes.status, 200);
   const delAgainRes = await fetch(`${baseUrl}/mcp`, {
     method: 'DELETE',
-    headers: { 'Mcp-Session-Id': sessionId }
+    headers: sessHeaders
   });
   assert.equal(delAgainRes.status, 404);
 });
 
-test('SlotStore encrypts data at rest with AES-256-GCM and enforces quotas', () => {
-  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'switchconvo-store-'));
-  const filePath = path.join(tmpDir, 'slots.json');
+test('SlotStore enforces quotas in-memory and AES-256-GCM encryption isolates payloads by key', () => {
   const secret = 'super-secret-master-key-for-aes-gcm';
 
-  const storeA = new SlotStore({ filePath, ttlMs: 60_000, encryptionSecret: secret, maxSlotsPerUser: 2 });
-  storeA.saveSlot('user1', {
+  const store = new SlotStore({ ttlMs: 60_000, encryptionSecret: secret, maxSlotsPerUser: 2 });
+  assert.equal(store.getDiagnostics().backend, 'memory');
+
+  store.saveSlot('user1', {
     sourcePlatform: 'gemini',
     slot: 'secret-chat',
     messages: [{ role: 'user', content: 'Top secret API architecture' }]
   });
-  storeA.saveSlot('user1', {
+  store.saveSlot('user1', {
     sourcePlatform: 'claude',
     slot: 'second-chat',
     messages: [{ role: 'user', content: 'Second' }]
   });
-  storeA.saveSlot('user1', {
+  store.saveSlot('user1', {
     sourcePlatform: 'claude',
     slot: 'third-chat',
     messages: [{ role: 'user', content: 'Third evicts oldest' }]
   });
 
-  // Verify raw JSON file on disk does NOT contain plaintext message content
-  const rawDisk = fs.readFileSync(filePath, 'utf8');
-  assert.doesNotMatch(rawDisk, /Top secret API architecture/);
-  assert.doesNotMatch(rawDisk, /Third evicts oldest/);
-  assert.match(rawDisk, /aes-256-gcm-v1/);
-
-  // Wrong key cannot read encrypted bucket
-  const wrongKeyStore = new SlotStore({ filePath, encryptionSecret: 'wrong-key' });
-  assert.equal(wrongKeyStore.listSlots('user1').length, 0);
-
-  // Correct key decrypts and quota kept newest 2 slots
-  const storeB = new SlotStore({ filePath, ttlMs: 60_000, encryptionSecret: secret });
-  const slots = storeB.listSlots('user1');
+  // Quota kept newest 2 slots
+  const slots = store.listSlots('user1');
   assert.equal(slots.length, 2);
-  assert.equal(storeB.getSlot('user1', 'secret-chat'), null);
-  assert.equal(storeB.getSlot('user1', 'third-chat').messages[0].content, 'Third evicts oldest');
+  assert.equal(store.getSlot('user1', 'secret-chat'), null);
+  assert.equal(store.getSlot('user1', 'third-chat').messages[0].content, 'Third evicts oldest');
 
-  fs.rmSync(tmpDir, { recursive: true, force: true });
+  // AES-256-GCM envelope hides plaintext and rejects wrong key
+  const envelope = encryptBucketPayload({ slots: { a: 'Top secret API architecture' } }, secret, 'user1');
+  assert.equal(envelope.__enc, 'aes-256-gcm-v1');
+  assert.doesNotMatch(JSON.stringify(envelope), /Top secret API architecture/);
+  assert.equal(decryptBucketPayload(envelope, 'wrong-key', 'user1'), null);
+  assert.equal(decryptBucketPayload(envelope, secret, 'user1').slots.a, 'Top secret API architecture');
 });
 
 test('RedisSlotStore encrypts at rest, executes atomic replay guards, and manages slots', async () => {
@@ -377,7 +392,7 @@ test('RedisSlotStore compresses large encrypted payloads and consumes in a singl
 });
 
 test('MCP handler supports parallel read-only batches, token telemetry, gzip responses, and CORS preflight cache', async (t) => {
-  const { server, baseUrl } = await startTestServer();
+  const { server, baseUrl, authHeaders } = await startTestServer();
   t.after(() => stopTestServer(server));
 
   // CORS preflight caching
@@ -386,14 +401,19 @@ test('MCP handler supports parallel read-only batches, token telemetry, gzip res
   assert.equal(optRes.headers.get('access-control-max-age'), '86400');
 
   // Initialize & check Mcp-Protocol-Version header
-  const initRes = await rpc(baseUrl, {
-    jsonrpc: '2.0',
-    id: 1,
-    method: 'initialize',
-    params: { protocolVersion: '2025-06-18' }
-  });
+  const initRes = await rpc(
+    baseUrl,
+    {
+      jsonrpc: '2.0',
+      id: 1,
+      method: 'initialize',
+      params: { protocolVersion: '2025-06-18' }
+    },
+    authHeaders
+  );
   assert.equal(initRes.headers.get('mcp-protocol-version'), '2025-06-18');
   const sessionId = initRes.headers.get('mcp-session-id');
+  const sessHeaders = { ...authHeaders, 'Mcp-Session-Id': sessionId };
 
   // Parallel read-only batch
   const batchRes = await rpc(
@@ -403,7 +423,7 @@ test('MCP handler supports parallel read-only batches, token telemetry, gzip res
       { jsonrpc: '2.0', id: 11, method: 'prompts/list' },
       { jsonrpc: '2.0', id: 12, method: 'resources/templates/list' }
     ],
-    { 'Mcp-Session-Id': sessionId, 'Accept-Encoding': 'gzip' }
+    { ...sessHeaders, 'Accept-Encoding': 'gzip' }
   );
   assert.equal(batchRes.status, 200);
   const batchJson = await batchRes.json();
@@ -433,7 +453,7 @@ test('MCP handler supports parallel read-only batches, token telemetry, gzip res
         }
       }
     },
-    { 'Mcp-Session-Id': sessionId }
+    sessHeaders
   );
   const grabJson = await grabRes.json();
   assert.ok(grabJson.result.structuredContent.estimatedTokens > 0);
@@ -449,7 +469,7 @@ test('MCP handler supports parallel read-only batches, token telemetry, gzip res
         arguments: { target_ai: 'gemini', slot: 'token-test', max_tokens: 220, consume: true }
       }
     },
-    { 'Mcp-Session-Id': sessionId }
+    sessHeaders
   );
   const contJson = await contRes.json();
   assert.ok(contJson.result.structuredContent.estimatedTokens > 0);

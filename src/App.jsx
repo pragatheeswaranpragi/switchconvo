@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { motion } from 'framer-motion';
 import Navbar from './components/Navbar';
 import Footer from './components/Footer';
+import ErrorBoundary from './components/ErrorBoundary';
 import LandingPage from './pages/LandingPage';
 import DocsPage from './pages/DocsPage';
 import { BASE_URL } from './data/switchconvoData';
@@ -17,19 +18,22 @@ export default function App() {
   );
 
   useEffect(() => {
-    let cancelled = false;
-    fetch(`${BASE_URL}/api/health`)
+    const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    let active = true;
+    fetch(`${BASE_URL}/api/health`, controller ? { signal: controller.signal } : undefined)
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
-        if (!cancelled && data && data.ok) {
+        if (active && data && data.ok) {
           setHealth(data);
         }
       })
-      .catch(() => {
+      .catch((err) => {
+        if (err && err.name === 'AbortError') return;
         // Offline / static preview fallback handled gracefully
       });
     return () => {
-      cancelled = true;
+      active = false;
+      if (controller) controller.abort();
     };
   }, []);
 
@@ -82,25 +86,27 @@ export default function App() {
   );
 
   return (
-    <div className="min-h-screen bg-[#F5F5F7] text-[#1D1D1F] relative selection:bg-[#007AFF]/15 selection:text-[#0066D6]">
-      <Navbar currentPage={currentPage} onNavigate={navigate} />
+    <ErrorBoundary>
+      <div className="min-h-screen bg-[#FAFAF9] text-[#111111] relative selection:bg-[#2563EB]/15 selection:text-[#1D4ED8]">
+        <Navbar currentPage={currentPage} onNavigate={navigate} />
 
-      <main>
-        <motion.div
-          key={currentPage}
-          initial={{ opacity: 0, y: 8 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.22, ease: 'easeOut' }}
-        >
-          {currentPage === 'docs' ? (
-            <DocsPage health={health} onNavigate={navigate} />
-          ) : (
-            <LandingPage health={health} onNavigate={navigate} />
-          )}
-        </motion.div>
-      </main>
+        <main>
+          <motion.div
+            key={currentPage}
+            initial={{ opacity: 0, y: 8 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.22, ease: 'easeOut' }}
+          >
+            {currentPage === 'docs' ? (
+              <DocsPage health={health} onNavigate={navigate} />
+            ) : (
+              <LandingPage health={health} onNavigate={navigate} />
+            )}
+          </motion.div>
+        </main>
 
-      <Footer onNavigate={navigate} />
-    </div>
+        <Footer onNavigate={navigate} />
+      </div>
+    </ErrorBoundary>
   );
 }
