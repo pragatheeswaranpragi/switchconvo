@@ -4,6 +4,7 @@ import Navbar from './components/Navbar';
 import Footer from './components/Footer';
 import LandingPage from './pages/LandingPage';
 import DocsPage from './pages/DocsPage';
+import { BASE_URL } from './data/switchconvoData';
 
 function resolvePageFromPath(pathname) {
   return pathname.startsWith('/docs') ? 'docs' : 'landing';
@@ -17,7 +18,7 @@ export default function App() {
 
   useEffect(() => {
     let cancelled = false;
-    fetch('/api/health')
+    fetch(`${BASE_URL}/api/health`)
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
         if (!cancelled && data && data.ok) {

@@ -83,18 +83,6 @@ export default function InstallationGuide({ health }) {
           </div>
         </motion.div>
 
-        {/* Live Environment Warnings Banner (if hosted without Vercel secrets yet) */}
-        {health?.warnings?.length > 0 && (
-          <div className="mb-6 rounded-2xl bg-[#FF9500]/12 border border-[#FF9500]/35 px-4 py-3 text-xs text-[#9A3412]">
-            <div className="font-semibold mb-1">Production Checklist Warnings from /api/health:</div>
-            <ul className="list-disc pl-5 space-y-0.5 text-[#9A3412]/90">
-              {health.warnings.map((w) => (
-                <li key={w}>{w}</li>
-              ))}
-            </ul>
-          </div>
-        )}
-
         {/* Segmented Platform Picker */}
         <motion.div
           initial={{ opacity: 0, y: 16 }}
