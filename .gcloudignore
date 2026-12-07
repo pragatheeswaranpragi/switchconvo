@@ -8,7 +8,7 @@ dist/
 .hyperframes/
 video/
 compositions/
-assets/
+/assets/
 data/
 *.mp4
 *.wav
