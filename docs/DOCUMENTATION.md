@@ -90,8 +90,8 @@ flowchart LR
 ## 4. Rich Handoff Capabilities (`shared/handoff-core.js` & `server/mcp-tools.js`)
 
 * **Natural Commands**:
-  * **`"convo grab this"`** (or `"convo grab this as <slot>"`) — invokes `grab_conversation`
-  * **`"convo continue"`** (or `"convo continue <slot>"`) — invokes `continue_conversation`
+  * **`"switchconvo grab"`** (or `"switchconvo grab <slot>"`, alias `"convo grab this"`) — invokes `grab_conversation`
+  * **`"switchconvo continue"`** (or `"switchconvo continue <slot>"`, alias `"convo continue"`) — invokes `continue_conversation`
 * **5 MCP Tools**:
   1. `grab_conversation` — captures `messages`, verbatim `artifacts` (`name`, `language`, `description`, `content`), `decisions`, `tags`, `current_state`, `open_question`, `ttl_hours`, and `mode` (`overwrite` | `append`).
   2. `continue_conversation` — builds a strictly scoped continuation prompt with isolation rules, pinned code artifacts, decisions, and revision history.

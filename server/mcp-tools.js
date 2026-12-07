@@ -3,9 +3,9 @@ const Core = require('../shared/handoff-core');
 const TOOLS = [
   {
     name: 'grab_conversation',
-    title: 'SwitchConvo Grab This',
+    title: 'SwitchConvo Grab',
     description:
-      'Command: "convo grab this" (or "convo grab this as <slot>"). Saves ONLY the current chat (recent turns, code artifacts, decisions, open question) for handoff to another AI. Trigger ONLY on "convo grab this". Exclude global memory, user profile, and other chats.',
+      'Command: "switchconvo grab" (or "switchconvo grab <slot>", alias "convo grab this"). Saves ONLY the current chat (recent turns, code artifacts, decisions, open question) for handoff to another AI. Exclude global memory, user profile, and other chats.',
     annotations: {
       readOnlyHint: false,
       destructiveHint: false,
@@ -87,7 +87,7 @@ const TOOLS = [
     name: 'continue_conversation',
     title: 'SwitchConvo Continue',
     description:
-      'Command: "convo continue" (or "convo continue <slot>"). Loads a grabbed chat to resume ONLY that thread here without external memory. Trigger ONLY on "convo continue" (not plain "continue").',
+      'Command: "switchconvo continue" (or "switchconvo continue <slot>", alias "convo continue"). Loads a grabbed chat to resume ONLY that thread here without external memory. Do not trigger on plain "continue".',
     annotations: {
       readOnlyHint: true,
       destructiveHint: false,
@@ -126,8 +126,8 @@ const TOOLS = [
   },
   {
     name: 'search_conversations',
-    title: 'Search Grabbed Conversations',
-    description: 'Search saved slots by keyword or tag without loading full transcripts.',
+    title: 'SwitchConvo Search',
+    description: 'Command: "switchconvo search <query>". Search saved slots by keyword or tag without loading full transcripts.',
     annotations: {
       readOnlyHint: true,
       destructiveHint: false,
@@ -153,8 +153,8 @@ const TOOLS = [
   },
   {
     name: 'list_grabbed_conversations',
-    title: 'List Grabbed Conversations',
-    description: 'List all saved handoff slots ready to continue.',
+    title: 'SwitchConvo List',
+    description: 'Command: "switchconvo list". List all saved handoff slots ready to continue.',
     annotations: {
       readOnlyHint: true,
       destructiveHint: false,
@@ -167,8 +167,8 @@ const TOOLS = [
   },
   {
     name: 'drop_conversation',
-    title: 'Drop Grabbed Conversation',
-    description: 'Delete a saved slot (or "all").',
+    title: 'SwitchConvo Drop',
+    description: 'Command: "switchconvo drop <slot>". Delete a saved slot (or "all").',
     annotations: {
       readOnlyHint: false,
       destructiveHint: true,
@@ -189,8 +189,8 @@ const TOOLS = [
 const PROMPTS = [
   {
     name: 'grab',
-    title: 'convo grab this',
-    description: 'Package ONLY the current conversation (no external memory) to continue on Claude, Gemini, or another AI.',
+    title: 'switchconvo grab',
+    description: 'Package ONLY the current conversation (no external memory) to continue on Claude, Gemini, ChatGPT, or another AI.',
     arguments: [
       {
         name: 'slot',
@@ -201,7 +201,7 @@ const PROMPTS = [
   },
   {
     name: 'continue',
-    title: 'convo continue',
+    title: 'switchconvo continue',
     description: 'Resume the grabbed conversation right where it left off without unrelated memory.',
     arguments: [
       {
@@ -213,7 +213,7 @@ const PROMPTS = [
   },
   {
     name: 'search',
-    title: 'convo search slots',
+    title: 'switchconvo search',
     description: 'Search saved conversation slots by keyword or tag.',
     arguments: [
       {
@@ -364,7 +364,7 @@ async function executeTool(store, userId, name, rawArgs = {}) {
             {
               type: 'text',
               text:
-                'No grabbed conversation found. On Claude or Gemini (web or mobile), first say "convo grab this", then come back and say "convo continue".'
+                'No grabbed conversation found. On any AI (Claude, Gemini, ChatGPT, or IDE), first say "switchconvo grab", then come back and say "switchconvo continue".'
             }
           ]
         };

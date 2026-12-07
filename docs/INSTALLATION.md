@@ -1,10 +1,10 @@
 # SwitchConvo v2.1 — Google Cloud Run & OAuth Setup Guide
 
-This guide covers configuring your production **Google Cloud Run** deployment (`https://switchconvo-342930770242.us-central1.run.app/mcp`), setting up **OAuth 2.1 + Google/GitHub SSO**, and connecting **Claude**, **Gemini**, and IDE MCP clients.
+This guide covers configuring your production **Google Cloud Run** deployment (`https://switchconvo.cloud.run/mcp`), setting up **OAuth 2.1 + Google/GitHub SSO**, and connecting **Claude**, **Gemini**, and IDE MCP clients.
 
 ---
 
-## 1. Production Google Cloud Run Setup (`https://switchconvo-342930770242.us-central1.run.app`)
+## 1. Production Google Cloud Run Setup (`https://switchconvo.cloud.run`)
 
 SwitchConvo ships with a zero-dependency [Dockerfile](../Dockerfile) for Google Cloud Run (`switchconvo` in `us-central1`, project `switchconvo-prod-2026`), as well as a Vercel serverless entrypoint ([api/index.js](../api/index.js)).
 
@@ -48,7 +48,7 @@ When configured, the `/oauth/authorize` consent screen displays **Continue with 
 1. Open **Google Cloud Console → APIs & Services → Credentials → Create OAuth client ID** (Web application).
 2. Add Authorized Redirect URI:
    ```text
-   https://switchconvo-342930770242.us-central1.run.app/oauth/callback/google
+   https://switchconvo.cloud.run/oauth/callback/google
    ```
 3. Add `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` to Cloud Run Environment Variables.
 
@@ -56,7 +56,7 @@ When configured, the `/oauth/authorize` consent screen displays **Continue with 
 1. Open **GitHub → Settings → Developer settings → OAuth Apps → New OAuth App**.
 2. Set Authorization callback URL:
    ```text
-   https://switchconvo-342930770242.us-central1.run.app/oauth/callback/github
+   https://switchconvo.cloud.run/oauth/callback/github
    ```
 3. Add `GITHUB_CLIENT_ID` and `GITHUB_CLIENT_SECRET` to Cloud Run Environment Variables.
 
@@ -72,7 +72,7 @@ After updating variables, deploy a new Cloud Run revision so instances pick them
 
 ## 3. Verify Deployment Health
 
-Visit `https://switchconvo-342930770242.us-central1.run.app/api/health`:
+Visit `https://switchconvo.cloud.run/api/health`:
 
 ```json
 {
@@ -95,19 +95,19 @@ If `SWITCHCONVO_AUTH_SECRET` or Redis is missing, `"warnings"` in `/api/health` 
 1. Go to **Settings → Connectors** (remove any older connector).
 2. Click **Add custom connector** and paste:
    ```text
-   https://switchconvo-342930770242.us-central1.run.app/mcp
+   https://switchconvo.cloud.run/mcp
    ```
 3. Authorize with Google, GitHub, or your `SWITCHCONVO_PIN`.
-4. Say **`"convo grab this"`** to snapshot the current chat, or **`"convo continue"`** to resume.
+4. Say **`"switchconvo grab"`** to snapshot the current chat, or **`"switchconvo continue"`** to resume.
 
 ### Gemini (Web & Mobile)
 1. Go to **Customization → Connected Services**.
 2. Click **Add custom MCP connector** and paste:
    ```text
-   https://switchconvo-342930770242.us-central1.run.app/mcp
+   https://switchconvo.cloud.run/mcp
    ```
 3. Sign in with the **same Google/GitHub email** (or same **Workspace** name + PIN) used in Claude.
-4. Say **`"convo continue"`** (or **`"convo continue <slot>"`**) to resume.
+4. Say **`"switchconvo continue"`** (or **`"switchconvo continue <slot>"`**) to resume.
 
 ### Antigravity / Cursor / CLI (`mcp_config.json`)
 Either connect directly via Streamable HTTP OAuth:
@@ -115,14 +115,14 @@ Either connect directly via Streamable HTTP OAuth:
 {
   "mcpServers": {
     "switchconvo": {
-      "url": "https://switchconvo-342930770242.us-central1.run.app/mcp"
+      "url": "https://switchconvo.cloud.run/mcp"
     }
   }
 }
 ```
 Or mint a 90-day Personal Bearer Token using your `SWITCHCONVO_PIN`:
 ```powershell
-Invoke-RestMethod -Method Post -Uri "https://switchconvo-342930770242.us-central1.run.app/oauth/personal-token" `
+Invoke-RestMethod -Method Post -Uri "https://switchconvo.cloud.run/oauth/personal-token" `
   -ContentType "application/json" `
   -Body '{"pin":"YOUR_PIN","workspace":"default"}'
 ```

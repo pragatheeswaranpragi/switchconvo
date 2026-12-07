@@ -29,11 +29,11 @@ const SERVER_CAPABILITIES = Object.freeze({
 });
 const SERVER_INFO = Object.freeze({
   name: 'switchconvo-mcp',
-  title: 'SwitchConvo — Cross-AI Conversation Handoff',
+  title: 'SwitchConvo',
   version: '2.1.0'
 });
 const SERVER_INSTRUCTIONS =
-  'Commands: call grab_conversation ONLY on "convo grab this" (current chat, artifacts, decisions only — no global memory); call continue_conversation ONLY on "convo continue" (never on plain "continue").';
+  'Commands: call grab_conversation on "switchconvo grab" (or "convo grab this") using ONLY the current chat (recent turns, verbatim artifacts, decisions — no global memory); call continue_conversation on "switchconvo continue" (or "convo continue", never on plain "continue"); call list_grabbed_conversations on "switchconvo list" and search_conversations on "switchconvo search".';
 
 const READ_ONLY_METHODS = new Set([
   'ping',
@@ -380,17 +380,6 @@ class McpHandler {
   }
 
   handleGet(req, res, authInfo = null) {
-    const accept = String(req.headers.accept || '');
-    if (!accept.includes('text/event-stream')) {
-      res.writeHead(405, {
-        'Content-Type': 'application/json; charset=utf-8',
-        Allow: 'POST, DELETE, OPTIONS',
-        'X-Content-Type-Options': 'nosniff'
-      });
-      res.end(JSON.stringify({ error: 'Method Not Allowed. Send POST for MCP JSON-RPC or Accept: text/event-stream.' }));
-      return;
-    }
-
     const incomingSessionId = req.headers['mcp-session-id'];
     if (incomingSessionId && this.sessions.has(incomingSessionId)) {
       const sess = this.sessions.get(incomingSessionId);
@@ -405,39 +394,15 @@ class McpHandler {
       sess.lastActivityAt = Date.now();
     }
 
-    res.writeHead(200, {
-      'Content-Type': 'text/event-stream',
-      'Cache-Control': 'no-cache',
-      Connection: 'keep-alive',
+    // Per MCP Streamable HTTP spec (2025-06-18), servers that do not push
+    // unsolicited server-to-client SSE notifications return 405 on GET /mcp.
+    res.writeHead(405, {
+      'Content-Type': 'application/json; charset=utf-8',
+      Allow: 'POST, DELETE, OPTIONS',
       'Access-Control-Allow-Origin': '*',
       'X-Content-Type-Options': 'nosniff'
     });
-    res.write(': connected\n\n');
-
-    let cleanedUp = false;
-    const cleanup = () => {
-      if (cleanedUp) return;
-      cleanedUp = true;
-      clearInterval(heartbeat);
-    };
-
-    const heartbeat = setInterval(() => {
-      if (res.writableEnded || res.destroyed) {
-        cleanup();
-        return;
-      }
-      try {
-        res.write(': ping\n\n');
-      } catch (_err) {
-        cleanup();
-      }
-    }, 25000);
-    if (typeof heartbeat.unref === 'function') heartbeat.unref();
-
-    req.on('close', cleanup);
-    req.on('error', cleanup);
-    res.on('close', cleanup);
-    res.on('error', cleanup);
+    res.end(JSON.stringify({ error: 'Method Not Allowed. This server uses stateless POST for MCP JSON-RPC.' }));
   }
 
   handleDelete(req, res, authInfo = null) {

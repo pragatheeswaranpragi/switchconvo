@@ -19,46 +19,46 @@ import { SPRING_PHYSICS, VIEWPORT_CONFIG } from '../../data/switchconvoData';
 
 const QUICK_COMMANDS = [
   {
-    phrase: 'convo grab this',
+    phrase: 'switchconvo grab',
     tool: 'grab_conversation',
     slot: 'latest',
     effect: 'Snapshots ONLY this active conversation — recent turns, verbatim code files, decisions, and open question.'
   },
   {
-    phrase: 'convo grab this as auth-flow',
+    phrase: 'switchconvo grab auth-flow',
     tool: 'grab_conversation',
     slot: 'auth-flow',
     effect: 'Saves the thread into a named encrypted slot so you can juggle up to 50 parallel projects.'
   },
   {
-    phrase: 'convo continue',
+    phrase: 'switchconvo continue',
     tool: 'continue_conversation',
     slot: 'latest',
     effect: 'Resumes your most recently grabbed thread in the new AI with strict zero-memory-bleed isolation.'
   },
   {
-    phrase: 'convo continue auth-flow',
+    phrase: 'switchconvo continue auth-flow',
     tool: 'continue_conversation',
     slot: 'auth-flow',
     effect: 'Loads a specific named slot along with all pinned verbatim artifacts and revision history.'
   },
   {
-    phrase: '/search oauth',
+    phrase: 'switchconvo search oauth',
     tool: 'search_conversations',
     slot: 'query',
     effect: 'Searches titles, tags, code snippets, and open questions across your vault without bloating context.'
   },
   {
-    phrase: 'List SwitchConvo slots',
+    phrase: 'switchconvo list',
     tool: 'list_grabbed_conversations',
     slot: 'all',
     effect: 'Displays every active slot with revision count, platform lineage, artifact count, and expiration TTL.'
   },
   {
-    phrase: 'Drop slot auth-flow',
+    phrase: 'switchconvo drop auth-flow',
     tool: 'drop_conversation',
     slot: 'delete',
-    effect: 'Permanently purges one slot from your encrypted vault (or say "Drop all SwitchConvo slots" to wipe everything).'
+    effect: 'Permanently purges one slot from your encrypted vault (or say "switchconvo drop all" to wipe everything).'
   }
 ];
 
@@ -72,12 +72,12 @@ const USER_PLAYBOOKS = [
     steps: [
       {
         actor: 'In Claude (Web / Desktop / iOS)',
-        action: 'Type: "convo grab this as checkout-fix"',
+        action: 'Type: "switchconvo grab checkout-fix"',
         detail: 'Claude packages your last turns, verbatim code diffs, and architectural decisions into AES-256-GCM encrypted slot checkout-fix (rev v1).'
       },
       {
         actor: 'Open Gemini (Web / Mobile)',
-        action: 'Type: "convo continue checkout-fix"',
+        action: 'Type: "switchconvo continue checkout-fix"',
         detail: 'Gemini fetches only that encrypted thread. Unrelated chats and global profile memory are explicitly blocked.'
       },
       {
@@ -96,12 +96,12 @@ const USER_PLAYBOOKS = [
     steps: [
       {
         actor: 'Hop 1 · Claude',
-        action: 'Say "convo grab this as oauth-v2"',
+        action: 'Say "switchconvo grab oauth-v2"',
         detail: 'Creates revision v1 with handoffChain: ["claude"] and pins server/auth.js verbatim.'
       },
       {
         actor: 'Hop 2 · Gemini',
-        action: 'Continue, refine, then say "convo grab this as oauth-v2 in append mode"',
+        action: 'Continue, refine, then say "switchconvo grab oauth-v2 in append mode"',
         detail: 'mode: "append" merges new turns, deduplicates decisions, updates modified files by name, and bumps to revision v2 (["claude", "gemini"]).'
       },
       {
@@ -125,12 +125,12 @@ const USER_PLAYBOOKS = [
       },
       {
         actor: 'Grab Before Locking Laptop',
-        action: 'Say "convo grab this" in Desktop or IDE',
+        action: 'Say "switchconvo grab" in Desktop or IDE',
         detail: 'Stored in Upstash Redis / Vercel KV with automatic TTL (default 24h, configurable up to 7 days).'
       },
       {
         actor: 'Resume on Phone',
-        action: 'Open Claude iOS or Gemini Mobile → "convo continue"',
+        action: 'Open Claude iOS or Gemini Mobile → "switchconvo continue"',
         detail: 'No browser extension needed — works natively inside official mobile apps via Streamable HTTP MCP.'
       }
     ]

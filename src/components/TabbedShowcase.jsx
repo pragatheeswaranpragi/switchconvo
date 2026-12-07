@@ -21,7 +21,7 @@ const SHOWCASE_VIEWS = [
     eyebrow: 'Conversation-Only Boundary',
     title: 'Transfer this chat. Leave global memory behind.',
     description:
-      'When you invoke "convo grab this", SwitchConvo captures only the active thread’s recent turns, verbatim code files, architectural decisions, and open question — with explicit isolation directives so the destination AI never bleeds unrelated personal memory.',
+      'When you invoke "switchconvo grab", SwitchConvo captures only the active thread’s recent turns, verbatim code files, architectural decisions, and open question — with explicit isolation directives so the destination AI never bleeds unrelated personal memory.',
     highlights: [
       'Preserves verbatim code files, SQL schemas & diffs in artifacts[]',
       'Blocks cross-chat memory pollution via strict system isolation rules',

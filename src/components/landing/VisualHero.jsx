@@ -264,7 +264,7 @@ export default function VisualHero({ health, onNavigate }) {
                     </div>
 
                     <div className="rounded-lg bg-black/50 border border-white/[0.06] px-3 py-2.5 font-mono text-xs text-[#E4E4E7]">
-                      <span className="text-[#71717A]">$ </span>convo grab this as{' '}
+                      <span className="text-[#71717A]">$ </span>switchconvo grab{' '}
                       <span className="text-[#60A5FA]">{route.slot}</span>
                     </div>
 
@@ -309,7 +309,7 @@ export default function VisualHero({ health, onNavigate }) {
 
                     <div className="rounded-lg bg-black/50 border border-white/[0.08] px-3 py-2.5 font-mono text-xs text-white flex items-center justify-between gap-2">
                       <span className="truncate">
-                        <span className="text-[#71717A]">&gt; </span>convo continue{' '}
+                        <span className="text-[#71717A]">&gt; </span>switchconvo continue{' '}
                         <span className="text-[#60A5FA]">{route.slot}</span>
                       </span>
                       <span className="inline-flex items-center gap-1 text-[11px] text-[#6EE7B7] shrink-0">

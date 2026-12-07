@@ -476,7 +476,7 @@
       `Grabbed ${payload.messageCount} message${payload.messageCount === 1 ? '' : 's'}${artifactNote} from ${sourceLabel}${titlePart} ` +
       `into slot "${payload.slot}"${revNote} (conversation-only, no external memory).\n\n` +
       `To continue in ${otherTarget} (Web or Mobile App), open a chat and say: ` +
-      (payload.slot === DEFAULT_SLOT ? `"convo continue"` : `"convo continue ${payload.slot}"`)
+      (payload.slot === DEFAULT_SLOT ? `"switchconvo continue"` : `"switchconvo continue ${payload.slot}"`)
     );
   }
 

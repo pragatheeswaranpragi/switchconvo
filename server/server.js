@@ -405,7 +405,7 @@ function renderDashboardHtml(baseUrl, auth, store) {
       <ol>
         <li><strong>Claude (Web / Desktop / iOS &amp; Android):</strong> Open <em>Settings → Connectors → Add custom connector</em>, paste <code>${mcpUrl}</code>, and sign in via OAuth 2.1.</li>
         <li><strong>Gemini (Web &amp; Mobile):</strong> Open <em>Customization → Connected Services → Add custom MCP connector</em>, paste <code>${mcpUrl}</code>, and authorize.</li>
-        <li><strong>Grab &amp; Continue:</strong> Say <code>"convo grab this"</code> in one AI, then open the other AI and say <code>"convo continue"</code> — transfers messages, code artifacts, and decisions with strict isolation.</li>
+        <li><strong>Grab &amp; Continue:</strong> Say <code>"switchconvo grab"</code> in one AI, then open the other AI and say <code>"switchconvo continue"</code> — transfers messages, code artifacts, and decisions with strict isolation.</li>
       </ol>
       <pre>{
   "mcpServers": {

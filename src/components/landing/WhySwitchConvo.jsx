@@ -38,7 +38,7 @@ const PROBLEMS_SOLVED = [
       type: 'flow',
       from: 'Claude Code',
       to: 'OpenCode',
-      command: 'convo grab this → convo continue',
+      command: 'switchconvo grab → switchconvo continue',
       note: 'Recent turns, files & decisions carried over'
     }
   },

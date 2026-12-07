@@ -41,7 +41,7 @@ const INSTALL_SURFACES = [
       },
       {
         title: 'Start Moving Conversations',
-        body: 'Type "convo grab this" to save your current chat, or "convo continue" in another app to resume it.'
+        body: 'Type "switchconvo grab" to save your current chat, or "switchconvo continue" in another app to resume it.'
       }
     ],
     snippetTitle: 'Remote MCP Connector URL',
@@ -71,7 +71,7 @@ const INSTALL_SURFACES = [
       },
       {
         title: 'Grab or Attach Slots',
-        body: 'Run "convo continue" in chat—or attach switchconvo://slots/<name> directly as an MCP resource.'
+        body: 'Run "switchconvo continue" in chat—or attach switchconvo://slots/<name> directly as an MCP resource.'
       }
     ],
     snippetTitle: 'Antigravity (mcp_config.json) & Cursor (.cursor/mcp.json)',

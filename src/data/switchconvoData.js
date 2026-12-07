@@ -34,7 +34,7 @@ export const INSTALL_PLATFORMS = [
       },
       {
         title: 'Grab or Continue Anywhere',
-        body: 'Say "convo grab this" to snapshot only the current conversation, or "convo continue" to resume a thread from Gemini or your IDE.'
+        body: 'Say "switchconvo grab" to snapshot only the current conversation, or "switchconvo continue" to resume a thread from Gemini or your IDE.'
       }
     ],
     snippetTitle: 'Claude Custom Connector URL',
@@ -63,13 +63,13 @@ export const INSTALL_PLATFORMS = [
       },
       {
         title: 'Resume With Strict Isolation',
-        body: 'Type "convo continue" (or "convo continue auth-flow" for a named slot). Gemini receives verbatim code artifacts, decisions, and recent turns.'
+        body: 'Type "switchconvo continue" (or "switchconvo continue auth-flow" for a named slot). Gemini receives verbatim code artifacts, decisions, and recent turns.'
       }
     ],
     snippetTitle: 'Gemini Custom MCP Connector URL',
     snippetLang: 'text',
     snippet: ENDPOINT_URL,
-    tip: 'Need to bounce back to Claude later? Say "convo grab this" in Gemini with append mode to increment the revision lineage (v1 → v2 → v3).'
+    tip: 'Need to bounce back to Claude later? Say "switchconvo grab" in Gemini with append mode to increment the revision lineage (v1 → v2 → v3).'
   },
   {
     id: 'ide',
@@ -80,7 +80,7 @@ export const INSTALL_PLATFORMS = [
     steps: [
       {
         title: 'Claude Code (One-Line CLI)',
-        body: 'Run claude mcp add --transport http switchconvo https://switchconvo-342930770242.us-central1.run.app/mcp and run /mcp to authorize via OAuth 2.1.'
+        body: 'Run claude mcp add --transport http switchconvo https://switchconvo.cloud.run/mcp and run /mcp to authorize via OAuth 2.1.'
       },
       {
         title: 'Cursor, Antigravity & OpenCode',
@@ -146,11 +146,11 @@ claude mcp add --transport http switchconvo ${ENDPOINT_URL}
 gcloud run deploy switchconvo --source . --region us-central1 --allow-unauthenticated
 
 # 2. Google & GitHub OAuth Callback URLs
-https://switchconvo-342930770242.us-central1.run.app/oauth/callback/google
-https://switchconvo-342930770242.us-central1.run.app/oauth/callback/github
+https://switchconvo.cloud.run/oauth/callback/google
+https://switchconvo.cloud.run/oauth/callback/github
 
 # 3. Verify deployment readiness
-curl https://switchconvo-342930770242.us-central1.run.app/api/health`,
+curl https://switchconvo.cloud.run/api/health`,
     tip: 'Set SWITCHCONVO_ALLOWED_EMAILS=you@domain.com to lock Google/GitHub SSO exclusively to your own verified email address.'
   }
 ];
@@ -158,7 +158,7 @@ curl https://switchconvo-342930770242.us-central1.run.app/api/health`,
 export const MCP_TOOLS = [
   {
     name: 'grab_conversation',
-    command: '"convo grab this"',
+    command: '"switchconvo grab"',
     badge: 'Write · Idempotent',
     color: 'blue',
     description:
@@ -195,7 +195,7 @@ export const MCP_TOOLS = [
   },
   {
     name: 'continue_conversation',
-    command: '"convo continue"',
+    command: '"switchconvo continue"',
     badge: 'Read-Only',
     color: 'teal',
     description:
@@ -222,7 +222,7 @@ export const MCP_TOOLS = [
   },
   {
     name: 'search_conversations',
-    command: '"/search <query>"',
+    command: '"switchconvo search <query>"',
     badge: 'Read-Only',
     color: 'indigo',
     description:
@@ -244,7 +244,7 @@ export const MCP_TOOLS = [
   },
   {
     name: 'list_grabbed_conversations',
-    command: '"List SwitchConvo slots"',
+    command: '"switchconvo list"',
     badge: 'Read-Only',
     color: 'green',
     description:
@@ -262,7 +262,7 @@ export const MCP_TOOLS = [
   },
   {
     name: 'drop_conversation',
-    command: '"Drop slot <name>"',
+    command: '"switchconvo drop <slot>"',
     badge: 'Destructive',
     color: 'orange',
     description:

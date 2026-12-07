@@ -127,7 +127,7 @@ export default function HowItWorksVisual() {
               <div className="rounded-xl bg-[#111215] px-4 py-3 font-mono text-xs text-[#F4F4F5] flex items-center gap-2">
                 <Terminal className="h-3.5 w-3.5 text-[#71717A] shrink-0" />
                 <span className="truncate">
-                  convo grab this as <span className="text-[#60A5FA]">auth-flow</span>
+                  switchconvo grab <span className="text-[#60A5FA]">auth-flow</span>
                 </span>
               </div>
             </div>
@@ -204,7 +204,7 @@ export default function HowItWorksVisual() {
               <div className="rounded-xl bg-white border border-[#2563EB]/20 px-4 py-3 font-mono text-xs text-[#111111] flex items-center gap-2">
                 <Layers className="h-3.5 w-3.5 text-[#2563EB] shrink-0" />
                 <span className="truncate">
-                  convo continue <span className="text-[#2563EB] font-semibold">auth-flow</span>
+                  switchconvo continue <span className="text-[#2563EB] font-semibold">auth-flow</span>
                 </span>
               </div>
             </div>

@@ -2,9 +2,9 @@
 
 A **production-grade Remote Streamable HTTP MCP server** (`v2.1.0`, zero external dependencies) for **bidirectional, conversation-only handoff** across **Claude**, **Gemini**, **ChatGPT**, **Cursor**, and **Antigravity** on Web, Desktop, and Mobile apps.
 
-* **Live Cloud MCP Endpoint**: `https://switchconvo-342930770242.us-central1.run.app/mcp`
-* **In Claude (Web / Desktop / Mobile)**: Say **`"convo grab this"`**
-* **In Gemini (Web / Mobile)**: Say **`"convo continue"`**
+* **Live Cloud MCP Endpoint**: `https://switchconvo.cloud.run/mcp`
+* **In any AI (Claude, Gemini, ChatGPT, Cursor, Antigravity)**: Say **`"switchconvo grab"`** to snapshot the current chat
+* **In any target AI**: Say **`"switchconvo continue"`** to resume right where you left off
 * Transfers **only that specific conversation** — recent turns, verbatim code/file artifacts, architectural decisions, and open questions — with **AES-256-GCM encryption at rest** and strict isolation directives so unrelated global memory is never imported.
 
 ---
@@ -31,20 +31,20 @@ A **production-grade Remote Streamable HTTP MCP server** (`v2.1.0`, zero externa
 
 ---
 
-## Connect `https://switchconvo-342930770242.us-central1.run.app/mcp`
+## Connect `https://switchconvo.cloud.run/mcp`
 
 1. **Claude (Web / Desktop / iOS & Android)**:
    * Open **Settings → Connectors → Add custom connector**
-   * Paste `https://switchconvo-342930770242.us-central1.run.app/mcp` and sign in via Google/GitHub OAuth or PIN.
+   * Paste `https://switchconvo.cloud.run/mcp` and sign in via Google/GitHub OAuth or PIN.
 2. **Gemini (Web / Mobile)**:
    * Open **Customization → Connected Services → Add custom MCP connector**
-   * Paste `https://switchconvo-342930770242.us-central1.run.app/mcp` and authorize with the same account/workspace.
+   * Paste `https://switchconvo.cloud.run/mcp` and authorize with the same account/workspace.
 3. **Antigravity / Cursor / Claude Desktop (`mcp_config.json`)**:
    ```json
    {
      "mcpServers": {
        "switchconvo": {
-         "url": "https://switchconvo-342930770242.us-central1.run.app/mcp"
+         "url": "https://switchconvo.cloud.run/mcp"
        }
      }
    }
