@@ -156,12 +156,18 @@ class McpHandler {
         });
         sessionCtx.assignedSessionId = sessionId;
         sessionCtx.protocolVersion = protocolVersion;
+        const serverInfo = sessionCtx.baseUrl
+          ? {
+              ...SERVER_INFO,
+              icons: [{ src: `${sessionCtx.baseUrl}/switchconvo-logo.jpg`, mimeType: 'image/jpeg' }]
+            }
+          : SERVER_INFO;
         return {
           isNotification,
           response: jsonRpcResult(msg.id, {
             protocolVersion,
             capabilities: SERVER_CAPABILITIES,
-            serverInfo: SERVER_INFO,
+            serverInfo,
             instructions: SERVER_INSTRUCTIONS
           })
         };
@@ -287,7 +293,7 @@ class McpHandler {
     }
   }
 
-  async handlePost(req, res, body, authInfo) {
+  async handlePost(req, res, body, authInfo, baseUrl = '') {
     const incomingSessionId = req.headers['mcp-session-id'];
     let activeProtocolVersion = req.headers['mcp-protocol-version'] || null;
 
@@ -305,7 +311,7 @@ class McpHandler {
       activeProtocolVersion = sess.protocolVersion;
     }
 
-    const sessionCtx = { assignedSessionId: null, protocolVersion: activeProtocolVersion };
+    const sessionCtx = { assignedSessionId: null, protocolVersion: activeProtocolVersion, baseUrl };
     const isBatch = Array.isArray(body);
     const messages = isBatch ? body : [body];
 

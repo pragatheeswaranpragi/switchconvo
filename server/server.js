@@ -88,6 +88,47 @@ function tryServeDistFile(res, relPath, isHtml = false) {
   return true;
 }
 
+const SERVER_LOGO_PATH = path.resolve(__dirname, 'assets', 'switchconvo-logo.jpg');
+
+function tryServeLogoAsset(res) {
+  if (tryServeDistFile(res, 'switchconvo-logo.jpg', false)) return true;
+  let stat;
+  try {
+    stat = fs.statSync(SERVER_LOGO_PATH);
+  } catch (_err) {
+    return false;
+  }
+  if (!stat.isFile()) return false;
+  const stream = fs.createReadStream(SERVER_LOGO_PATH);
+  let headersWritten = false;
+  stream.on('open', () => {
+    if (res.headersSent || res.writableEnded) {
+      stream.destroy();
+      return;
+    }
+    headersWritten = true;
+    res.writeHead(200, {
+      'Content-Type': 'image/jpeg',
+      'Cache-Control': 'public, max-age=86400',
+      'Access-Control-Allow-Origin': '*',
+      ...BASE_SECURITY_HEADERS
+    });
+    stream.pipe(res);
+  });
+  stream.on('error', (err) => {
+    console.error('[switchconvo] Logo asset stream error:', err && err.code ? err.code : err);
+    if (!headersWritten && !res.headersSent) {
+      sendJson(res, 500, { error: 'internal_server_error', message: 'Failed to serve logo asset.' });
+    } else if (!res.writableEnded) {
+      res.destroy();
+    }
+  });
+  res.on('close', () => {
+    if (!stream.destroyed) stream.destroy();
+  });
+  return true;
+}
+
 const APP_VERSION = '2.1.0';
 const DEFAULT_PORT = Number(process.env.PORT || 3847);
 const MAX_BODY_BYTES = 2 * 1024 * 1024; // 2 MB
@@ -310,6 +351,8 @@ function renderDashboardHtml(baseUrl, auth, store) {
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>SwitchConvo — Cloud MCP Connector</title>
+  <link rel="icon" type="image/jpeg" href="/switchconvo-logo.jpg" />
+  <link rel="apple-touch-icon" href="/switchconvo-logo.jpg" />
   <style>
     :root { --bg:#f5f5f7; --card:rgba(255,255,255,0.82); --border:rgba(0,0,0,0.08); --text:#1d1d1f; --muted:#6e6e73; }
     * { box-sizing:border-box; }
@@ -671,7 +714,7 @@ function createRequestHandler(options = {}) {
         }
 
         try {
-          await mcp.handlePost(req, res, body, authResult);
+          await mcp.handlePost(req, res, body, authResult, auth.getBaseUrl(req));
         } catch (err) {
           console.error('[switchconvo] MCP POST error:', err && err.code ? `${err.code}: ${err.message}` : err);
           if (!res.headersSent) {
@@ -713,7 +756,15 @@ function createRequestHandler(options = {}) {
         sendHtml(res, 200, renderDashboardHtml(auth.getBaseUrl(req), auth, store));
         return;
       }
-      if (pathname.startsWith('/assets/') || pathname === '/favicon.ico' || pathname === '/favicon.svg') {
+      if (
+        pathname === '/switchconvo-logo.jpg' ||
+        pathname === '/logo.jpg' ||
+        pathname === '/favicon.ico' ||
+        pathname === '/apple-touch-icon.png'
+      ) {
+        if (tryServeLogoAsset(res)) return;
+      }
+      if (pathname.startsWith('/assets/') || pathname === '/favicon.svg') {
         if (tryServeDistFile(res, pathname, false)) return;
       }
     }

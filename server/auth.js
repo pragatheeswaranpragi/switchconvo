@@ -778,142 +778,271 @@ class AuthManager {
             ${noProviderNotice}
           </div>`;
 
+    const brandIcon = `<img src="/switchconvo-logo.jpg" alt="SwitchConvo" width="36" height="36" class="brand-logo" />`;
+
+    const boltIcon = `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#1b6e58" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>`;
+    const terminalIcon = `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#1b6e58" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><polyline points="7 9 10 12 7 15"/><line x1="12" y1="15" x2="17" y2="15"/></svg>`;
+    const chatIcon = `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#1b6e58" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/><line x1="8" y1="9" x2="16" y2="9"/><line x1="8" y1="13" x2="13" y2="13"/></svg>`;
+    const shieldIcon = `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#1b6e58" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><polyline points="9 12 11 14 15 10"/></svg>`;
+
     return `<!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Sign in — SwitchConvo MCP</title>
+  <link rel="icon" type="image/jpeg" href="/switchconvo-logo.jpg" />
+  <link rel="apple-touch-icon" href="/switchconvo-logo.jpg" />
   <style>
     * { box-sizing: border-box; }
     :root {
       color-scheme: light;
-      --bg-base: #f5f5f7;
-      --surface: rgba(255, 255, 255, 0.84);
-      --surface-inset: #f2f2f7;
-      --border: rgba(0, 0, 0, 0.08);
-      --border-strong: rgba(0, 0, 0, 0.13);
-      --text: #1d1d1f;
-      --text-secondary: #6e6e73;
-      --text-tertiary: #86868b;
-      --accent: #0071e3;
-      --accent-hover: #0077ed;
+      --bg-left: #f5f5f7;
+      --bg-right: #f9f9fa;
+      --surface: #ffffff;
+      --surface-subtle: #f3f4f6;
+      --border: #e5e7eb;
+      --border-strong: #d5d9df;
+      --text: #111827;
+      --text-secondary: #4b5563;
+      --text-muted: #6b7280;
+      --teal: #1b6e58;
+      --teal-bg: #e4f0ed;
+      --teal-border: #d2e4df;
     }
-    body {
+    html, body {
       margin: 0;
+      padding: 0;
       min-height: 100vh;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      padding: 24px 16px;
-      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Inter", system-ui, sans-serif;
+      font-family: -apple-system, BlinkMacSystemFont, "Inter", "SF Pro Display", "SF Pro Text", "Segoe UI", system-ui, sans-serif;
       color: var(--text);
-      background:
-        radial-gradient(900px 500px at 50% -10%, #ffffff 0%, transparent 65%),
-        linear-gradient(180deg, #f5f5f7 0%, #ebedf2 100%);
+      background: var(--bg-left);
       -webkit-font-smoothing: antialiased;
       -moz-osx-font-smoothing: grayscale;
     }
-    .window {
+    .split-layout {
+      display: grid;
+      grid-template-columns: minmax(0, 1.38fr) minmax(380px, 1fr);
+      min-height: 100vh;
       width: 100%;
-      max-width: 420px;
-      background: var(--surface);
-      backdrop-filter: blur(40px) saturate(180%);
-      -webkit-backdrop-filter: blur(40px) saturate(180%);
-      border: 1px solid var(--border);
-      border-top-color: rgba(255, 255, 255, 0.96);
-      border-radius: 22px;
-      overflow: hidden;
-      box-shadow:
-        0 28px 70px rgba(15, 23, 42, 0.10),
-        0 4px 14px rgba(15, 23, 42, 0.05),
-        inset 0 1px 0 rgba(255, 255, 255, 0.9);
     }
-    .titlebar {
+    .left-pane {
+      background: var(--bg-left);
+      padding: 28px 52px 48px;
+      display: flex;
+      flex-direction: column;
+      border-right: 1px solid var(--border);
+    }
+    .left-inner {
+      width: 100%;
+      max-width: 660px;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      flex: 1;
+    }
+    .top-bar {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      padding: 13px 18px;
-      background: rgba(242, 242, 247, 0.72);
-      border-bottom: 1px solid rgba(0, 0, 0, 0.06);
+      gap: 16px;
+      margin-bottom: 48px;
     }
-    .lights {
+    .brand {
       display: flex;
-      gap: 7px;
+      align-items: center;
+      gap: 12px;
     }
-    .dot {
-      width: 11px;
-      height: 11px;
-      border-radius: 50%;
-      border: 0.5px solid rgba(0, 0, 0, 0.12);
+    .brand-icon-wrap {
+      width: 38px;
+      height: 38px;
+      border-radius: 10px;
+      background: #ffffff;
+      border: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+      box-shadow: 0 1px 3px rgba(15, 23, 42, 0.06);
+      flex-shrink: 0;
     }
-    .dot.red { background: #ff5f57; }
-    .dot.yellow { background: #febc2e; }
-    .dot.green { background: #28c840; }
-    .titlebar-label {
+    .brand-logo {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+    .brand-name {
+      font-size: 15px;
+      font-weight: 600;
+      color: var(--text);
+      letter-spacing: -0.015em;
+      line-height: 1.25;
+    }
+    .brand-sub {
+      font-size: 12px;
+      color: var(--text-muted);
+      line-height: 1.25;
+    }
+    .connector-pill {
+      font-family: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
       font-size: 12px;
       font-weight: 500;
-      color: var(--text-secondary);
-      letter-spacing: -0.01em;
+      color: #2f4f4a;
+      background: var(--teal-bg);
+      border: 1px solid var(--teal-border);
+      padding: 5px 11px;
+      border-radius: 6px;
+      white-space: nowrap;
     }
-    .titlebar-spacer { width: 47px; }
-    .content { padding: 28px 26px 24px; }
-    .badge {
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-      font-size: 11.5px;
-      font-weight: 600;
-      color: var(--accent);
-      background: rgba(0, 113, 227, 0.08);
-      border: 1px solid rgba(0, 113, 227, 0.18);
-      padding: 4px 10px;
-      border-radius: 999px;
-      margin-bottom: 14px;
+    .hero-block {
+      margin: auto 0;
+      padding: 16px 0 32px;
     }
-    .badge::before {
-      content: '';
-      width: 6px;
-      height: 6px;
-      border-radius: 50%;
-      background: #34c759;
-    }
-    h1 {
-      margin: 0 0 8px;
-      font-size: 22px;
-      font-weight: 600;
-      letter-spacing: -0.025em;
+    .hero-title {
+      margin: 0 0 18px;
+      font-size: clamp(30px, 3.3vw, 42px);
+      font-weight: 700;
+      letter-spacing: -0.03em;
+      line-height: 1.14;
       color: var(--text);
     }
-    p {
-      margin: 0 0 22px;
+    .hero-desc {
+      margin: 0 0 26px;
+      font-size: 15px;
+      color: var(--text-secondary);
+      line-height: 1.62;
+      max-width: 600px;
+    }
+    .flow-strip {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 10px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 14px 18px;
+      margin-bottom: 24px;
+      box-shadow: 0 1px 2px rgba(15, 23, 42, 0.03);
+      font-size: 13px;
+      color: var(--text-secondary);
+    }
+    .cmd-chip {
+      font-family: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
+      font-size: 12.5px;
+      font-weight: 500;
+      color: var(--teal);
+      background: var(--teal-bg);
+      padding: 4px 10px;
+      border-radius: 5px;
+      white-space: nowrap;
+    }
+    .flow-arrow {
+      color: var(--text-muted);
+      font-size: 14px;
+      padding: 0 2px;
+    }
+    .feature-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 14px;
+    }
+    .feature-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 16px 18px;
+      box-shadow: 0 1px 2px rgba(15, 23, 42, 0.03);
+    }
+    .feature-head {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 6px;
+    }
+    .feature-title {
+      font-size: 14px;
+      font-weight: 600;
+      color: var(--text);
+      letter-spacing: -0.01em;
+    }
+    .feature-body {
+      margin: 0;
+      font-size: 12.8px;
+      color: var(--text-secondary);
+      line-height: 1.5;
+    }
+    .right-pane {
+      background: var(--bg-right);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 36px 28px;
+    }
+    .auth-card {
+      width: 100%;
+      max-width: 396px;
+      background: var(--surface);
+      border: 1px solid #e2e5e9;
+      border-radius: 14px;
+      padding: 32px 28px 26px;
+      box-shadow: 0 4px 24px rgba(15, 23, 42, 0.04), 0 1px 3px rgba(15, 23, 42, 0.03);
+    }
+    .auth-eyebrow {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      font-size: 12.5px;
+      font-weight: 500;
+      color: var(--teal);
+      margin-bottom: 12px;
+    }
+    .auth-eyebrow::before {
+      content: '';
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--teal);
+      flex-shrink: 0;
+    }
+    .auth-title {
+      margin: 0 0 10px;
+      font-size: 25px;
+      font-weight: 700;
+      letter-spacing: -0.025em;
+      color: var(--text);
+      line-height: 1.2;
+    }
+    .auth-subtitle {
+      margin: 0 0 24px;
       font-size: 13.5px;
       color: var(--text-secondary);
-      line-height: 1.52;
+      line-height: 1.55;
     }
-    p strong { color: var(--text); font-weight: 600; }
     .err {
-      background: rgba(255, 59, 48, 0.09);
-      border: 1px solid rgba(255, 59, 48, 0.24);
-      color: #c71f16;
-      padding: 10px 13px;
-      border-radius: 12px;
+      background: #fef2f2;
+      border: 1px solid #fecaca;
+      color: #b91c1c;
+      padding: 10px 12px;
+      border-radius: 8px;
       font-size: 13px;
       margin-bottom: 16px;
+      line-height: 1.45;
     }
     .notice {
-      background: var(--surface-inset);
+      background: var(--surface-subtle);
       border: 1px solid var(--border);
       color: var(--text-secondary);
-      padding: 13px 14px;
-      border-radius: 13px;
+      padding: 12px 14px;
+      border-radius: 8px;
       font-size: 13px;
       line-height: 1.5;
     }
     .oauth-stack {
       display: flex;
       flex-direction: column;
-      gap: 10px;
+      gap: 12px;
     }
     .oauth-btn {
       display: flex;
@@ -922,38 +1051,39 @@ class AuthManager {
       gap: 10px;
       width: 100%;
       padding: 12px 16px;
-      border-radius: 12px;
-      font-size: 14.5px;
-      font-weight: 500;
+      border-radius: 8px;
+      font-size: 14px;
+      font-weight: 600;
       text-decoration: none;
       color: var(--text);
       background: #ffffff;
       border: 1px solid var(--border-strong);
-      box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04), inset 0 1px 0 rgba(255, 255, 255, 0.9);
-      transition: background 0.15s ease, border-color 0.15s ease, transform 0.12s ease, box-shadow 0.15s ease;
+      box-shadow: 0 1px 2px rgba(15, 23, 42, 0.03);
+      transition: background 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease, transform 0.12s ease;
     }
     .oauth-btn:hover {
-      background: #fafafa;
-      border-color: rgba(0, 0, 0, 0.2);
-      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.06);
+      background: #f9fafb;
+      border-color: #b8bfc9;
+      box-shadow: 0 2px 8px rgba(15, 23, 42, 0.06);
       transform: translateY(-0.5px);
     }
     .oauth-btn:active {
-      background: #f2f2f7;
+      background: #f3f4f6;
       transform: translateY(0);
     }
     .oauth-btn.github {
-      background: #2c2c2e;
-      color: #ffffff;
-      border-color: rgba(0, 0, 0, 0.18);
+      background: #ffffff;
+      color: var(--text);
+      border-color: var(--border-strong);
     }
     .oauth-btn.github:hover {
-      background: #1d1d1f;
+      background: #f9fafb;
+      border-color: #b8bfc9;
     }
     .session-box {
-      background: var(--surface-inset);
+      background: var(--surface-subtle);
       border: 1px solid var(--border);
-      border-radius: 16px;
+      border-radius: 10px;
       padding: 16px;
       margin-bottom: 12px;
     }
@@ -964,21 +1094,21 @@ class AuthManager {
       margin-bottom: 14px;
     }
     .avatar {
-      width: 38px;
-      height: 38px;
+      width: 36px;
+      height: 36px;
       border-radius: 50%;
-      background: linear-gradient(135deg, #8e8e93, #636366);
+      background: var(--teal);
       color: #ffffff;
       display: flex;
       align-items: center;
       justify-content: center;
-      font-size: 15px;
+      font-size: 14px;
       font-weight: 600;
       flex-shrink: 0;
     }
     .session-info { min-width: 0; }
     .session-title {
-      font-size: 14.5px;
+      font-size: 14px;
       font-weight: 600;
       color: var(--text);
       white-space: nowrap;
@@ -987,7 +1117,7 @@ class AuthManager {
     }
     .session-sub {
       font-size: 12px;
-      color: var(--text-secondary);
+      color: var(--text-muted);
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
@@ -1002,7 +1132,7 @@ class AuthManager {
       cursor: pointer;
     }
     .check-row input {
-      accent-color: var(--accent);
+      accent-color: var(--teal);
       width: 15px;
       height: 15px;
       margin: 0;
@@ -1010,71 +1140,138 @@ class AuthManager {
     .primary-btn {
       width: 100%;
       border: 0;
-      border-radius: 11px;
-      padding: 11.5px 16px;
+      border-radius: 8px;
+      padding: 11px 16px;
       font-size: 14px;
       font-weight: 600;
       cursor: pointer;
-      background: var(--accent);
+      background: var(--teal);
       color: #ffffff;
-      box-shadow: 0 2px 8px rgba(0, 113, 227, 0.25);
       transition: background 0.15s ease, transform 0.12s ease;
     }
-    .primary-btn:hover { background: var(--accent-hover); }
+    .primary-btn:hover { background: #155947; }
     .primary-btn:active { transform: scale(0.99); }
     .switch-link {
       display: block;
       text-align: center;
-      margin-top: 12px;
+      margin-top: 11px;
       font-size: 12.5px;
       font-weight: 500;
-      color: var(--accent);
+      color: var(--teal);
       text-decoration: none;
     }
     .switch-link:hover { text-decoration: underline; }
+    .card-footer {
+      margin-top: 24px;
+      padding-top: 16px;
+      border-top: 1px solid #eceef1;
+      font-size: 12px;
+      color: var(--text-muted);
+      line-height: 1.5;
+    }
+    .card-author {
+      margin-top: 6px;
+      font-weight: 600;
+      color: #1f2937;
+    }
     code {
       background: rgba(0, 0, 0, 0.05);
       padding: 2px 6px;
-      border-radius: 6px;
+      border-radius: 5px;
       color: var(--text);
       font-size: 11.5px;
       font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
     }
-    .meta {
-      font-size: 11.5px;
-      color: var(--text-tertiary);
-      margin-top: 20px;
-      padding-top: 14px;
-      border-top: 1px solid rgba(0, 0, 0, 0.06);
-      word-break: break-all;
-      line-height: 1.55;
+    @media (max-width: 960px) {
+      .split-layout {
+        grid-template-columns: 1fr;
+      }
+      .left-pane {
+        border-right: 0;
+        border-bottom: 1px solid var(--border);
+        padding: 24px 22px 32px;
+      }
+      .top-bar {
+        margin-bottom: 28px;
+      }
+      .hero-block {
+        padding: 0;
+      }
+      .right-pane {
+        padding: 32px 20px 44px;
+      }
+    }
+    @media (max-width: 560px) {
+      .feature-grid {
+        grid-template-columns: 1fr;
+      }
     }
   </style>
 </head>
 <body>
-  <main class="window">
-    <div class="titlebar">
-      <div class="lights" aria-hidden="true">
-        <span class="dot red"></span>
-        <span class="dot yellow"></span>
-        <span class="dot green"></span>
+  <div class="split-layout">
+    <section class="left-pane">
+      <div class="left-inner">
+        <header class="top-bar">
+          <div class="brand">
+            <div class="brand-icon-wrap">${brandIcon}</div>
+            <div>
+              <div class="brand-name">SwitchConvo</div>
+              <div class="brand-sub">Context Handoff</div>
+            </div>
+          </div>
+          <span class="connector-pill">MCP Connector</span>
+        </header>
+
+        <div class="hero-block">
+          <h1 class="hero-title">Carry your exact coding context across every AI tool.</h1>
+          <p class="hero-desc">SwitchConvo transfers a compact, structured snapshot &mdash; recent turns, exact code/file artifacts, architectural decisions, current state, and open questions &mdash; instead of bloated transcripts or forcing a full repo re-scan.</p>
+
+          <div class="flow-strip">
+            <span>Current tool</span>
+            <span class="cmd-chip">convo grab this</span>
+            <span class="flow-arrow">&rarr;</span>
+            <span>Next tool</span>
+            <span class="cmd-chip">convo continue</span>
+          </div>
+
+          <div class="feature-grid">
+            <div class="feature-card">
+              <div class="feature-head">${boltIcon}<span class="feature-title">Cuts rework &amp; token burn</span></div>
+              <p class="feature-body">Saves 10&ndash;15 min per switch and reduces context-rebuilding tokens by ~60&ndash;80%.</p>
+            </div>
+            <div class="feature-card">
+              <div class="feature-head">${terminalIcon}<span class="feature-title">Built for IDEs &amp; CLIs</span></div>
+              <p class="feature-body">Claude Code, Cursor, Antigravity, OpenCode, and headless CLIs with MCP attachment.</p>
+            </div>
+            <div class="feature-card">
+              <div class="feature-head">${chatIcon}<span class="feature-title">Works across AI chats</span></div>
+              <p class="feature-body">Hand off between ChatGPT, Gemini, and Claude (Web, Desktop, Mobile) and your IDE.</p>
+            </div>
+            <div class="feature-card">
+              <div class="feature-head">${shieldIcon}<span class="feature-title">Strict isolation &amp; lineage</span></div>
+              <p class="feature-body">Transfers only the grabbed conversation, never global memory, with clean revision history.</p>
+            </div>
+          </div>
+        </div>
       </div>
-      <div class="titlebar-label">SwitchConvo</div>
-      <div class="titlebar-spacer"></div>
-    </div>
-    <div class="content">
-      <span class="badge">OAuth 2.1 · Encrypted Vault</span>
-      <h1>Connect SwitchConvo</h1>
-      <p>Authorize <strong>${escapeHtml(redirectCheck.clientName)}</strong> to hand off individual conversations with strict isolation and zero cross-chat memory.</p>
-      ${errorMsg ? `<div class="err">${escapeHtml(errorMsg)}</div>` : ''}
-      ${quickSessionBlock}
-      ${fullLoginBlock}
-      <div class="meta">
-        Redirect: ${escapeHtml(redirectUri)}<br/>
-        Scopes: ${escapeHtml(scope)}
+    </section>
+
+    <main class="right-pane">
+      <div class="auth-card">
+        <div class="auth-eyebrow">MCP Connector Authentication</div>
+        <h2 class="auth-title">Sign in to SwitchConvo</h2>
+        <p class="auth-subtitle">Authenticate with Google or GitHub to connect your IDE, CLI, and AI chat sessions.</p>
+        ${errorMsg ? `<div class="err">${escapeHtml(errorMsg)}</div>` : ''}
+        ${quickSessionBlock}
+        ${fullLoginBlock}
+        <div class="card-footer">
+          <div>Authorizing grants session-scoped snapshot transfer only.</div>
+          <div class="card-author">MCP by Pragatheeswaran Kasinathan</div>
+        </div>
       </div>
-    </div>
-  </main>
+    </main>
+  </div>
 </body>
 </html>`;
   }

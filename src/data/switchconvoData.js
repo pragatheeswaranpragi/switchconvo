@@ -1,5 +1,5 @@
-export const ENDPOINT_URL = 'https://switchconvo-342930770242.us-central1.run.app/mcp';
-export const BASE_URL = 'https://switchconvo-342930770242.us-central1.run.app';
+export const ENDPOINT_URL = 'https://switchconvo.cloud.run/mcp';
+export const BASE_URL = 'https://switchconvo.cloud.run';
 
 export const SPRING_PHYSICS = {
   type: 'spring',
