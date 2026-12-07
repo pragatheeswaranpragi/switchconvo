@@ -1,5 +1,5 @@
 import React from 'react';
-import { ArrowLeftRight, ExternalLink } from 'lucide-react';
+import { ExternalLink } from 'lucide-react';
 import GridContainer from './GridContainer';
 import { BASE_URL, ENDPOINT_URL } from '../data/switchconvoData';
 
@@ -15,9 +15,11 @@ export default function Footer({ onNavigate }) {
               onClick={() => onNavigate('/')}
               className="inline-flex items-center gap-2 text-left"
             >
-              <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-[#111111] text-white">
-                <ArrowLeftRight className="h-3.5 w-3.5" strokeWidth={2.2} />
-              </div>
+              <img
+                src="/switchconvo-logo.jpg"
+                alt="SwitchConvo"
+                className="h-7 w-7 rounded-lg object-cover shadow-sm"
+              />
               <span className="text-sm font-semibold tracking-[-0.02em] text-[#111111]">
                 SwitchConvo
               </span>

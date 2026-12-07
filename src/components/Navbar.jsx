@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { motion } from 'framer-motion';
-import { ArrowLeftRight, Check, Copy, Menu, X } from 'lucide-react';
+import { Check, Copy, Menu, X } from 'lucide-react';
 import GridContainer from './GridContainer';
 import { ENDPOINT_URL } from '../data/switchconvoData';
 
@@ -83,9 +83,11 @@ export default function Navbar({ currentPage, onNavigate }) {
             }}
             className="flex items-center gap-2.5 text-left shrink-0 group"
           >
-            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#111111] text-white transition-transform group-hover:scale-105">
-              <ArrowLeftRight className="h-4 w-4" strokeWidth={2.2} />
-            </div>
+            <img
+              src="/switchconvo-logo.jpg"
+              alt="SwitchConvo"
+              className="h-8 w-8 rounded-lg object-cover shadow-sm transition-transform group-hover:scale-105"
+            />
             <div className="flex flex-col">
               <span className="text-[15px] font-semibold tracking-[-0.02em] text-[#111111] leading-none">
                 SwitchConvo

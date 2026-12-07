@@ -443,7 +443,8 @@ export default function WhySwitchConvo({ onNavigate }) {
               text={ENDPOINT_URL}
               label="Copy MCP URL"
               copiedLabel="Copied"
-              className="rounded-xl bg-white/10 hover:bg-white/15 text-white border-white/15 px-5 py-3 text-sm"
+              variant="dark"
+              className="rounded-xl px-5 py-3 text-sm"
             />
           </div>
         </motion.div>
