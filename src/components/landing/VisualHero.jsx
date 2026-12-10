@@ -207,6 +207,10 @@ export default function VisualHero({ health, onNavigate }) {
                 );
               })}
             </div>
+
+            <div className="text-xs text-[#71717A]">
+              MCP by <span className="font-medium text-[#111111]">Pragatheeswaran Kasinathan</span>
+            </div>
           </motion.div>
 
           {/* RIGHT COLUMN (5 cols): Interactive Vertical Handoff Flow */}

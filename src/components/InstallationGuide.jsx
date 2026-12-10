@@ -2,117 +2,359 @@ import React, { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   Activity,
+  Check,
   CheckCircle2,
+  Clock,
   Cloud,
-  Globe,
+  FolderOpen,
   Info,
-  Laptop,
+  Navigation,
+  ShieldCheck,
+  Sparkles,
   Terminal,
   Wrench
 } from 'lucide-react';
 import GridContainer from './GridContainer';
 import CodeBlock from './CodeBlock';
+import CopyButton from './CopyButton';
+import { BrandIcon } from './BrandLogos';
 import { BASE_URL, ENDPOINT_URL } from '../data/switchconvoData';
 
 const EASE = [0.22, 1, 0.36, 1];
-const SPRING = { type: 'spring', stiffness: 380, damping: 32 };
-const VIEWPORT = { once: true, amount: 0.12 };
+const VIEWPORT = { once: true, amount: 0.1 };
 
-const INSTALL_SURFACES = [
+const CLIENTS = [
   {
-    id: 'chats-web',
-    label: 'AI Chats & Web',
-    icon: Globe,
-    badge: 'Claude · Gemini · ChatGPT',
+    id: 'claude',
+    name: 'Claude',
+    brand: 'Claude',
+    category: 'AI Chat',
+    platforms: 'Web · Desktop · iOS · Android',
+    time: '~1 min',
+    auth: 'OAuth 2.1 Auto',
+    locationLabel: 'Settings path',
+    locationValue: 'Settings → Connectors → Add custom connector',
+    locationCopyable: false,
     summary:
-      'Connect SwitchConvo directly inside your AI chat web, desktop, or mobile apps using custom Remote MCP connectors.',
+      'Connect SwitchConvo directly inside Claude Web, Desktop, or Mobile using native Remote MCP connectors.',
     steps: [
       {
-        title: 'Open Connector Settings',
-        body: 'In Claude (Web, Desktop, iOS, Android) open Settings → Connectors. In Gemini open Customization → Connected Services.'
+        title: 'Open Connectors Settings',
+        body: 'In Claude (Web, Desktop, iOS, or Android), go to Settings → Connectors. Remove any older SwitchConvo URL if you added one previously.'
       },
       {
-        title: 'Paste the MCP URL',
-        body: 'Click "Add custom connector" and paste the Streamable HTTP endpoint shown on the right.'
+        title: 'Add Custom Connector',
+        body: 'Click "Add custom connector", give it the name "SwitchConvo", and paste the Streamable HTTP MCP URL from the panel on the right.'
       },
       {
-        title: 'Sign in with Google or GitHub',
-        body: 'Complete the OAuth 2.1 prompt. Your email unlocks your private encrypted vault automatically.'
+        title: 'Sign In With Google or GitHub',
+        body: 'Click Connect. Your browser will open the OAuth 2.1 consent screen—sign in with Google or GitHub to unlock your private encrypted vault.'
       },
       {
-        title: 'Start Moving Conversations',
-        body: 'Type "switchconvo grab" to save your current chat, or "switchconvo continue" in another app to resume it.'
+        title: 'Test Your First Handoff',
+        body: 'Open any chat and type "switchconvo grab" to snapshot your current thread, or "switchconvo continue" to pull in a thread from another tool.'
       }
     ],
-    snippetTitle: 'Remote MCP Connector URL',
-    snippetLang: 'text',
-    snippet: ENDPOINT_URL,
-    tip: 'Use the exact same Google or GitHub email across Claude, Gemini, your IDE, and CLI so every client unlocks the same vault.'
+    snippets: [
+      {
+        title: 'Claude Custom Connector URL',
+        language: 'text',
+        code: ENDPOINT_URL
+      }
+    ],
+    verifyPrompt: 'switchconvo list',
+    verifyExpect:
+      'Claude invokes list_grabbed_conversations and reports your active slots (or an empty vault ready for your first grab).',
+    tip: 'Sign in with the exact same Google or GitHub email across Claude, Gemini, your IDE, and CLI so every tool unlocks the exact same encrypted vault.'
   },
   {
-    id: 'ides',
-    label: 'IDEs',
-    icon: Laptop,
-    badge: 'Antigravity · Cursor',
+    id: 'gemini',
+    name: 'Gemini',
+    brand: 'Gemini',
+    category: 'AI Chat',
+    platforms: 'Web · Mobile',
+    time: '~1 min',
+    auth: 'OAuth 2.1 Auto',
+    locationLabel: 'Settings path',
+    locationValue: 'Customization → Connected Services → Add custom MCP',
+    locationCopyable: false,
     summary:
-      'Add SwitchConvo to your IDE MCP config file once. OAuth 2.1 sign-in triggers automatically when the IDE connects.',
+      'Continue coding, architecture, or research chats in Gemini without pasting walls of text or pulling in unrelated global history.',
     steps: [
       {
-        title: 'Open Your IDE MCP Config',
-        body: 'For Antigravity open mcp_config.json. For Cursor open .cursor/mcp.json in your project or home directory.'
+        title: 'Open Connected Services',
+        body: 'In Gemini Web or Mobile, open Settings / Customization → Connected Services.'
       },
       {
-        title: 'Add the switchconvo Server Entry',
-        body: 'Paste the JSON block on the right inside your mcpServers object and save the file.'
+        title: 'Add SwitchConvo MCP Endpoint',
+        body: 'Select "Add custom MCP connector", name it "SwitchConvo", and paste the MCP endpoint URL shown on the right.'
       },
       {
-        title: 'Authorize in Browser',
-        body: 'Reload MCP servers in your IDE and sign in with the same Google or GitHub account you use elsewhere.'
+        title: 'Authorize With Matching Account',
+        body: 'Complete OAuth 2.1 sign-in using the exact same Google or GitHub email you used in Claude, your IDE, or CLI.'
       },
       {
-        title: 'Grab or Attach Slots',
-        body: 'Run "switchconvo continue" in chat—or attach switchconvo://slots/<name> directly as an MCP resource.'
+        title: 'Resume or Save Threads',
+        body: 'Type "switchconvo continue" to pull your latest grabbed conversation, or "switchconvo grab" to save your Gemini progress back to the vault.'
       }
     ],
-    snippetTitle: 'Antigravity (mcp_config.json) & Cursor (.cursor/mcp.json)',
-    snippetLang: 'json',
-    snippet: `{
+    snippets: [
+      {
+        title: 'Gemini Custom MCP Connector URL',
+        language: 'text',
+        code: ENDPOINT_URL
+      }
+    ],
+    verifyPrompt: 'switchconvo continue',
+    verifyExpect:
+      'Gemini calls continue_conversation and resumes your most recently grabbed thread with pinned files and decisions.',
+    tip: 'Bouncing back and forth between Gemini and Claude? Say "switchconvo grab <slot> in append mode" to build a clean v1 → v2 → v3 revision trail.'
+  },
+  {
+    id: 'chatgpt',
+    name: 'ChatGPT',
+    brand: 'ChatGPT',
+    category: 'AI Chat',
+    platforms: 'Web · Desktop',
+    time: '~1 min',
+    auth: 'OAuth 2.1 Auto',
+    locationLabel: 'Settings path',
+    locationValue: 'Settings → Connectors / Apps → Add MCP Server',
+    locationCopyable: false,
+    summary:
+      'Connect SwitchConvo as a Remote Streamable HTTP MCP server in ChatGPT to move active chats to or from your IDE and other AI tools.',
+    steps: [
+      {
+        title: 'Open Connector / MCP Settings',
+        body: 'In ChatGPT Web or Desktop, open Settings → Connectors (or Apps & Connectors with Developer Mode enabled).'
+      },
+      {
+        title: 'Paste the Streamable HTTP URL',
+        body: 'Create a new MCP connector named "SwitchConvo" and paste the production MCP endpoint URL on the right.'
+      },
+      {
+        title: 'Complete OAuth 2.1 Sign-In',
+        body: 'Approve access with the same Google or GitHub account you use across your other AI tools.'
+      },
+      {
+        title: 'Enable in Chat & Verify',
+        body: 'Ensure the SwitchConvo connector is toggled on in your chat composer and run "switchconvo list" to confirm connectivity.'
+      }
+    ],
+    snippets: [
+      {
+        title: 'ChatGPT Remote MCP URL',
+        language: 'text',
+        code: ENDPOINT_URL
+      }
+    ],
+    verifyPrompt: 'switchconvo list',
+    verifyExpect:
+      'ChatGPT calls list_grabbed_conversations and lists every active encrypted slot in your vault.',
+    tip: 'If a chat cannot see the tools yet, toggle the SwitchConvo connector on inside the chat composer tools menu.'
+  },
+  {
+    id: 'antigravity',
+    name: 'Antigravity',
+    brand: 'Antigravity',
+    category: 'IDE',
+    platforms: 'IDE · Agentic Editor',
+    time: '~2 min',
+    auth: 'OAuth 2.1 Auto',
+    locationLabel: 'Config file',
+    locationValue: '~/.gemini/antigravity/mcp_config.json',
+    locationCopyable: true,
+    summary:
+      'Add SwitchConvo to Antigravity once so you can pull web/CLI conversations directly into your coding workspace or attach slots as MCP resources.',
+    steps: [
+      {
+        title: 'Open mcp_config.json',
+        body: 'Open your Antigravity MCP Servers settings (or edit ~/.gemini/antigravity/mcp_config.json directly).'
+      },
+      {
+        title: 'Add the switchconvo Entry',
+        body: 'Merge the "switchconvo" block on the right into your "mcpServers" object and save the file.'
+      },
+      {
+        title: 'Reload MCP & Sign In',
+        body: 'Click Refresh / Reload MCP servers in Antigravity. A browser window opens automatically—sign in with Google or GitHub.'
+      },
+      {
+        title: 'Continue or Attach as Resource',
+        body: 'Ask the agent "switchconvo continue", or attach switchconvo://slots/<name> directly as a native MCP resource.'
+      }
+    ],
+    snippets: [
+      {
+        title: 'mcp_config.json (Streamable HTTP)',
+        language: 'json',
+        code: `{
+  "mcpServers": {
+    "switchconvo": {
+      "serverUrl": "${ENDPOINT_URL}"
+    }
+  }
+}`
+      }
+    ],
+    stdioFallback: {
+      title: 'Alternative: Stdio Bridge (if needed)',
+      language: 'json',
+      code: `{
+  "mcpServers": {
+    "switchconvo": {
+      "command": "npx",
+      "args": ["-y", "mcp-remote", "${ENDPOINT_URL}"]
+    }
+  }
+}`
+    },
+    verifyPrompt: 'switchconvo continue',
+    verifyExpect:
+      'Antigravity fetches your latest grabbed conversation, including pinned files and architectural decisions.',
+    tip: 'Use "switchconvo grab <feature-name>" before stepping away from your IDE so you can continue reviewing on mobile or web chat.'
+  },
+  {
+    id: 'cursor',
+    name: 'Cursor',
+    brand: 'Cursor',
+    category: 'IDE',
+    platforms: 'IDE · Global or Project',
+    time: '~2 min',
+    auth: 'OAuth 2.1 Auto',
+    locationLabel: 'Config file',
+    locationValue: '~/.cursor/mcp.json',
+    locationCopyable: true,
+    summary:
+      'Add SwitchConvo globally in ~/.cursor/mcp.json (all projects) or per-repo in .cursor/mcp.json for instant conversation handoff.',
+    steps: [
+      {
+        title: 'Open Cursor MCP Config',
+        body: 'Go to Cursor Settings → Tools & Integrations → MCP Servers → New MCP Server, or open ~/.cursor/mcp.json directly.'
+      },
+      {
+        title: 'Paste the Server Config',
+        body: 'Add the "switchconvo" JSON block on the right inside "mcpServers" and save.'
+      },
+      {
+        title: 'Authorize via OAuth 2.1',
+        body: 'Click Connect / Authenticate next to switchconvo in Cursor Settings and sign in with your Google or GitHub account.'
+      },
+      {
+        title: 'Start Using in Agent Chat',
+        body: 'Type "switchconvo continue" in Cursor Agent chat to pull in your active design or debugging thread.'
+      }
+    ],
+    snippets: [
+      {
+        title: '~/.cursor/mcp.json (or .cursor/mcp.json)',
+        language: 'json',
+        code: `{
   "mcpServers": {
     "switchconvo": {
       "url": "${ENDPOINT_URL}"
     }
   }
-}`,
-    tip: 'If your IDE only supports stdio MCP servers, you can bridge it with: npx -y mcp-remote ' + ENDPOINT_URL
-  },
-  {
-    id: 'cli',
-    label: 'CLI Tools',
-    icon: Terminal,
-    badge: 'Claude Code · OpenCode',
-    summary:
-      'Connect terminal coding agents in one command with OAuth 2.1, or use a 90-day Personal Access Token for headless environments.',
-    steps: [
-      {
-        title: 'Claude Code (One Command)',
-        body: 'Run the claude mcp add command on the right, then type /mcp inside Claude Code to authorize in your browser.'
-      },
-      {
-        title: 'OpenCode (opencode.json)',
-        body: 'Add the "remote" MCP block to opencode.json and restart OpenCode to trigger OAuth sign-in.'
-      },
-      {
-        title: 'Headless / SSH Terminals (Optional)',
-        body: 'If your terminal cannot open a browser, mint a 90-day Bearer token via POST /oauth/personal-token.'
+}`
       }
     ],
-    snippetTitle: 'Claude Code CLI & OpenCode Config',
-    snippetLang: 'bash',
-    snippet: `# Claude Code CLI
-claude mcp add --transport http switchconvo ${ENDPOINT_URL}
-
-# OpenCode (opencode.json)
-{
+    stdioFallback: {
+      title: 'Alternative: Stdio Bridge via mcp-remote',
+      language: 'json',
+      code: `{
+  "mcpServers": {
+    "switchconvo": {
+      "command": "npx",
+      "args": ["-y", "mcp-remote", "${ENDPOINT_URL}"]
+    }
+  }
+}`
+    },
+    verifyPrompt: 'switchconvo list',
+    verifyExpect:
+      'Cursor shows a green dot beside switchconvo in MCP Settings and returns your active conversation slots.',
+    tip: 'Putting the config in ~/.cursor/mcp.json makes SwitchConvo automatically available across every workspace you open.'
+  },
+  {
+    id: 'claude-code',
+    name: 'Claude Code',
+    brand: 'Claude Code',
+    category: 'CLI',
+    platforms: 'Terminal · macOS · Windows · Linux',
+    time: '~30 sec',
+    auth: 'OAuth 2.1 Auto',
+    locationLabel: 'Run in terminal',
+    locationValue: 'claude mcp add --transport http switchconvo ...',
+    locationCopyable: false,
+    summary:
+      'Connect Claude Code in a single terminal command with native Streamable HTTP transport and automatic browser OAuth 2.1.',
+    steps: [
+      {
+        title: 'Register the MCP Server',
+        body: 'Copy and run the one-line claude mcp add command on the right in your terminal (add --scope user to enable across all repos).'
+      },
+      {
+        title: 'Authenticate Inside Claude Code',
+        body: 'Launch claude, type /mcp, select switchconvo, and press Enter to open Google or GitHub OAuth sign-in in your browser.'
+      },
+      {
+        title: 'Grab or Continue From Terminal',
+        body: 'Type "switchconvo grab" before switching to an IDE or web chat, or "switchconvo continue" to pick up an earlier thread.'
+      }
+    ],
+    snippets: [
+      {
+        title: '1. Add SwitchConvo (One Command)',
+        language: 'bash',
+        code: `claude mcp add --transport http --scope user switchconvo ${ENDPOINT_URL}`
+      },
+      {
+        title: '2. Verify Connected Servers',
+        language: 'bash',
+        code: `claude mcp list`
+      }
+    ],
+    verifyPrompt: '/mcp',
+    verifyExpect:
+      'switchconvo appears as Connected in /mcp, and "switchconvo list" returns your encrypted vault slots.',
+    tip: 'Using --scope user registers SwitchConvo once for all repositories instead of only the current folder.'
+  },
+  {
+    id: 'opencode',
+    name: 'OpenCode',
+    brand: 'OpenCode',
+    category: 'CLI',
+    platforms: 'Terminal · opencode.json',
+    time: '~1 min',
+    auth: 'OAuth 2.1 Auto',
+    locationLabel: 'Config file',
+    locationValue: 'opencode.json (project or ~/.config/opencode/opencode.json)',
+    locationCopyable: false,
+    summary:
+      'Configure SwitchConvo as a remote MCP server in OpenCode to move coding sessions smoothly between terminal agents and IDEs.',
+    steps: [
+      {
+        title: 'Open opencode.json',
+        body: 'Open opencode.json in your project root (or ~/.config/opencode/opencode.json for global access).'
+      },
+      {
+        title: 'Add the Remote MCP Block',
+        body: 'Paste the "mcp.switchconvo" JSON configuration from the right panel and save.'
+      },
+      {
+        title: 'Restart & Authorize',
+        body: 'Start OpenCode and complete the OAuth 2.1 browser prompt using the same Google or GitHub email you use elsewhere.'
+      },
+      {
+        title: 'Headless / SSH? Use a 90-Day Token',
+        body: 'If running on a remote machine without a browser, add an Authorization: Bearer header using a 90-day Personal Access Token (see Auth Flow below).'
+      }
+    ],
+    snippets: [
+      {
+        title: 'opencode.json',
+        language: 'json',
+        code: `{
   "mcp": {
     "switchconvo": {
       "type": "remote",
@@ -120,52 +362,79 @@ claude mcp add --transport http switchconvo ${ENDPOINT_URL}
       "enabled": true
     }
   }
-}`,
-    tip: 'Need non-interactive CLI auth? See the "90-Day Personal Token" tab in the Authentication Flow section right below.'
+}`
+      }
+    ],
+    verifyPrompt: 'switchconvo list',
+    verifyExpect:
+      'OpenCode connects over Streamable HTTP and displays your available encrypted slots.',
+    tip: 'Need non-interactive SSH auth? Scroll to the "90-Day Personal Token" tab in the Authentication Flow section right below.'
   },
   {
     id: 'selfhost',
-    label: 'Self-Host',
-    icon: Cloud,
-    badge: 'Cloud Run · Docker · Node',
+    name: 'Self-Host',
+    brand: null,
+    category: 'Cloud Run',
+    platforms: 'Google Cloud Run · Docker · Node 18+',
+    time: '~5 min',
+    auth: 'Your Own Secrets',
+    locationLabel: 'Health check',
+    locationValue: `${BASE_URL}/api/health`,
+    locationCopyable: true,
     summary:
-      'Run your own private SwitchConvo MCP server on Google Cloud Run with Upstash Redis and Google or GitHub OAuth 2.0 SSO.',
+      'Deploy your own zero-dependency SwitchConvo MCP server on Google Cloud Run with Upstash Redis and Google/GitHub OAuth 2.0 SSO.',
     steps: [
       {
-        title: 'Set Your Master Secret',
-        body: 'Generate a 64-character hex string for SWITCHCONVO_AUTH_SECRET to sign OAuth tokens and derive AES-256-GCM keys.'
+        title: 'Generate Master Secret',
+        body: 'Create a 64-character hex string for SWITCHCONVO_AUTH_SECRET. It signs OAuth tokens and derives per-user AES-256-GCM encryption keys.'
       },
       {
         title: 'Connect Upstash Redis',
-        body: 'Add UPSTASH_REDIS_REST_URL and UPSTASH_REDIS_REST_TOKEN so encrypted slots persist across instances.'
+        body: 'Set UPSTASH_REDIS_REST_URL and UPSTASH_REDIS_REST_TOKEN so encrypted conversation slots persist across stateless instances.'
       },
       {
-        title: 'Configure Google or GitHub SSO',
-        body: 'Set GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET (or GITHUB_CLIENT_ID and GITHUB_CLIENT_SECRET) with the callback URLs on the right.'
+        title: 'Configure Google / GitHub SSO',
+        body: 'Add GOOGLE_CLIENT_ID & GOOGLE_CLIENT_SECRET (or GITHUB_CLIENT_ID & GITHUB_CLIENT_SECRET) and register the callback URLs shown on the right.'
       },
       {
-        title: 'Deploy & Check /api/health',
-        body: 'Deploy with gcloud run deploy --source . and visit /api/health to verify encryption and Redis storage.'
+        title: 'Deploy & Verify /api/health',
+        body: 'Deploy from source with gcloud run deploy and curl /api/health to confirm status: "healthy", backend: "redis", and encryptedAtRest: true.'
       }
     ],
-    snippetTitle: 'Deploy to Google Cloud Run & Verify',
-    snippetLang: 'bash',
-    snippet: `# 1. Deploy from source
-gcloud run deploy switchconvo --source . --region us-central1 --allow-unauthenticated
-
-# 2. OAuth Callback URLs (if using Google/GitHub SSO)
-${BASE_URL}/oauth/callback/google
-${BASE_URL}/oauth/callback/github
-
-# 3. Verify health
-curl ${BASE_URL}/api/health`,
-    tip: 'Set SWITCHCONVO_ALLOWED_EMAILS=you@domain.com to restrict your self-hosted server exclusively to your own email.'
+    snippets: [
+      {
+        title: '1. Deploy to Google Cloud Run',
+        language: 'bash',
+        code: `gcloud run deploy switchconvo \\
+  --source . \\
+  --region us-central1 \\
+  --allow-unauthenticated`
+      },
+      {
+        title: '2. OAuth Callback URLs (Google & GitHub)',
+        language: 'text',
+        code: `https://YOUR-DOMAIN/oauth/callback/google
+https://YOUR-DOMAIN/oauth/callback/github`
+      },
+      {
+        title: '3. Verify Deployment Health',
+        language: 'bash',
+        code: `curl https://YOUR-DOMAIN/api/health`
+      }
+    ],
+    verifyPrompt: 'curl https://YOUR-DOMAIN/api/health',
+    verifyExpect:
+      'Returns JSON with "ok": true, "status": "healthy", "encryptedAtRest": true, and "backend": "redis".',
+    tip: 'Set SWITCHCONVO_ALLOWED_EMAILS=you@domain.com to lock your self-hosted server exclusively to your own verified email.'
   }
 ];
 
 export default function InstallationGuide({ health }) {
-  const [selectedId, setSelectedId] = useState('chats-web');
-  const active = INSTALL_SURFACES.find((p) => p.id === selectedId) || INSTALL_SURFACES[0];
+  const [selectedId, setSelectedId] = useState('claude');
+  const [checkedSteps, setCheckedSteps] = useState({});
+  const [showStdio, setShowStdio] = useState(false);
+
+  const active = CLIENTS.find((c) => c.id === selectedId) || CLIENTS[0];
 
   const storageBackend = health?.storage?.backend || 'redis';
   const encryptedAtRest = health?.storage?.encryptedAtRest ?? true;
@@ -175,28 +444,45 @@ export default function InstallationGuide({ health }) {
       ? 'OAuth 2.1 + PIN'
       : 'OAuth 2.1 + PKCE';
 
+  const toggleStep = (clientId, stepIdx) => {
+    const key = `${clientId}:${stepIdx}`;
+    setCheckedSteps((prev) => ({ ...prev, [key]: !prev[key] }));
+  };
+
+  const completedCount = active.steps.filter(
+    (_, idx) => checkedSteps[`${active.id}:${idx}`]
+  ).length;
+
+  const handleSelectClient = (id) => {
+    setSelectedId(id);
+    setShowStdio(false);
+  };
+
   return (
-    <section id="install" className="py-20 sm:py-24 bg-white border-b border-black/[0.08]">
-      <GridContainer className="space-y-10">
+    <section
+      id="install"
+      className="scroll-mt-32 py-16 sm:py-20 bg-white border-b border-black/[0.08]"
+    >
+      <GridContainer className="space-y-8">
         {/* Header + Live Health Capsule */}
         <motion.div
-          initial={{ opacity: 0, y: 14 }}
+          initial={{ opacity: 0, y: 12 }}
           whileInView={{ opacity: 1, y: 0 }}
           viewport={VIEWPORT}
-          transition={{ duration: 0.5, ease: EASE }}
-          className="flex flex-col gap-6 lg:flex-row lg:items-end lg:justify-between"
+          transition={{ duration: 0.45, ease: EASE }}
+          className="flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between"
         >
-          <div className="space-y-3 max-w-2xl">
+          <div className="space-y-2.5 max-w-2xl">
             <span className="inline-flex items-center gap-1.5 rounded-full bg-[#2563EB]/10 px-3 py-1 font-mono text-[11px] font-semibold uppercase tracking-wider text-[#2563EB]">
               <Wrench className="h-3.5 w-3.5" />
-              <span>Installation Guide</span>
+              <span>Step-by-Step Installation</span>
             </span>
             <h2 className="text-3xl sm:text-4xl font-semibold tracking-[-0.03em] text-[#111111]">
-              Connect your tools in a few steps.
+              Choose your tool to get started.
             </h2>
             <p className="text-base text-[#52525B]">
-              Pick where you want to connect SwitchConvo—AI chats, IDEs, CLI tools, or your own
-              self-hosted server.
+              Select any AI chat, IDE, or CLI below for exact file paths, copy-ready configs, and
+              verification steps.
             </p>
           </div>
 
@@ -215,105 +501,251 @@ export default function InstallationGuide({ health }) {
           </div>
         </motion.div>
 
-        {/* Surface Picker Tabs */}
-        <div className="flex flex-wrap gap-1.5 rounded-2xl border border-black/[0.08] bg-[#FAFAF9] p-1.5">
-          {INSTALL_SURFACES.map((surface) => {
-            const Icon = surface.icon;
-            const isSelected = selectedId === surface.id;
+        {/* Visual Per-Client Picker Grid */}
+        <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-2">
+          {CLIENTS.map((client) => {
+            const isSelected = selectedId === client.id;
             return (
               <button
-                key={surface.id}
+                key={client.id}
                 type="button"
-                onClick={() => setSelectedId(surface.id)}
-                className={`relative flex-1 min-w-[140px] inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-xs sm:text-sm font-medium transition-colors ${
-                  isSelected ? 'text-white' : 'text-[#52525B] hover:text-[#111111]'
+                onClick={() => handleSelectClient(client.id)}
+                className={`group relative flex flex-col items-start gap-2 rounded-xl border p-3 text-left transition-all ${
+                  isSelected
+                    ? 'border-[#111111] bg-[#111111] text-white shadow-[0_10px_24px_rgba(17,17,17,0.14)]'
+                    : 'border-black/[0.08] bg-[#FAFAF9] text-[#111111] hover:border-black/[0.22] hover:bg-white'
                 }`}
               >
-                {isSelected && (
-                  <motion.span
-                    layoutId="install-surface-pill"
-                    transition={SPRING}
-                    className="absolute inset-0 rounded-xl bg-[#111111]"
-                  />
-                )}
-                <Icon className="relative z-10 h-4 w-4" />
-                <span className="relative z-10">{surface.label}</span>
+                <div className="flex w-full items-center justify-between gap-1">
+                  <span
+                    className={`flex h-7 w-7 items-center justify-center rounded-lg border ${
+                      isSelected
+                        ? 'border-white/15 bg-white/10'
+                        : 'border-black/[0.07] bg-white'
+                    }`}
+                  >
+                    {client.brand ? (
+                      <BrandIcon name={client.brand} className="h-4 w-4" />
+                    ) : (
+                      <Cloud
+                        className={`h-4 w-4 ${isSelected ? 'text-[#60A5FA]' : 'text-[#2563EB]'}`}
+                      />
+                    )}
+                  </span>
+                  <span
+                    className={`rounded-md px-1.5 py-0.5 font-mono text-[9px] font-medium uppercase tracking-wide ${
+                      isSelected
+                        ? 'bg-white/15 text-white/85'
+                        : 'bg-black/[0.05] text-[#71717A]'
+                    }`}
+                  >
+                    {client.category}
+                  </span>
+                </div>
+                <span className="text-xs font-semibold tracking-[-0.01em] truncate w-full">
+                  {client.name}
+                </span>
               </button>
             );
           })}
         </div>
 
-        {/* Side-by-Side Setup Panel */}
-        <div className="rounded-2xl border border-black/[0.08] bg-[#FAFAF9] p-6 sm:p-8">
+        {/* Active Client Setup Workspace */}
+        <div className="rounded-2xl border border-black/[0.08] bg-[#FAFAF9] p-5 sm:p-8 shadow-[0_2px_10px_rgba(0,0,0,0.02)]">
           <AnimatePresence mode="wait">
             <motion.div
               key={active.id}
               initial={{ opacity: 0, y: 6 }}
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: -6 }}
-              transition={{ duration: 0.2, ease: EASE }}
-              className="space-y-8"
+              transition={{ duration: 0.18, ease: EASE }}
+              className="space-y-6"
             >
-              {/* Title Row */}
-              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-black/[0.08] pb-5">
-                <div className="space-y-1">
-                  <div className="flex flex-wrap items-center gap-2.5">
-                    <h3 className="text-xl font-semibold tracking-[-0.02em] text-[#111111]">
-                      {active.label} Setup
-                    </h3>
-                    <span className="rounded-full bg-[#2563EB]/10 px-2.5 py-0.5 font-mono text-[11px] font-medium text-[#2563EB]">
-                      {active.badge}
-                    </span>
+              {/* Workspace Header */}
+              <div className="flex flex-col gap-4 border-b border-black/[0.08] pb-5 lg:flex-row lg:items-center lg:justify-between">
+                <div className="flex items-start gap-3.5">
+                  <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-black/[0.08] bg-white shadow-sm">
+                    {active.brand ? (
+                      <BrandIcon name={active.brand} className="h-6 w-6" />
+                    ) : (
+                      <Cloud className="h-5 w-5 text-[#2563EB]" />
+                    )}
                   </div>
-                  <p className="text-sm text-[#52525B]">{active.summary}</p>
+                  <div className="space-y-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <h3 className="text-xl font-semibold tracking-[-0.02em] text-[#111111]">
+                        {active.name} Setup
+                      </h3>
+                      <span className="rounded-full bg-[#2563EB]/10 px-2.5 py-0.5 font-mono text-[11px] font-medium text-[#2563EB]">
+                        {active.platforms}
+                      </span>
+                    </div>
+                    <p className="text-sm text-[#52525B] max-w-2xl">{active.summary}</p>
+                  </div>
+                </div>
+
+                {/* Meta Badges */}
+                <div className="flex flex-wrap items-center gap-2 text-xs shrink-0">
+                  <span className="inline-flex items-center gap-1.5 rounded-lg border border-black/[0.08] bg-white px-2.5 py-1.5 text-[#52525B]">
+                    <Clock className="h-3.5 w-3.5 text-[#2563EB]" />
+                    <span>{active.time}</span>
+                  </span>
+                  <span className="inline-flex items-center gap-1.5 rounded-lg border border-black/[0.08] bg-white px-2.5 py-1.5 text-[#52525B]">
+                    <ShieldCheck className="h-3.5 w-3.5 text-[#059669]" />
+                    <span>{active.auth}</span>
+                  </span>
+                  <span
+                    className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 font-mono text-[11px] font-medium ${
+                      completedCount === active.steps.length
+                        ? 'border-[#059669]/30 bg-[#059669]/10 text-[#059669]'
+                        : 'border-black/[0.08] bg-white text-[#52525B]'
+                    }`}
+                  >
+                    <CheckCircle2 className="h-3.5 w-3.5" />
+                    <span>
+                      {completedCount}/{active.steps.length} done
+                    </span>
+                  </span>
                 </div>
               </div>
 
-              {/* 2-Column Split: Steps (Left) + Snippet & Tip (Right) */}
+              {/* Exact Path / Settings Location Bar */}
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-black/[0.08] bg-white px-4 py-2.5 text-xs">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  {active.locationCopyable ? (
+                    <FolderOpen className="h-4 w-4 text-[#2563EB] shrink-0" />
+                  ) : (
+                    <Navigation className="h-4 w-4 text-[#2563EB] shrink-0" />
+                  )}
+                  <span className="text-[#71717A] shrink-0">{active.locationLabel}:</span>
+                  <code className="truncate font-mono font-medium text-[#111111]">
+                    {active.locationValue}
+                  </code>
+                </div>
+                {active.locationCopyable && (
+                  <CopyButton
+                    text={active.locationValue}
+                    label="Copy path"
+                    copiedLabel="Copied"
+                    className="py-1 px-2.5 text-[11px] shrink-0"
+                  />
+                )}
+              </div>
+
+              {/* 2-Column Split: Interactive Checklist (Left) + Snippets & Verification (Right) */}
               <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-                {/* Steps */}
-                <div className="lg:col-span-6 space-y-3">
-                  {active.steps.map((step, index) => (
-                    <div
-                      key={step.title}
-                      className="rounded-xl border border-black/[0.08] bg-white p-4 flex items-start gap-3.5"
-                    >
-                      <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-[#111111] font-mono text-xs font-semibold text-white mt-0.5">
-                        {index + 1}
-                      </span>
-                      <div>
-                        <h4 className="text-sm font-semibold text-[#111111]">{step.title}</h4>
-                        <p className="mt-1 text-xs leading-relaxed text-[#52525B]">{step.body}</p>
-                      </div>
-                    </div>
-                  ))}
+                {/* Left: Interactive Step Checklist */}
+                <div className="lg:col-span-6 space-y-2.5">
+                  <div className="flex items-center justify-between px-1 text-[11px] text-[#71717A]">
+                    <span className="font-mono uppercase tracking-wider font-semibold">
+                      Follow these steps
+                    </span>
+                    <span>Click any step to mark complete</span>
+                  </div>
+
+                  {active.steps.map((step, index) => {
+                    const isDone = Boolean(checkedSteps[`${active.id}:${index}`]);
+                    return (
+                      <button
+                        key={step.title}
+                        type="button"
+                        onClick={() => toggleStep(active.id, index)}
+                        className={`w-full text-left rounded-xl border p-4 flex items-start gap-3.5 transition-all ${
+                          isDone
+                            ? 'border-[#059669]/30 bg-[#ECFDF5]/60'
+                            : 'border-black/[0.08] bg-white hover:border-black/[0.18]'
+                        }`}
+                      >
+                        <span
+                          className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-lg font-mono text-xs font-semibold mt-0.5 transition-colors ${
+                            isDone
+                              ? 'bg-[#059669] text-white'
+                              : 'bg-[#111111] text-white'
+                          }`}
+                        >
+                          {isDone ? <Check className="h-3.5 w-3.5" /> : index + 1}
+                        </span>
+                        <div className="min-w-0">
+                          <h4
+                            className={`text-sm font-semibold transition-colors ${
+                              isDone ? 'text-[#065F46] line-through decoration-[#059669]/50' : 'text-[#111111]'
+                            }`}
+                          >
+                            {step.title}
+                          </h4>
+                          <p className="mt-1 text-xs leading-relaxed text-[#52525B]">{step.body}</p>
+                        </div>
+                      </button>
+                    );
+                  })}
                 </div>
 
-                {/* Config + Tip */}
+                {/* Right: Single-Purpose Code Blocks + Verify Box + Tip */}
                 <div className="lg:col-span-6 space-y-4">
-                  <CodeBlock
-                    title={active.snippetTitle}
-                    language={active.snippetLang}
-                    code={active.snippet}
-                  />
+                  <div className="space-y-3">
+                    {active.snippets.map((snip) => (
+                      <CodeBlock
+                        key={snip.title}
+                        title={snip.title}
+                        language={snip.language}
+                        code={snip.code}
+                      />
+                    ))}
+                  </div>
 
+                  {/* Optional Stdio Bridge Toggle for IDEs */}
+                  {active.stdioFallback && (
+                    <div className="space-y-2.5">
+                      <button
+                        type="button"
+                        onClick={() => setShowStdio((v) => !v)}
+                        className="inline-flex items-center gap-1.5 text-xs font-medium text-[#2563EB] hover:text-[#1D4ED8] transition-colors"
+                      >
+                        <Terminal className="h-3.5 w-3.5" />
+                        <span>
+                          {showStdio
+                            ? 'Hide stdio mcp-remote fallback'
+                            : 'Older client that only supports stdio? Show mcp-remote config'}
+                        </span>
+                      </button>
+
+                      {showStdio && (
+                        <CodeBlock
+                          title={active.stdioFallback.title}
+                          language={active.stdioFallback.language}
+                          code={active.stdioFallback.code}
+                        />
+                      )}
+                    </div>
+                  )}
+
+                  {/* Verify It Works Box */}
+                  <div className="rounded-xl border border-[#059669]/25 bg-[#ECFDF5]/60 p-4 space-y-2.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="inline-flex items-center gap-1.5 font-mono text-[11px] font-semibold uppercase tracking-wider text-[#059669]">
+                        <Sparkles className="h-3.5 w-3.5" />
+                        <span>Verify It Works</span>
+                      </span>
+                      <CopyButton
+                        text={active.verifyPrompt}
+                        label="Copy test"
+                        copiedLabel="Copied"
+                        className="py-1 px-2.5 text-[11px]"
+                      />
+                    </div>
+                    <div className="rounded-lg border border-[#059669]/20 bg-white px-3 py-2 font-mono text-xs font-semibold text-[#111111]">
+                      {active.verifyPrompt}
+                    </div>
+                    <p className="text-xs leading-relaxed text-[#065F46]">{active.verifyExpect}</p>
+                  </div>
+
+                  {/* Tip Callout */}
                   <div className="flex items-start gap-3 rounded-xl border border-[#2563EB]/20 bg-[#EFF6FF]/70 px-4 py-3.5 text-xs text-[#1E3A8A]">
                     <Info className="mt-0.5 h-4 w-4 shrink-0 text-[#2563EB]" />
                     <p className="leading-relaxed">
-                      <strong className="font-semibold">Tip: </strong>
+                      <strong className="font-semibold">Pro Tip: </strong>
                       {active.tip}
                     </p>
-                  </div>
-
-                  <div className="flex flex-wrap items-center gap-x-4 gap-y-2 pt-1 text-xs text-[#52525B]">
-                    <span className="inline-flex items-center gap-1.5">
-                      <CheckCircle2 className="h-3.5 w-3.5 text-[#059669]" />
-                      No browser extensions
-                    </span>
-                    <span className="inline-flex items-center gap-1.5">
-                      <CheckCircle2 className="h-3.5 w-3.5 text-[#059669]" />
-                      Auto OAuth 2.1 discovery
-                    </span>
                   </div>
                 </div>
               </div>
