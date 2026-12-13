@@ -216,7 +216,7 @@ export default function DocumentationHub() {
                 >
                   <div>
                     <h3 className="text-xl font-semibold tracking-[-0.02em] text-[#111111]">
-                      MCP Tools Reference (5 Tools)
+                      MCP Tools Reference ({MCP_TOOLS.length} Tools)
                     </h3>
                     <p className="mt-1.5 text-sm text-[#52525B]">
                       Select any tool below to inspect its natural trigger, input schema, and

@@ -11,7 +11,7 @@ A **production-grade Remote Streamable HTTP MCP server** (`v2.1.0`, zero externa
 
 ## Production Architecture & Features
 
-* **Streamable HTTP MCP (`2025-06-18`)**: `/mcp` supporting JSON-RPC 2.0 `POST`, batch requests, `Mcp-Session-Id`, SSE `GET`, and `DELETE` session termination.
+* **Streamable HTTP MCP (`2025-06-18`)**: `/mcp` supporting JSON-RPC 2.0 `POST`, smart parallel/sequential batch requests, `Mcp-Session-Id`, `405` on `GET` (stateless POST spec), and `DELETE` session termination.
 * **Full OAuth 2.1 + Social SSO**:
   * **Discovery**: `/.well-known/oauth-protected-resource` (RFC 9728), `/.well-known/oauth-authorization-server` (RFC 8414), and `/.well-known/openid-configuration`
   * **Stateless Dynamic Client Registration**: `/oauth/register` (RFC 7591) with HMAC-signed `client_id` and strict `redirect_uri` open-redirect protection
@@ -19,8 +19,12 @@ A **production-grade Remote Streamable HTTP MCP server** (`v2.1.0`, zero externa
   * **Upstream Google & GitHub OAuth 2.0 SSO**: `/oauth/login/google`, `/oauth/login/github` — automatically isolates each authenticated user into an encrypted per-email vault (`acct_<sha256>`)
   * **Personal Access Tokens**: `POST /oauth/personal-token` for CLI / IDE MCP configs (`mcp_config.json`)
 * **Encrypted Serverless Persistence**:
-  * **AES-256-GCM encryption at rest** with per-user HKDF-SHA256 derived keys (`server/store.js`)
-  * Native **Upstash Redis / Vercel KV** REST backend (`RedisSlotStore`) with atomic replay/revocation guards + local JSON fallback (`SlotStore`)
+  * **Deflate + AES-256-GCM encryption at rest** with per-user HKDF-SHA256 derived keys (`server/store.js`)
+  * Native **Upstash Redis / Vercel KV** REST backend (`RedisSlotStore`) with atomic replay/revocation guards + bounded in-memory fallback (`SlotStore`)
+* **Secret Redaction Firewall**:
+  * Automatically scrubs detected API keys, JWTs, Bearer tokens, and private keys (`redact_secrets: true` by default) and strips `.env*`/`*.pem`/`*.key` while preserving `.env.example`
+* **Web Showcase & Interactive Guides**:
+  * Landing overview (`/`), dedicated **With vs Without SwitchConvo** interactive comparison page (`/problems`), and full Docs Hub (`/docs`)
 * **MCP Tools, Prompts & Resources**:
   * `grab_conversation` — captures messages, verbatim `artifacts`, `decisions`, `tags`, optional `workspace` context (git repo, touched files, task plan, diagnostics, Mode B patch), automatic secret redaction, and `mode: "append"` for multi-hop (`Claude → Gemini → Claude`) revision lineage
   * `continue_conversation` — retrieves a slot or `share:<code>` and builds a strictly isolated continuation prompt + Safe Resume Protocol for IDEs/CLIs
@@ -72,6 +76,7 @@ A **production-grade Remote Streamable HTTP MCP server** (`v2.1.0`, zero externa
 For complete architecture and deployment details:
 * [Full Engineering Documentation](docs/DOCUMENTATION.md)
 * [Cloud Run & OAuth Setup Guide](docs/INSTALLATION.md)
+* [Tanglish Architecture Walkthrough](docs/HOW_IT_WORKS_TANGLISH.md)
 
 ---
 
@@ -79,8 +84,8 @@ For complete architecture and deployment details:
 
 ```powershell
 npm install
-npm test
-npm run build
-npm start        # Serves MCP server + built macOS Sequoia landing page on http://localhost:3847
+npm test         # Runs all 39 automated MCP, OAuth, patch, share & firewall tests
+npm run build    # Builds Landing (/), Why SwitchConvo (/problems), and Docs (/docs)
+npm start        # Serves MCP server + built web app on http://localhost:3847
 npm run dev      # Vite HMR frontend dev server on http://localhost:5173 (proxies /mcp, /oauth, /api)
 ```

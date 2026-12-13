@@ -209,7 +209,7 @@ Zero external backend dependencies — pure Node.js (`>= 18`) built-in modules (
 | [server/store.js](../server/store.js) | Dual storage (`SlotStore` in-memory & `RedisSlotStore` Upstash/Vercel KV) with HKDF key caching, deflate + AES-256-GCM encryption at rest for slots, patches & burn-after-read shares, single-GET consume, TTL & quota caps. |
 | [api/index.js](../api/index.js) & [vercel.json](../vercel.json) | Vercel serverless adapter & rewrites for landing page + MCP API. |
 | [Dockerfile](../Dockerfile) | Lightweight `node:20-alpine` container for Google Cloud Run. |
-| `src/` | React + Tailwind + Framer Motion landing page & documentation showcase (`npm run build`). |
+| `src/` | React + Tailwind + Framer Motion web app: Landing (`/`), dedicated **With vs Without SwitchConvo** interactive page (`/problems`), and Docs Hub (`/docs`) (`npm run build`). |
 | `tests/` | 39 automated tests (`auth.test.js`, `handoff-core.test.js`, `mcp-protocol.test.js`, `mcp-full-e2e.test.js`, `project-handoff.test.js`, `priority1`–`priority4-errors.test.js`). |
 
 ---
