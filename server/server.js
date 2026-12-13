@@ -925,7 +925,9 @@ function createRequestHandler(options = {}) {
         pathname === '/' ||
         pathname === '/index.html' ||
         pathname === '/docs' ||
-        pathname === '/docs/'
+        pathname === '/docs/' ||
+        pathname === '/problems' ||
+        pathname === '/problems/'
       ) {
         if (tryServeDistFile(res, 'index.html', true)) return;
         sendHtml(res, 200, renderDashboardHtml(auth.getBaseUrl(req), auth, store));

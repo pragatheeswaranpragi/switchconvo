@@ -51,11 +51,18 @@ function isParallelizableMessage(msg) {
   if (msg.method === 'tools/call') {
     const name = msg.params && msg.params.name;
     if (name === 'list_grabbed_conversations' || name === 'search_conversations') return true;
-    if (
-      name === 'continue_conversation' &&
-      !(msg.params.arguments && (msg.params.arguments.consume === true || msg.params.arguments.share_code || String(msg.params.arguments.slot || '').startsWith('share:')))
-    ) {
-      return true;
+    if (name === 'continue_conversation') {
+      const a = msg.params && msg.params.arguments;
+      const slotStr = String((a && a.slot) || '').trim();
+      const isMutating = Boolean(
+        a &&
+          (a.consume === true ||
+            a.share_code ||
+            a.shareCode ||
+            /^share:/i.test(slotStr) ||
+            /^sc_[a-f0-9]+_[a-f0-9]+$/i.test(slotStr))
+      );
+      if (!isMutating) return true;
     }
   }
   return false;

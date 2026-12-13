@@ -16,6 +16,8 @@
     { "source": "/.well-known/:path*", "destination": "/api/index.js" },
     { "source": "/api/health", "destination": "/api/index.js" },
     { "source": "/docs", "destination": "/index.html" },
-    { "source": "/docs/:path*", "destination": "/index.html" }
+    { "source": "/docs/:path*", "destination": "/index.html" },
+    { "source": "/problems", "destination": "/index.html" },
+    { "source": "/problems/:path*", "destination": "/index.html" }
   ]
 }

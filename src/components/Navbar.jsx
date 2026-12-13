@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { motion } from 'framer-motion';
-import { Check, Copy, Menu, X } from 'lucide-react';
+import { ArrowRight, Check, Copy, Menu, X } from 'lucide-react';
 import GridContainer from './GridContainer';
 import { ENDPOINT_URL } from '../data/switchconvoData';
 
@@ -8,15 +8,23 @@ const SPRING = { type: 'spring', stiffness: 400, damping: 34 };
 
 const PAGE_TABS = [
   { id: 'landing', path: '/', label: 'Overview' },
+  { id: 'problems', path: '/problems', label: 'Why SwitchConvo' },
   { id: 'docs', path: '/docs', label: 'Docs' }
 ];
 
 const SECTION_LINKS = {
   landing: [
     { id: 'how-it-works', label: 'How It Works' },
-    { id: 'token-performance', label: 'Context' },
-    { id: 'architecture', label: 'Setup & Stack' },
-    { id: 'why-this', label: 'What It Solves' }
+    { id: 'commands', label: 'Commands' },
+    { id: 'project-grab', label: 'Project Grab' },
+    { id: 'team-share', label: 'Team Share' },
+    { id: 'architecture', label: 'Architecture' }
+  ],
+  problems: [
+    { id: 'before-after', label: 'With vs Without' },
+    { id: 'story-silos', label: 'Context Silos' },
+    { id: 'story-project', label: 'Project Grab' },
+    { id: 'story-team', label: 'Team Share' }
   ],
   docs: [
     { id: 'install', label: 'Install' },
@@ -30,8 +38,16 @@ export default function Navbar({ currentPage, onNavigate }) {
   const [activeSection, setActiveSection] = useState(null);
   const [copied, setCopied] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [scrolled, setScrolled] = useState(false);
 
   const subLinks = SECTION_LINKS[currentPage] || SECTION_LINKS.landing;
+
+  useEffect(() => {
+    const onScroll = () => setScrolled(window.scrollY > 12);
+    onScroll();
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => window.removeEventListener('scroll', onScroll);
+  }, []);
 
   useEffect(() => {
     setActiveSection(null);
@@ -66,12 +82,18 @@ export default function Navbar({ currentPage, onNavigate }) {
 
   const handleSectionClick = (sectionId) => {
     setMobileOpen(false);
-    const targetPath = currentPage === 'docs' ? '/docs' : '/';
+    const targetPath = currentPage === 'docs' ? '/docs' : currentPage === 'problems' ? '/problems' : '/';
     onNavigate(targetPath, sectionId);
   };
 
   return (
-    <header className="sticky top-0 z-50 border-b border-black/[0.08] bg-[#FAFAF9]/90 backdrop-blur-md">
+    <header
+      className={`sticky top-0 z-50 border-b transition-all duration-200 ${
+        scrolled
+          ? 'border-black/[0.09] bg-white/85 backdrop-blur-xl shadow-[0_4px_24px_rgba(15,23,42,0.04)]'
+          : 'border-black/[0.06] bg-[#FAFAF9]/80 backdrop-blur-md'
+      }`}
+    >
       <GridContainer>
         <nav className="flex h-16 items-center justify-between gap-4">
           {/* Brand */}
@@ -99,8 +121,8 @@ export default function Navbar({ currentPage, onNavigate }) {
           </button>
 
           {/* Center Navigation */}
-          <div className="hidden md:flex items-center gap-7">
-            <div className="flex items-center gap-1 rounded-full border border-black/[0.08] bg-white p-1">
+          <div className="hidden md:flex items-center gap-5 min-w-0">
+            <div className="flex items-center gap-1 rounded-full border border-black/[0.08] bg-white p-1 shrink-0">
               {PAGE_TABS.map((tab) => {
                 const isActive = currentPage === tab.id;
                 return (
@@ -112,7 +134,7 @@ export default function Navbar({ currentPage, onNavigate }) {
                       e.preventDefault();
                       onNavigate(tab.path);
                     }}
-                    className={`relative rounded-full px-3.5 py-1 text-xs font-medium transition-colors ${
+                    className={`relative whitespace-nowrap shrink-0 rounded-full px-3.5 py-1.5 text-xs font-medium leading-none transition-colors ${
                       isActive ? 'text-white' : 'text-[#52525B] hover:text-[#111111]'
                     }`}
                   >
@@ -123,13 +145,13 @@ export default function Navbar({ currentPage, onNavigate }) {
                         className="absolute inset-0 rounded-full bg-[#111111]"
                       />
                     )}
-                    <span className="relative z-10">{tab.label}</span>
+                    <span className="relative z-10 whitespace-nowrap">{tab.label}</span>
                   </a>
                 );
               })}
             </div>
 
-            <div className="hidden lg:flex items-center gap-6">
+            <div className="hidden xl:flex items-center gap-5">
               {subLinks.map((item) => {
                 const active = activeSection === item.id;
                 return (
@@ -137,7 +159,7 @@ export default function Navbar({ currentPage, onNavigate }) {
                     key={item.id}
                     type="button"
                     onClick={() => handleSectionClick(item.id)}
-                    className={`text-xs font-medium transition-colors ${
+                    className={`whitespace-nowrap shrink-0 text-xs font-medium leading-none transition-colors ${
                       active ? 'text-[#2563EB]' : 'text-[#52525B] hover:text-[#111111]'
                     }`}
                   >
@@ -155,7 +177,7 @@ export default function Navbar({ currentPage, onNavigate }) {
               onClick={handleCopyEndpoint}
               whileTap={{ scale: 0.98 }}
               transition={SPRING}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-black/[0.10] bg-white hover:border-black/[0.2] px-3.5 py-2 text-xs font-medium text-[#111111] transition-colors shadow-[0_1px_2px_rgba(0,0,0,0.03)]"
+              className="inline-flex whitespace-nowrap shrink-0 items-center gap-1.5 rounded-lg border border-black/[0.10] bg-white hover:border-black/[0.22] px-3 py-2 text-xs font-medium leading-none text-[#111111] transition-colors shadow-[0_1px_2px_rgba(0,0,0,0.03)]"
             >
               {copied ? (
                 <>
@@ -165,10 +187,28 @@ export default function Navbar({ currentPage, onNavigate }) {
               ) : (
                 <>
                   <Copy className="h-3.5 w-3.5 text-[#52525B]" />
-                  <span>Copy MCP URL</span>
+                  <span className="hidden sm:inline">Copy MCP URL</span>
+                  <span className="sm:hidden">Copy URL</span>
                 </>
               )}
             </motion.button>
+
+            <motion.a
+              href="/docs#install"
+              onClick={(e) => {
+                if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+                e.preventDefault();
+                setMobileOpen(false);
+                onNavigate('/docs', 'install');
+              }}
+              whileHover={{ y: -0.5 }}
+              whileTap={{ scale: 0.98 }}
+              transition={SPRING}
+              className="hidden sm:inline-flex whitespace-nowrap shrink-0 items-center gap-1.5 rounded-lg bg-[#111111] hover:bg-[#27272A] px-3.5 py-2 text-xs font-medium leading-none text-white transition-colors shadow-[0_1px_2px_rgba(0,0,0,0.08)]"
+            >
+              <span>Connect</span>
+              <ArrowRight className="h-3.5 w-3.5" />
+            </motion.a>
 
             <button
               type="button"
@@ -184,7 +224,7 @@ export default function Navbar({ currentPage, onNavigate }) {
         {/* Mobile Dropdown */}
         {mobileOpen && (
           <div className="border-t border-black/[0.08] py-4 md:hidden space-y-3">
-            <div className="grid grid-cols-2 gap-1.5 rounded-xl bg-black/[0.04] p-1">
+            <div className="grid grid-cols-3 gap-1.5 rounded-xl bg-black/[0.04] p-1">
               {PAGE_TABS.map((tab) => {
                 const isActive = currentPage === tab.id;
                 return (
