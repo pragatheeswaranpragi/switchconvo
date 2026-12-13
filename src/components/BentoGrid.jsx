@@ -446,7 +446,7 @@ export default function BentoGrid() {
                   </div>
                   <div>
                     <h3 className="text-base font-semibold tracking-[-0.02em] text-[#1D1D1F]">
-                      5 Tools · 3 Slash Prompts · Native MCP Resources
+                      7 Tools · 6 Slash Prompts · Native MCP Resources
                     </h3>
                     <p className="text-xs text-[#6E6E73]">{activeCap.preview}</p>
                   </div>
