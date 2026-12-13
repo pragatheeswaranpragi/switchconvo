@@ -42,6 +42,30 @@
   background-size: 28px 28px;
 }
 
+/* International editorial radial ambient glow */
+.hero-ambient {
+  background:
+    radial-gradient(60% 45% at 18% 0%, rgba(37, 99, 235, 0.085) 0%, rgba(37, 99, 235, 0) 70%),
+    radial-gradient(50% 45% at 88% 12%, rgba(5, 150, 105, 0.075) 0%, rgba(5, 150, 105, 0) 70%);
+}
+
+/* Subtle dark card spotlight rim */
+.dark-card-glow {
+  box-shadow:
+    0 32px 72px -12px rgba(15, 23, 42, 0.28),
+    0 4px 16px rgba(15, 23, 42, 0.14),
+    inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+
+@keyframes pulse-beam {
+  0%, 100% { opacity: 0.35; transform: translateY(-2px); }
+  50% { opacity: 1; transform: translateY(2px); }
+}
+
+.animate-beam {
+  animation: pulse-beam 2s ease-in-out infinite;
+}
+
 /* macOS Sequoia Light ambient vibrancy glass surface */
 .sequoia-glass {
   background: rgba(255, 255, 255, 0.72);

@@ -5,10 +5,13 @@ import Footer from './components/Footer';
 import ErrorBoundary from './components/ErrorBoundary';
 import LandingPage from './pages/LandingPage';
 import DocsPage from './pages/DocsPage';
+import ProblemsPage from './pages/ProblemsPage';
 import { BASE_URL } from './data/switchconvoData';
 
 function resolvePageFromPath(pathname) {
-  return pathname.startsWith('/docs') ? 'docs' : 'landing';
+  if (pathname.startsWith('/docs')) return 'docs';
+  if (pathname.startsWith('/problems')) return 'problems';
+  return 'landing';
 }
 
 export default function App() {
@@ -99,6 +102,8 @@ export default function App() {
           >
             {currentPage === 'docs' ? (
               <DocsPage health={health} onNavigate={navigate} />
+            ) : currentPage === 'problems' ? (
+              <ProblemsPage health={health} onNavigate={navigate} />
             ) : (
               <LandingPage health={health} onNavigate={navigate} />
             )}
