@@ -89,6 +89,8 @@ test('Streamable HTTP MCP full lifecycle: initialize -> grab -> append -> search
   assert.deepEqual(toolNames, [
     'grab_conversation',
     'continue_conversation',
+    'share_conversation',
+    'revoke_share',
     'search_conversations',
     'list_grabbed_conversations',
     'drop_conversation'
@@ -214,7 +216,14 @@ test('Streamable HTTP MCP full lifecycle: initialize -> grab -> append -> search
   // 9. prompts/list & prompts/get
   const promptsRes = await rpc(baseUrl, { jsonrpc: '2.0', id: 6, method: 'prompts/list' }, authHeaders);
   const promptsJson = await promptsRes.json();
-  assert.deepEqual(promptsJson.result.prompts.map((p) => p.name), ['grab', 'continue', 'search']);
+  assert.deepEqual(promptsJson.result.prompts.map((p) => p.name), [
+    'grab',
+    'continue',
+    'search',
+    'grab-project',
+    'continue-project',
+    'share'
+  ]);
 
   // 10. drop_conversation & DELETE /mcp
   const dropRes = await rpc(

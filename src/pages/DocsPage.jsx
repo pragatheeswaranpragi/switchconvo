@@ -3,8 +3,10 @@ import { motion } from 'framer-motion';
 import {
   ArrowLeft,
   ArrowRight,
+  BookMarked,
   BookOpen,
   Command,
+  GitBranch,
   HelpCircle,
   Link2,
   ShieldCheck,
@@ -13,9 +15,11 @@ import {
   Wrench
 } from 'lucide-react';
 import GridContainer from '../components/GridContainer';
+import UserManual from '../components/docs/UserManual';
 import InstallationGuide from '../components/InstallationGuide';
 import AuthFlowGuide from '../components/docs/AuthFlowGuide';
 import UserWorkflowGuide from '../components/docs/UserWorkflowGuide';
+import ProjectHandoffGuide from '../components/docs/ProjectHandoffGuide';
 import DocumentationHub from '../components/DocumentationHub';
 import CopyButton from '../components/CopyButton';
 import { ENDPOINT_URL } from '../data/switchconvoData';
@@ -23,11 +27,13 @@ import { ENDPOINT_URL } from '../data/switchconvoData';
 const EASE = [0.22, 1, 0.36, 1];
 
 const QUICK_JUMPS = [
-  { id: 'install', label: '1. Installation', icon: Wrench },
-  { id: 'auth-flow', label: '2. Auth Flow', icon: ShieldCheck },
-  { id: 'workflow-guide', label: '3. Daily Commands', icon: Command },
-  { id: 'troubleshooting', label: '4. Troubleshooting', icon: HelpCircle },
-  { id: 'docs', label: '5. API Reference', icon: BookOpen }
+  { id: 'user-manual', label: '1. User Manual', icon: BookMarked },
+  { id: 'install', label: '2. Installation', icon: Wrench },
+  { id: 'auth-flow', label: '3. Auth Flow', icon: ShieldCheck },
+  { id: 'workflow-guide', label: '4. Daily Commands', icon: Command },
+  { id: 'project-handoff', label: '5. Project & Team Handoff', icon: GitBranch },
+  { id: 'troubleshooting', label: '6. Troubleshooting', icon: HelpCircle },
+  { id: 'docs', label: '7. API Reference', icon: BookOpen }
 ];
 
 const QUICKSTART_STEPS = [
@@ -52,7 +58,7 @@ const QUICKSTART_STEPS = [
 ];
 
 export default function DocsPage({ health, onNavigate }) {
-  const [activeSection, setActiveSection] = useState('install');
+  const [activeSection, setActiveSection] = useState('user-manual');
   const isHealthy = health?.ok !== false;
 
   useEffect(() => {
@@ -226,7 +232,10 @@ export default function DocsPage({ health, onNavigate }) {
         </GridContainer>
       </div>
 
-      {/* 1. Installation Guide */}
+      {/* 1. Plain-English User Manual */}
+      <UserManual />
+
+      {/* 2. Installation Guide */}
       <InstallationGuide health={health} />
 
       {/* 2. Authentication Flow */}
@@ -235,7 +244,10 @@ export default function DocsPage({ health, onNavigate }) {
       {/* 3. Daily Commands, Playbooks & Troubleshooting */}
       <UserWorkflowGuide />
 
-      {/* 4. Technical & API Reference */}
+      {/* 4. IDE & CLI Project Handoff (Mode A, Mode B & Team Share) */}
+      <ProjectHandoffGuide />
+
+      {/* 5. Technical & API Reference */}
       <DocumentationHub />
     </div>
   );

@@ -33,7 +33,7 @@ const SERVER_INFO = Object.freeze({
   version: '2.1.0'
 });
 const SERVER_INSTRUCTIONS =
-  'Commands: call grab_conversation on "switchconvo grab" (or "convo grab this") using ONLY the current chat (recent turns, verbatim artifacts, decisions — no global memory); call continue_conversation on "switchconvo continue" (or "convo continue", never on plain "continue"); call list_grabbed_conversations on "switchconvo list" and search_conversations on "switchconvo search".';
+  'Commands: call grab_conversation on "switchconvo grab" (or "switchconvo grab project" in IDEs/CLIs with git repo, touched_files, task_plan, diagnostics, and optional patch); call continue_conversation on "switchconvo continue" (or "switchconvo continue share:<code>", never on plain "continue"); call share_conversation on "switchconvo share"; call list_grabbed_conversations on "switchconvo list" and search_conversations on "switchconvo search".';
 
 const READ_ONLY_METHODS = new Set([
   'ping',
@@ -51,7 +51,10 @@ function isParallelizableMessage(msg) {
   if (msg.method === 'tools/call') {
     const name = msg.params && msg.params.name;
     if (name === 'list_grabbed_conversations' || name === 'search_conversations') return true;
-    if (name === 'continue_conversation' && !(msg.params.arguments && msg.params.arguments.consume === true)) {
+    if (
+      name === 'continue_conversation' &&
+      !(msg.params.arguments && (msg.params.arguments.consume === true || msg.params.arguments.share_code || String(msg.params.arguments.slot || '').startsWith('share:')))
+    ) {
       return true;
     }
   }
@@ -191,7 +194,9 @@ class McpHandler {
           };
         }
         const toolArgs = params.arguments || {};
-        const result = await executeTool(this.store, userId, toolName, toolArgs);
+        const result = await executeTool(this.store, userId, toolName, toolArgs, {
+          baseUrl: sessionCtx.baseUrl || ''
+        });
         if (!result) {
           return { isNotification, response: jsonRpcError(msg.id, -32601, `Unknown tool: ${toolName}`) };
         }

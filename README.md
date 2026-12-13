@@ -22,11 +22,12 @@ A **production-grade Remote Streamable HTTP MCP server** (`v2.1.0`, zero externa
   * **AES-256-GCM encryption at rest** with per-user HKDF-SHA256 derived keys (`server/store.js`)
   * Native **Upstash Redis / Vercel KV** REST backend (`RedisSlotStore`) with atomic replay/revocation guards + local JSON fallback (`SlotStore`)
 * **MCP Tools, Prompts & Resources**:
-  * `grab_conversation` — captures messages, verbatim `artifacts`, `decisions`, `tags`, and supports `mode: "append"` for multi-hop (`Claude → Gemini → Claude`) revision lineage
-  * `continue_conversation` — retrieves and builds a strictly isolated continuation prompt
-  * `search_conversations` — searches active slots by keyword or `#tag`
-  * `list_grabbed_conversations` & `drop_conversation`
-  * **MCP Prompts**: `/grab`, `/continue`, `/search`
+  * `grab_conversation` — captures messages, verbatim `artifacts`, `decisions`, `tags`, optional `workspace` context (git repo, touched files, task plan, diagnostics, Mode B patch), automatic secret redaction, and `mode: "append"` for multi-hop (`Claude → Gemini → Claude`) revision lineage
+  * `continue_conversation` — retrieves a slot or `share:<code>` and builds a strictly isolated continuation prompt + Safe Resume Protocol for IDEs/CLIs
+  * `share_conversation` & `revoke_share` — creates/revokes encrypted, expiring, burn-after-read share codes (`sc_...`) bundling conversation + optional Mode B workspace patch for teammates
+  * `search_conversations`, `list_grabbed_conversations`, & `drop_conversation`
+  * **Direct Encrypted Patch API (Mode B)**: `POST /api/patches`, `GET/DELETE /api/patches/:patchId` (`?format=raw` for `git apply` piping), and `GET /api/shares/:code/patch` — bypasses LLM token limits for byte-accurate diffs while stripping `.env*`/`*.pem`/`*.key` and redacting secrets
+  * **MCP Prompts**: `/grab`, `/continue`, `/search`, `/grab-project`, `/continue-project`, `/share`
   * **MCP Resources**: `switchconvo://slots/{slot}` (`resources/list`, `resources/templates/list`, `resources/read`)
 
 ---

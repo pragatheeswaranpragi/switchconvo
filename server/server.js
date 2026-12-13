@@ -685,6 +685,181 @@ function createRequestHandler(options = {}) {
       return;
     }
 
+    // Direct Encrypted Patch Upload/Download Endpoints (Mode B: bypasses LLM context window for large diffs)
+    if (pathname === '/api/patches' && req.method === 'POST') {
+      const authResult = await auth.authenticateRequestAsync(req);
+      if (!authResult.ok) {
+        auth.sendUnauthorized(req, res);
+        return;
+      }
+      const contentType = String((req.headers && req.headers['content-type']) || '').toLowerCase();
+      let patchInput;
+      let ttlHours = urlObj.searchParams.get('ttl_hours') || undefined;
+      try {
+        if (contentType.includes('application/json')) {
+          const body = (await readJsonBody(req)) || {};
+          patchInput = body;
+          if (body.ttl_hours !== undefined) ttlHours = body.ttl_hours;
+          else if (body.ttlHours !== undefined) ttlHours = body.ttlHours;
+        } else {
+          const rawDiff = typeof req.body === 'string' ? req.body : await readRawBody(req);
+          patchInput = {
+            diff: rawDiff,
+            branch: urlObj.searchParams.get('branch') || '',
+            baseCommit: urlObj.searchParams.get('base_commit') || '',
+            workspaceName: urlObj.searchParams.get('workspace_name') || ''
+          };
+        }
+      } catch (err) {
+        sendBodyReadError(res, err, 'invalid_patch_body');
+        return;
+      }
+
+      try {
+        const saved = await store.savePatch(authResult.userId, patchInput, { ttlHours });
+        sendJson(
+          res,
+          201,
+          {
+            patch_id: saved.patchId,
+            sha256: saved.sha256,
+            byte_size: saved.byteSize,
+            file_count: saved.fileCount,
+            skipped_sensitive_files: saved.skippedSensitiveFiles,
+            redacted_count: saved.redactedCount,
+            redacted_categories: saved.redactedCategories,
+            expires_at: new Date(saved.expiresAtMs).toISOString()
+          },
+          { 'Cache-Control': 'no-store' }
+        );
+      } catch (err) {
+        if (err && err.name === 'StorageError' && err.code === 'STORAGE_PAYLOAD_TOO_LARGE') {
+          sendJson(res, 413, { error: 'payload_too_large', message: err.message });
+          return;
+        }
+        if (err && err.name === 'StorageError' && err.code === 'STORAGE_EMPTY_PATCH') {
+          sendJson(res, 400, { error: 'empty_patch', message: err.message });
+          return;
+        }
+        throw err;
+      }
+      return;
+    }
+
+    const patchMatch = pathname.match(/^\/api\/patches\/([A-Za-z0-9_-]{6,80})$/);
+    if (patchMatch) {
+      const authResult = await auth.authenticateRequestAsync(req);
+      if (!authResult.ok) {
+        auth.sendUnauthorized(req, res);
+        return;
+      }
+      const patchId = patchMatch[1];
+      if (req.method === 'GET') {
+        const patch = await store.getPatch(authResult.userId, patchId);
+        if (!patch) {
+          sendJson(res, 404, { error: 'patch_not_found', message: 'Patch not found or expired.' });
+          return;
+        }
+        const accept = String((req.headers && req.headers.accept) || '').toLowerCase();
+        const wantRaw =
+          urlObj.searchParams.get('format') === 'raw' ||
+          accept.includes('text/x-diff') ||
+          (accept.includes('text/plain') && !accept.includes('application/json'));
+        if (wantRaw) {
+          res.writeHead(200, {
+            'Content-Type': 'text/x-diff; charset=utf-8',
+            'Cache-Control': 'no-store',
+            'X-Patch-SHA256': patch.sha256 || '',
+            ...BASE_SECURITY_HEADERS
+          });
+          res.end(patch.diff || '');
+          return;
+        }
+        sendJson(
+          res,
+          200,
+          {
+            patch_id: patch.patchId,
+            diff: patch.diff,
+            untracked_files: patch.untrackedFiles || [],
+            base_commit: patch.baseCommit || '',
+            branch: patch.branch || '',
+            workspace_name: patch.workspaceName || '',
+            sha256: patch.sha256,
+            byte_size: patch.byteSize,
+            file_count: patch.fileCount,
+            created_at: patch.createdAt,
+            expires_at: patch.expiresAtMs ? new Date(patch.expiresAtMs).toISOString() : undefined
+          },
+          { 'Cache-Control': 'no-store' }
+        );
+        return;
+      }
+      if (req.method === 'DELETE') {
+        const deleted = await store.deletePatch(authResult.userId, patchId);
+        sendJson(res, deleted ? 200 : 404, { ok: deleted, patch_id: patchId }, { 'Cache-Control': 'no-store' });
+        return;
+      }
+      sendJson(res, 405, { error: 'Method Not Allowed' });
+      return;
+    }
+
+    const sharePatchMatch = pathname.match(/^\/api\/shares\/([^/]+)\/patch$/);
+    if (sharePatchMatch && req.method === 'GET') {
+      const authResult = await auth.authenticateRequestAsync(req);
+      if (!authResult.ok) {
+        auth.sendUnauthorized(req, res);
+        return;
+      }
+      let shareCode;
+      try {
+        shareCode = decodeURIComponent(sharePatchMatch[1]);
+      } catch (_err) {
+        sendJson(res, 400, { error: 'invalid_share_code' });
+        return;
+      }
+      const consumed = await store.consumeShare(shareCode, { readType: 'patch' });
+      if (!consumed || !consumed.patch) {
+        sendJson(res, 404, { error: 'share_patch_not_found', message: 'Shared patch not found, expired, or already consumed.' });
+        return;
+      }
+      const patch = consumed.patch;
+      const accept = String((req.headers && req.headers.accept) || '').toLowerCase();
+      const wantRaw =
+        urlObj.searchParams.get('format') === 'raw' ||
+        accept.includes('text/x-diff') ||
+        (accept.includes('text/plain') && !accept.includes('application/json'));
+      if (wantRaw) {
+        res.writeHead(200, {
+          'Content-Type': 'text/x-diff; charset=utf-8',
+          'Cache-Control': 'no-store',
+          'X-Patch-SHA256': patch.sha256 || '',
+          ...BASE_SECURITY_HEADERS
+        });
+        res.end(patch.diff || '');
+        return;
+      }
+      sendJson(
+        res,
+        200,
+        {
+          share_id: consumed.shareId,
+          patch_id: patch.patchId,
+          diff: patch.diff,
+          untracked_files: patch.untrackedFiles || [],
+          base_commit: patch.baseCommit || '',
+          branch: patch.branch || '',
+          workspace_name: patch.workspaceName || '',
+          sha256: patch.sha256,
+          byte_size: patch.byteSize,
+          file_count: patch.fileCount,
+          remaining_reads: consumed.remainingReads
+        },
+        { 'Cache-Control': 'no-store' }
+      );
+      return;
+    }
+
     // Streamable HTTP MCP Endpoint: /mcp
     if (pathname === '/mcp') {
       const authResult = await auth.authenticateRequestAsync(req);

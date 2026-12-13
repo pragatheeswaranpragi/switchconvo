@@ -342,6 +342,21 @@ export default function DocumentationHub() {
                         name: '/search',
                         arg: '<query>',
                         desc: 'Runs search_conversations across slots and summarizes matches.'
+                      },
+                      {
+                        name: '/grab-project',
+                        arg: '[slot]',
+                        desc: 'Captures git repo metadata, touched files, task plan, diagnostics, and optional Mode B patch.'
+                      },
+                      {
+                        name: '/continue-project',
+                        arg: '[slot|share:code]',
+                        desc: 'Resumes an IDE/CLI project handoff using the Safe Resume Protocol (Mode A or Mode B).'
+                      },
+                      {
+                        name: '/share',
+                        arg: '[slot]',
+                        desc: 'Generates an encrypted, expiring, burn-after-read share code for teammates.'
                       }
                     ].map((prompt) => (
                       <div

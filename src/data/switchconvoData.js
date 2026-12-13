@@ -170,7 +170,9 @@ export const MCP_TOOLS = [
       { name: 'decisions', type: 'string[]', required: false, desc: 'Concrete engineering or product decisions agreed in this chat.' },
       { name: 'slot', type: 'string', required: false, desc: 'Named slot (defaults to "latest", e.g. "auth-flow").' },
       { name: 'mode', type: '"overwrite" | "append"', required: false, desc: 'Use "append" for multi-hop Claude → Gemini → Claude lineage.' },
-      { name: 'ttl_hours', type: 'number', required: false, desc: 'Auto-expiration TTL from 0.08h (5 min) up to 168h (7 days). Default 24h.' }
+      { name: 'ttl_hours', type: 'number', required: false, desc: 'Auto-expiration TTL from 0.08h (5 min) up to 168h (7 days). Default 24h.' },
+      { name: 'redact_secrets', type: 'boolean', required: false, desc: 'Auto-redact API keys, JWTs, Bearer tokens, and private keys before storage (default true).' },
+      { name: 'workspace', type: 'object', required: false, desc: 'Optional IDE/CLI project context: repo (remote_url, branch, base_commit), touched_files, task_plan, diagnostics, and patch (patch_id or inline_diff).' }
     ],
     example: `{
   "jsonrpc": "2.0",
@@ -202,8 +204,12 @@ export const MCP_TOOLS = [
       'Retrieves a grabbed conversation slot and constructs a strictly isolated continuation prompt with pinned artifacts, decisions, and lineage metadata.',
     params: [
       { name: 'target_ai', type: 'string', required: true, desc: 'Destination AI platform continuing the conversation.' },
-      { name: 'slot', type: 'string', required: false, desc: 'Slot name to resume (defaults to "latest").' },
+      { name: 'slot', type: 'string', required: false, desc: 'Slot name to resume (defaults to "latest"), or "share:<code>" for a teammate share.' },
+      { name: 'share_code', type: 'string', required: false, desc: 'Encrypted teammate share code (sc_...) to resume a shared chat or project.' },
       { name: 'max_turns', type: 'number', required: false, desc: 'Optional cap on recent messages returned (0 returns all).' },
+      { name: 'max_tokens', type: 'number', required: false, desc: 'Optional approximate token budget; trims oldest turns first.' },
+      { name: 'include_artifacts', type: 'boolean', required: false, desc: 'Include pinned artifacts (default true).' },
+      { name: 'include_patch', type: 'boolean', required: false, desc: 'Include Mode B workspace patch metadata/diff & Safe Resume Protocol (default true).' },
       { name: 'consume', type: 'boolean', required: false, desc: 'Deletes the slot immediately after retrieval when true.' }
     ],
     example: `{
@@ -215,8 +221,57 @@ export const MCP_TOOLS = [
     "arguments": {
       "target_ai": "gemini",
       "slot": "auth-flow",
+      "include_patch": true,
       "consume": false
     }
+  }
+}`
+  },
+  {
+    name: 'share_conversation',
+    command: '"switchconvo share <slot>"',
+    badge: 'Encrypted · Share',
+    color: 'blue',
+    description:
+      'Generates an encrypted, expiring, burn-after-read share code (sc_...) bundling the slot and any attached Mode B workspace patch for a teammate or another account.',
+    params: [
+      { name: 'slot', type: 'string', required: false, desc: 'Slot name to share (defaults to "latest").' },
+      { name: 'ttl_minutes', type: 'number', required: false, desc: 'Expiration in minutes (default 60, max 1440).' },
+      { name: 'burn_after_read', type: 'boolean', required: false, desc: 'Destroy share after first use (1 context read + 1 patch read). Default true.' },
+      { name: 'max_reads', type: 'number', required: false, desc: 'Max reads when burn_after_read is false (default 5, max 50).' },
+      { name: 'include_patch', type: 'boolean', required: false, desc: 'Bundle the attached encrypted workspace patch (default true).' }
+    ],
+    example: `{
+  "jsonrpc": "2.0",
+  "id": 5,
+  "method": "tools/call",
+  "params": {
+    "name": "share_conversation",
+    "arguments": {
+      "slot": "auth-flow",
+      "ttl_minutes": 60,
+      "burn_after_read": true
+    }
+  }
+}`
+  },
+  {
+    name: 'revoke_share',
+    command: '"switchconvo revoke <code>"',
+    badge: 'Destructive',
+    color: 'orange',
+    description:
+      'Immediately revokes and permanently deletes an active share code you created.',
+    params: [
+      { name: 'share_code', type: 'string', required: true, desc: 'Share code (sc_...) or share ID to invalidate.' }
+    ],
+    example: `{
+  "jsonrpc": "2.0",
+  "id": 6,
+  "method": "tools/call",
+  "params": {
+    "name": "revoke_share",
+    "arguments": { "share_code": "sc_9f3a12bc4d5e_..." }
   }
 }`
   },
@@ -292,6 +347,9 @@ export const OAUTH_ENDPOINTS = [
   { method: 'POST', path: '/oauth/token', spec: 'OAuth 2.1', desc: 'Authorization code exchange (atomic replay guard) & rotating refresh tokens.' },
   { method: 'POST', path: '/oauth/revoke', spec: 'RFC 7009', desc: 'Cross-instance token revocation persisted in Redis.' },
   { method: 'POST', path: '/oauth/personal-token', spec: 'IDE / CLI', desc: 'Mints 90-day personal Bearer tokens for local IDE/CLI mcp_config.json.' },
+  { method: 'POST', path: '/api/patches', spec: 'Mode B Patch', desc: 'Direct encrypted git diff upload (raw text/x-diff or JSON) bypassing LLM context limits.' },
+  { method: 'GET/DEL', path: '/api/patches/{patchId}', spec: 'Mode B Patch', desc: 'Per-user isolated patch download (?format=raw for git apply piping) or deletion.' },
+  { method: 'GET', path: '/api/shares/{code}/patch', spec: 'Team Share', desc: 'Authenticated download of a shared encrypted patch with burn-after-read tracking.' },
   { method: 'GET', path: '/api/health', spec: 'Diagnostics', desc: 'Live JSON health report covering auth mode, storage backend, encryption, and warnings.' }
 ];
 
@@ -320,7 +378,7 @@ export const ARCHITECTURE_LAYERS = [
     specs: [
       { label: 'Transport', value: 'Streamable HTTP (JSON-RPC 2.0)' },
       { label: 'Streaming', value: 'POST · SSE GET · DELETE' },
-      { label: 'Primitives', value: '5 Tools · 3 Prompts · switchconvo:// Resources' }
+      { label: 'Primitives', value: '7 Tools · 6 Prompts · switchconvo:// Resources' }
     ]
   },
   {
