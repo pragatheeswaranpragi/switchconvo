@@ -31,6 +31,9 @@ export default function Footer({ onNavigate }) {
             <div className="text-[11px] font-mono text-[#71717A]">
               Streamable HTTP · OAuth 2.1
             </div>
+            <div className="text-xs text-[#52525B]">
+              MCP by <span className="font-medium text-[#111111]">Pragatheeswaran Kasinathan</span>
+            </div>
           </div>
 
           {/* Product */}
@@ -162,8 +165,8 @@ export default function Footer({ onNavigate }) {
 
         <div className="mt-10 flex flex-col gap-2 border-t border-black/[0.08] pt-6 text-xs text-[#52525B] sm:flex-row sm:items-center sm:justify-between">
           <div>
-            © {new Date().getFullYear()} SwitchConvo. MCP handoff across IDEs, CLI, web apps, and
-            AI chats.
+            © {new Date().getFullYear()} SwitchConvo · Developed by{' '}
+            <span className="font-medium text-[#111111]">Pragatheeswaran Kasinathan</span>.
           </div>
           <div className="font-mono text-[11px] text-[#71717A] truncate">{ENDPOINT_URL}</div>
         </div>

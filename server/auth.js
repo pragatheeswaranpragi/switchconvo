@@ -1229,10 +1229,10 @@ class AuthManager {
 
           <div class="flow-strip">
             <span>Current tool</span>
-            <span class="cmd-chip">convo grab this</span>
+            <span class="cmd-chip">switchconvo grab</span>
             <span class="flow-arrow">&rarr;</span>
             <span>Next tool</span>
-            <span class="cmd-chip">convo continue</span>
+            <span class="cmd-chip">switchconvo continue</span>
           </div>
 
           <div class="feature-grid">

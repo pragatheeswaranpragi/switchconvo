@@ -86,7 +86,10 @@ export default function AuthFlowGuide() {
   const MethodIcon = activeMethod.icon;
 
   return (
-    <section id="auth-flow" className="py-20 sm:py-24 bg-[#FAFAF9] border-b border-black/[0.08]">
+    <section
+      id="auth-flow"
+      className="scroll-mt-32 py-16 sm:py-20 bg-[#FAFAF9] border-b border-black/[0.08]"
+    >
       <GridContainer className="space-y-12">
         {/* Header */}
         <motion.div

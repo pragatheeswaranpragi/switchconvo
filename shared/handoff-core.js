@@ -23,6 +23,171 @@
   const MAX_MESSAGE_CHARS = 32000;
   const MAX_ARTIFACTS_PER_SLOT = 25;
   const MAX_ARTIFACT_CHARS = 64000;
+  const MAX_INLINE_DIFF_CHARS = 128000;
+  const MAX_UNTRACKED_FILES = 20;
+  const MAX_UNTRACKED_FILE_CHARS = 32000;
+  const MAX_TOUCHED_FILES = 100;
+
+  const SENSITIVE_PATH_PATTERNS = [
+    /(^|\/)\.env(\.[^/]+)?$/i,
+    /\.(pem|key|p12|pfx|jks|keystore)$/i,
+    /(^|\/)(id_rsa|id_ed25519|id_ecdsa|id_dsa)(\.pub)?$/i,
+    /(^|\/)(credentials\.json|service[-_]?account[^/]*\.json|\.npmrc|\.pypirc|\.netrc)$/i,
+    /(^|\/)\.aws\/credentials$/i,
+    /(^|\/)(node_modules|\.git|dist|build|\.next)\//i
+  ];
+
+  const SAFE_ENV_EXAMPLES = /(^|\/)\.env\.(example|sample|template|defaults?)$/i;
+
+  function normalizeRepoPath(rawPath) {
+    return String(rawPath || '')
+      .replace(/\\/g, '/')
+      .replace(/^\.\/+/, '')
+      .replace(/^\/+/, '')
+      .trim();
+  }
+
+  function isSensitivePath(rawPath) {
+    const p = normalizeRepoPath(rawPath);
+    if (!p) return false;
+    if (SAFE_ENV_EXAMPLES.test(p)) return false;
+    for (let i = 0; i < SENSITIVE_PATH_PATTERNS.length; i++) {
+      if (SENSITIVE_PATH_PATTERNS[i].test(p)) return true;
+    }
+    return false;
+  }
+
+  function stripSensitiveDiffHunks(diffText) {
+    const raw = String(diffText || '').replace(/\r\n/g, '\n');
+    if (!raw.trim()) return { content: '', skippedFiles: [] };
+    if (!/^diff --git /m.test(raw)) {
+      return { content: raw, skippedFiles: [] };
+    }
+    const sections = raw.split(/(?=^diff --git )/m);
+    const kept = [];
+    const skipped = [];
+    for (let i = 0; i < sections.length; i++) {
+      const sec = sections[i];
+      if (!sec) continue;
+      const headerMatch = sec.match(/^diff --git a\/([^\n]+?) b\/([^\n]+)/);
+      if (headerMatch) {
+        const pathA = normalizeRepoPath(headerMatch[1]);
+        const pathB = normalizeRepoPath(headerMatch[2]);
+        if (isSensitivePath(pathA) || isSensitivePath(pathB)) {
+          const flagged = isSensitivePath(pathB) ? pathB : pathA;
+          if (!skipped.includes(flagged)) skipped.push(flagged);
+          continue;
+        }
+      }
+      kept.push(sec);
+    }
+    return {
+      content: kept.join('').trim(),
+      skippedFiles: skipped
+    };
+  }
+
+  const SECRET_PATTERNS = [
+    {
+      category: 'PRIVATE_KEY',
+      regex: /-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z0-9 ]*PRIVATE KEY-----/g
+    },
+    {
+      category: 'ANTHROPIC_KEY',
+      regex: /\bsk-ant-[A-Za-z0-9_-]{20,}\b/g
+    },
+    {
+      category: 'OPENAI_KEY',
+      regex: /\bsk-(?:proj-|svcacct-|admin-)?[A-Za-z0-9_-]{20,}\b/g
+    },
+    {
+      category: 'GITHUB_TOKEN',
+      regex: /\b(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{30,}\b|\bgithub_pat_[A-Za-z0-9_]{30,}\b/g
+    },
+    {
+      category: 'GOOGLE_API_KEY',
+      regex: /\bAIza[0-9A-Za-z_-]{35}\b/g
+    },
+    {
+      category: 'AWS_ACCESS_KEY',
+      regex: /\b(?:AKIA|ASIA)[0-9A-Z]{16}\b/g
+    },
+    {
+      category: 'SLACK_TOKEN',
+      regex: /\bxox[baprs]-[0-9A-Za-z-]{10,}\b/g
+    },
+    {
+      category: 'STRIPE_KEY',
+      regex: /\b(?:sk|rk)_live_[0-9A-Za-z]{20,}\b/g
+    },
+    {
+      category: 'JWT',
+      regex: /\beyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b/g
+    },
+    {
+      category: 'BEARER_TOKEN',
+      regex: /(Authorization\s*:\s*Bearer\s+)([A-Za-z0-9._~+/=-]{20,})/gi,
+      prefixGroup: true
+    }
+  ];
+
+  function createRedactionState() {
+    return {
+      redactedCount: 0,
+      categories: new Set(),
+      valueMap: new Map(),
+      counters: Object.create(null)
+    };
+  }
+
+  function redactSecrets(text, state) {
+    if (typeof text !== 'string' || !text) return text || '';
+    const tracker = state || createRedactionState();
+    let result = text;
+    for (let i = 0; i < SECRET_PATTERNS.length; i++) {
+      const rule = SECRET_PATTERNS[i];
+      rule.regex.lastIndex = 0;
+      if (rule.prefixGroup) {
+        result = result.replace(rule.regex, (_match, prefix, secret) => {
+          const key = `${rule.category}:${secret}`;
+          let placeholder = tracker.valueMap.get(key);
+          if (!placeholder) {
+            tracker.counters[rule.category] = (tracker.counters[rule.category] || 0) + 1;
+            placeholder = `<REDACTED_${rule.category}_${tracker.counters[rule.category]}>`;
+            tracker.valueMap.set(key, placeholder);
+          }
+          tracker.redactedCount += 1;
+          tracker.categories.add(rule.category);
+          return `${prefix}${placeholder}`;
+        });
+      } else {
+        result = result.replace(rule.regex, (match) => {
+          const key = `${rule.category}:${match}`;
+          let placeholder = tracker.valueMap.get(key);
+          if (!placeholder) {
+            tracker.counters[rule.category] = (tracker.counters[rule.category] || 0) + 1;
+            placeholder = `<REDACTED_${rule.category}_${tracker.counters[rule.category]}>`;
+            tracker.valueMap.set(key, placeholder);
+          }
+          tracker.redactedCount += 1;
+          tracker.categories.add(rule.category);
+          return placeholder;
+        });
+      }
+    }
+    return result;
+  }
+
+  function finalizeRedactionReport(state, skippedSensitiveFiles) {
+    const skipped = Array.isArray(skippedSensitiveFiles) ? skippedSensitiveFiles : [];
+    const count = state ? state.redactedCount : 0;
+    const categories = state ? Array.from(state.categories) : [];
+    return {
+      redactedCount: count,
+      categories,
+      skippedSensitiveFiles: skipped
+    };
+  }
 
   function getPlatformMeta(platformId) {
     const raw = String(platformId || '').trim();
@@ -166,25 +331,237 @@
     return normalized.slice(normalized.length - limit);
   }
 
+  function normalizeWorkspace(rawWorkspace, options) {
+    if (!rawWorkspace || typeof rawWorkspace !== 'object' || Array.isArray(rawWorkspace)) {
+      return null;
+    }
+    const opts = options || {};
+    const shouldRedact = opts.redactSecrets !== false;
+    const redactionState = opts.redactionState || createRedactionState();
+    const skippedSensitiveFiles = [];
+    const addSkipped = (p) => {
+      if (p && !skippedSensitiveFiles.includes(p)) skippedSensitiveFiles.push(p);
+    };
+    const maybeRedact = (str) => (shouldRedact ? redactSecrets(str, redactionState) : str);
+
+    const rawRepo = rawWorkspace.repo && typeof rawWorkspace.repo === 'object' ? rawWorkspace.repo : {};
+    const repo = {
+      remoteUrl: cleanText(rawRepo.remoteUrl || rawRepo.remote_url || rawWorkspace.remoteUrl || rawWorkspace.remote_url || '', 300),
+      branch: cleanText(rawRepo.branch || rawWorkspace.branch || '', 120),
+      baseCommit: cleanText(rawRepo.baseCommit || rawRepo.base_commit || rawWorkspace.baseCommit || rawWorkspace.base_commit || '', 64),
+      workspaceName: cleanText(rawRepo.workspaceName || rawRepo.workspace_name || rawWorkspace.workspaceName || rawWorkspace.workspace_name || '', 120),
+      rootPath: cleanText(rawRepo.rootPath || rawRepo.root_path || rawWorkspace.rootPath || rawWorkspace.root_path || '', 300)
+    };
+    const hasRepo = Boolean(repo.remoteUrl || repo.branch || repo.baseCommit || repo.workspaceName || repo.rootPath);
+
+    const rawTouched = Array.isArray(rawWorkspace.touchedFiles || rawWorkspace.touched_files)
+      ? (rawWorkspace.touchedFiles || rawWorkspace.touched_files)
+      : [];
+    const touchedFiles = [];
+    const seenTouched = new Set();
+    for (let i = 0; i < rawTouched.length && touchedFiles.length < MAX_TOUCHED_FILES; i++) {
+      const entry = rawTouched[i];
+      if (!entry) continue;
+      if (typeof entry === 'string') {
+        const p = normalizeRepoPath(entry);
+        if (!p) continue;
+        if (isSensitivePath(p)) {
+          addSkipped(p);
+          continue;
+        }
+        if (seenTouched.has(p)) continue;
+        seenTouched.add(p);
+        touchedFiles.push({ path: p, status: 'modified', summary: '' });
+      } else if (typeof entry === 'object') {
+        const p = normalizeRepoPath(entry.path || entry.file || entry.name || '');
+        if (!p) continue;
+        if (isSensitivePath(p)) {
+          addSkipped(p);
+          continue;
+        }
+        if (seenTouched.has(p)) continue;
+        seenTouched.add(p);
+        touchedFiles.push({
+          path: p,
+          status: cleanText(entry.status || 'modified', 24).toLowerCase(),
+          summary: maybeRedact(cleanText(entry.summary || entry.description || '', 300))
+        });
+      }
+    }
+
+    const rawPlan = rawWorkspace.taskPlan || rawWorkspace.task_plan;
+    const taskPlan =
+      rawPlan && typeof rawPlan === 'object' && !Array.isArray(rawPlan)
+        ? {
+            done: normalizeStringList(rawPlan.done, 25, 300).map(maybeRedact),
+            inProgress: normalizeStringList(rawPlan.inProgress || rawPlan.in_progress, 15, 300).map(maybeRedact),
+            next: normalizeStringList(rawPlan.next, 25, 300).map(maybeRedact),
+            blockers: normalizeStringList(rawPlan.blockers, 15, 300).map(maybeRedact)
+          }
+        : null;
+    const hasPlan = Boolean(
+      taskPlan &&
+        (taskPlan.done.length > 0 ||
+          taskPlan.inProgress.length > 0 ||
+          taskPlan.next.length > 0 ||
+          taskPlan.blockers.length > 0)
+    );
+
+    const rawDiag = rawWorkspace.diagnostics;
+    let diagnostics = null;
+    if (rawDiag && typeof rawDiag === 'object' && !Array.isArray(rawDiag)) {
+      const lastCommand = maybeRedact(cleanText(rawDiag.lastCommand || rawDiag.last_command || '', 500));
+      const exitCode =
+        rawDiag.exitCode !== undefined && rawDiag.exitCode !== null && Number.isFinite(Number(rawDiag.exitCode))
+          ? Number(rawDiag.exitCode)
+          : rawDiag.exit_code !== undefined && rawDiag.exit_code !== null && Number.isFinite(Number(rawDiag.exit_code))
+            ? Number(rawDiag.exit_code)
+            : null;
+      const errorSummary = maybeRedact(cleanText(rawDiag.errorSummary || rawDiag.error_summary || '', 4000));
+      if (lastCommand || exitCode !== null || errorSummary) {
+        diagnostics = { lastCommand, exitCode, errorSummary };
+      }
+    }
+
+    const rawPatch = rawWorkspace.patch;
+    let patch = null;
+    if (rawPatch && typeof rawPatch === 'object' && !Array.isArray(rawPatch)) {
+      const patchId = cleanText(rawPatch.patchId || rawPatch.patch_id || '', 80);
+      const rawInline = rawPatch.inlineDiff || rawPatch.inline_diff || rawPatch.diff || '';
+      const stripped = stripSensitiveDiffHunks(rawInline);
+      for (const sf of stripped.skippedFiles) addSkipped(sf);
+      const inlineDiff = stripped.content
+        ? maybeRedact(cleanText(stripped.content, MAX_INLINE_DIFF_CHARS))
+        : '';
+
+      const rawUntracked = Array.isArray(rawPatch.untrackedFiles || rawPatch.untracked_files)
+        ? (rawPatch.untrackedFiles || rawPatch.untracked_files)
+        : [];
+      const untrackedFiles = [];
+      for (let i = 0; i < rawUntracked.length && untrackedFiles.length < MAX_UNTRACKED_FILES; i++) {
+        const uf = rawUntracked[i];
+        if (!uf || typeof uf !== 'object') continue;
+        const p = normalizeRepoPath(uf.path || uf.name || '');
+        if (!p) continue;
+        if (isSensitivePath(p)) {
+          addSkipped(p);
+          continue;
+        }
+        const content = maybeRedact(cleanText(uf.content || '', MAX_UNTRACKED_FILE_CHARS));
+        if (!content) continue;
+        untrackedFiles.push({ path: p, content });
+      }
+
+      const sha256 = cleanText(rawPatch.sha256 || '', 64);
+      const byteSize = Number.isFinite(Number(rawPatch.byteSize || rawPatch.byte_size))
+        ? Number(rawPatch.byteSize || rawPatch.byte_size)
+        : inlineDiff
+          ? inlineDiff.length
+          : 0;
+      const fileCount = Number.isFinite(Number(rawPatch.fileCount || rawPatch.file_count))
+        ? Number(rawPatch.fileCount || rawPatch.file_count)
+        : touchedFiles.length + untrackedFiles.length;
+
+      if (patchId || inlineDiff || untrackedFiles.length > 0) {
+        patch = {
+          patchId,
+          inlineDiff,
+          untrackedFiles,
+          sha256,
+          byteSize,
+          fileCount
+        };
+      }
+    }
+
+    if (!hasRepo && touchedFiles.length === 0 && !hasPlan && !diagnostics && !patch) {
+      return null;
+    }
+
+    return {
+      repo: hasRepo ? repo : null,
+      touchedFiles,
+      taskPlan: hasPlan ? taskPlan : null,
+      diagnostics,
+      patch,
+      skippedSensitiveFiles
+    };
+  }
+
+  function mergeWorkspace(existingWs, incomingWs) {
+    if (!existingWs && !incomingWs) return null;
+    if (!existingWs) return incomingWs;
+    if (!incomingWs) return existingWs;
+
+    const mergedRepo =
+      existingWs.repo || incomingWs.repo
+        ? {
+            remoteUrl: (incomingWs.repo && incomingWs.repo.remoteUrl) || (existingWs.repo && existingWs.repo.remoteUrl) || '',
+            branch: (incomingWs.repo && incomingWs.repo.branch) || (existingWs.repo && existingWs.repo.branch) || '',
+            baseCommit: (incomingWs.repo && incomingWs.repo.baseCommit) || (existingWs.repo && existingWs.repo.baseCommit) || '',
+            workspaceName: (incomingWs.repo && incomingWs.repo.workspaceName) || (existingWs.repo && existingWs.repo.workspaceName) || '',
+            rootPath: (incomingWs.repo && incomingWs.repo.rootPath) || (existingWs.repo && existingWs.repo.rootPath) || ''
+          }
+        : null;
+
+    const touchedMap = new Map();
+    for (const f of existingWs.touchedFiles || []) touchedMap.set(f.path, f);
+    for (const f of incomingWs.touchedFiles || []) touchedMap.set(f.path, f);
+    const mergedTouched = Array.from(touchedMap.values()).slice(-MAX_TOUCHED_FILES);
+
+    const skippedSet = new Set([
+      ...(existingWs.skippedSensitiveFiles || []),
+      ...(incomingWs.skippedSensitiveFiles || [])
+    ]);
+
+    return {
+      repo: mergedRepo,
+      touchedFiles: mergedTouched,
+      taskPlan: incomingWs.taskPlan || existingWs.taskPlan || null,
+      diagnostics: incomingWs.diagnostics || existingWs.diagnostics || null,
+      patch: incomingWs.patch || existingWs.patch || null,
+      skippedSensitiveFiles: Array.from(skippedSet)
+    };
+  }
+
   function createHandoffPayload(input) {
     const data = input || {};
-    const messages = normalizeMessages(data.messages);
-    const artifacts = normalizeArtifacts(data.artifacts);
-    const decisions = normalizeStringList(data.decisions, 20, 500);
+    const shouldRedact = data.redactSecrets !== false && data.redact_secrets !== false;
+    const redactionState = createRedactionState();
+    const maybeRedact = (str) => (shouldRedact ? redactSecrets(str, redactionState) : str);
+
+    const messages = normalizeMessages(data.messages).map((m) => ({
+      role: m.role,
+      content: maybeRedact(m.content)
+    }));
+    const artifacts = normalizeArtifacts(data.artifacts).map((a) => ({
+      ...a,
+      description: maybeRedact(a.description),
+      content: maybeRedact(a.content)
+    }));
+    const decisions = normalizeStringList(data.decisions, 20, 500).map(maybeRedact);
     const tags = normalizeTags(data.tags);
     const sourceMeta = getPlatformMeta(data.sourcePlatform || data.source_ai);
-    const currentState = cleanText(data.currentState || data.current_state || '', 8000);
-    const openQuestion = cleanText(data.openQuestion || data.open_question || '', 4000);
+    const currentState = maybeRedact(cleanText(data.currentState || data.current_state || '', 8000));
+    const openQuestion = maybeRedact(cleanText(data.openQuestion || data.open_question || '', 4000));
+    const workspace = normalizeWorkspace(data.workspace, {
+      redactSecrets: shouldRedact,
+      redactionState
+    });
+    const security = finalizeRedactionReport(
+      redactionState,
+      workspace ? workspace.skippedSensitiveFiles : []
+    );
     const revision = Number.isInteger(data.revision) && data.revision > 0 ? data.revision : 1;
     const handoffChain = Array.isArray(data.handoffChain) && data.handoffChain.length > 0
       ? data.handoffChain.slice(-10)
       : [sourceMeta.id];
 
-    return {
+    const payload = {
       id: data.id || generateId(),
       slot: sanitizeSlotName(data.slot),
       sourcePlatform: sourceMeta.id,
-      title: cleanText(data.title || '', 200),
+      title: maybeRedact(cleanText(data.title || '', 200)),
       currentState,
       openQuestion,
       decisions,
@@ -197,6 +574,11 @@
       handoffChain,
       grabbedAt: data.grabbedAt || new Date().toISOString()
     };
+    if (workspace) payload.workspace = workspace;
+    if (security.redactedCount > 0 || security.skippedSensitiveFiles.length > 0) {
+      payload.security = security;
+    }
+    return payload;
   }
 
   function estimateTokens(text) {
@@ -269,7 +651,29 @@
         ? prevChain.slice(-10)
         : [...prevChain, next.sourcePlatform].slice(-10);
 
-    return {
+    const mergedWorkspace = mergeWorkspace(existing.workspace, next.workspace);
+    const mergedSecurity =
+      existing.security || next.security
+        ? {
+            redactedCount:
+              ((existing.security && existing.security.redactedCount) || 0) +
+              ((next.security && next.security.redactedCount) || 0),
+            categories: Array.from(
+              new Set([
+                ...((existing.security && existing.security.categories) || []),
+                ...((next.security && next.security.categories) || [])
+              ])
+            ),
+            skippedSensitiveFiles: Array.from(
+              new Set([
+                ...((existing.security && existing.security.skippedSensitiveFiles) || []),
+                ...((next.security && next.security.skippedSensitiveFiles) || [])
+              ])
+            )
+          }
+        : null;
+
+    const merged = {
       id: existing.id || next.id,
       slot: next.slot,
       sourcePlatform: next.sourcePlatform,
@@ -286,6 +690,11 @@
       handoffChain,
       grabbedAt: new Date().toISOString()
     };
+    if (mergedWorkspace) merged.workspace = mergedWorkspace;
+    if (mergedSecurity && (mergedSecurity.redactedCount > 0 || mergedSecurity.skippedSensitiveFiles.length > 0)) {
+      merged.security = mergedSecurity;
+    }
+    return merged;
   }
 
   /**
@@ -297,6 +706,9 @@
     const sourceMeta = getPlatformMeta(payload && payload.sourcePlatform);
     const targetMeta = getPlatformMeta(opts.targetPlatform || (payload && payload.targetPlatform));
     const includeArtifacts = opts.includeArtifacts !== false;
+    const includePatch = opts.includePatch !== false;
+    const baseUrl = String(opts.baseUrl || '').replace(/\/+$/, '');
+    const shareCode = String(opts.shareCode || '').trim();
     const maxTokens = Number(opts.maxTokens);
     const hasTokenBudget = Number.isFinite(maxTokens) && maxTokens > 0;
     const messages = sliceConversation(payload && payload.messages, opts.maxTurns);
@@ -304,8 +716,9 @@
     const decisions = normalizeStringList(payload && payload.decisions, 25, 500);
     const currentState = cleanText(payload && payload.currentState, 8000);
     const openQuestion = cleanText(payload && payload.openQuestion, 4000);
+    const workspace = payload && payload.workspace && typeof payload.workspace === 'object' ? payload.workspace : null;
 
-    if (messages.length === 0 && !currentState && artifacts.length === 0) {
+    if (messages.length === 0 && !currentState && artifacts.length === 0 && !workspace) {
       return '';
     }
 
@@ -353,6 +766,82 @@
         `Key Decisions Established in This Chat:\n` +
           decisions.map((d) => `- ${d}`).join('\n')
       );
+    }
+    if (workspace) {
+      const wsLines = ['--- BEGIN PROJECT WORKSPACE CONTEXT ---'];
+      if (workspace.repo) {
+        const r = workspace.repo;
+        const repoMeta = [
+          r.workspaceName ? `Project: ${r.workspaceName}` : null,
+          r.remoteUrl ? `Remote: ${r.remoteUrl}` : null,
+          r.branch ? `Branch: ${r.branch}` : null,
+          r.baseCommit ? `Base Commit: ${r.baseCommit}` : null,
+          r.rootPath ? `Source Path: ${r.rootPath}` : null
+        ].filter(Boolean);
+        if (repoMeta.length > 0) wsLines.push(repoMeta.join(' | '));
+      }
+      if (workspace.taskPlan) {
+        const tp = workspace.taskPlan;
+        const planParts = [];
+        if (tp.done && tp.done.length) planParts.push(`Done:\n${tp.done.map((x) => `  - [x] ${x}`).join('\n')}`);
+        if (tp.inProgress && tp.inProgress.length) planParts.push(`In Progress:\n${tp.inProgress.map((x) => `  - [~] ${x}`).join('\n')}`);
+        if (tp.next && tp.next.length) planParts.push(`Next:\n${tp.next.map((x) => `  - [ ] ${x}`).join('\n')}`);
+        if (tp.blockers && tp.blockers.length) planParts.push(`Blockers:\n${tp.blockers.map((x) => `  - [!] ${x}`).join('\n')}`);
+        if (planParts.length) wsLines.push(`Task Plan:\n${planParts.join('\n')}`);
+      }
+      if (Array.isArray(workspace.touchedFiles) && workspace.touchedFiles.length > 0) {
+        const fileLines = workspace.touchedFiles.map((f) => {
+          const sum = f.summary ? ` — ${f.summary}` : '';
+          return `- [${f.status || 'modified'}] ${f.path}${sum}`;
+        });
+        wsLines.push(`Touched Files (${workspace.touchedFiles.length}):\n${fileLines.join('\n')}`);
+      }
+      if (workspace.diagnostics) {
+        const d = workspace.diagnostics;
+        const diagLines = [];
+        if (d.lastCommand) diagLines.push(`Command: \`${d.lastCommand}\`${d.exitCode !== null && d.exitCode !== undefined ? ` (exit ${d.exitCode})` : ''}`);
+        if (d.errorSummary) diagLines.push(`Output/Error:\n${d.errorSummary}`);
+        if (diagLines.length) wsLines.push(`Last Diagnostics:\n${diagLines.join('\n')}`);
+      }
+      if (workspace.patch && includePatch) {
+        const p = workspace.patch;
+        const patchMeta = [
+          p.patchId ? `Patch ID: ${p.patchId}` : null,
+          p.fileCount ? `${p.fileCount} file(s)` : null,
+          p.byteSize ? `${p.byteSize} bytes` : null,
+          p.sha256 ? `sha256:${p.sha256.slice(0, 12)}` : null
+        ].filter(Boolean);
+        wsLines.push(`Attached Workspace Patch: ${patchMeta.join(' | ') || 'inline diff'}`);
+        const baseCommitRef = workspace.repo && workspace.repo.baseCommit ? workspace.repo.baseCommit : '<base_commit>';
+        const downloadUrl =
+          p.patchId && baseUrl
+            ? shareCode
+              ? `${baseUrl}/api/shares/${encodeURIComponent(shareCode)}/patch`
+              : `${baseUrl}/api/patches/${encodeURIComponent(p.patchId)}`
+            : '';
+        wsLines.push(
+          `SAFE RESUME PROTOCOL (IDE / CLI):\n` +
+            `1. Inspect local repo state first (\`git remote -v\`, \`git rev-parse HEAD\`, \`git status --porcelain\`).\n` +
+            `2. MODE A (Same Machine): If the local working tree ALREADY contains these uncommitted edits, DO NOT re-apply the patch — resume work directly.\n` +
+            `3. MODE B (New Machine / Teammate): If local repo is clean on base commit ${baseCommitRef}, ` +
+            (downloadUrl
+              ? `download the encrypted patch from \`GET ${downloadUrl}\`, `
+              : `use the inline diff below, `) +
+            `dry-run \`git apply --check\`, show the file summary to the user for confirmation, then run \`git apply\`.\n` +
+            `4. DRIFT GUARD: If HEAD differs from ${baseCommitRef} or working tree has unrelated changes, NEVER overwrite — suggest \`git checkout -b switchconvo/${slotName} ${baseCommitRef}\` first.`
+        );
+        if (p.inlineDiff) {
+          wsLines.push(`### Inline Unified Diff\n\`\`\`diff\n${p.inlineDiff}\n\`\`\``);
+        }
+        if (Array.isArray(p.untrackedFiles) && p.untrackedFiles.length > 0) {
+          const ufBlock = p.untrackedFiles
+            .map((uf) => `#### Untracked File: ${uf.path}\n\`\`\`\n${uf.content}\n\`\`\``)
+            .join('\n\n');
+          wsLines.push(`### Untracked Files (${p.untrackedFiles.length})\n${ufBlock}`);
+        }
+      }
+      wsLines.push('--- END PROJECT WORKSPACE CONTEXT ---');
+      parts.push(wsLines.join('\n\n'));
     }
     if (artifacts.length > 0) {
       const renderedArtifacts = artifacts
@@ -457,6 +946,25 @@
         }
       }
     }
+    if (record.workspace && typeof record.workspace === 'object') {
+      const ws = record.workspace;
+      if (ws.repo) {
+        if (ws.repo.workspaceName && String(ws.repo.workspaceName).toLowerCase().includes(q)) return true;
+        if (ws.repo.branch && String(ws.repo.branch).toLowerCase().includes(q)) return true;
+        if (ws.repo.remoteUrl && String(ws.repo.remoteUrl).toLowerCase().includes(q)) return true;
+      }
+      if (Array.isArray(ws.touchedFiles)) {
+        for (let i = 0; i < ws.touchedFiles.length; i++) {
+          const f = ws.touchedFiles[i];
+          if (f && ((f.path && f.path.toLowerCase().includes(q)) || (f.summary && f.summary.toLowerCase().includes(q)))) {
+            return true;
+          }
+        }
+      }
+      if (ws.diagnostics && ws.diagnostics.errorSummary && ws.diagnostics.errorSummary.toLowerCase().includes(q)) {
+        return true;
+      }
+    }
     if (Array.isArray(record.messages)) {
       for (let i = 0; i < record.messages.length; i++) {
         const m = record.messages[i];
@@ -472,11 +980,27 @@
     const otherTarget = payload.sourcePlatform === 'claude' ? 'Gemini' : 'Claude';
     const artifactNote = payload.artifactCount > 0 ? ` + ${payload.artifactCount} artifact(s)` : '';
     const revNote = payload.revision > 1 ? ` [v${payload.revision}]` : '';
+    const wsNotes = [];
+    if (payload.workspace) {
+      const branch = payload.workspace.repo && payload.workspace.repo.branch ? `branch "${payload.workspace.repo.branch}"` : 'workspace';
+      const files = Array.isArray(payload.workspace.touchedFiles) ? payload.workspace.touchedFiles.length : 0;
+      const patchNote = payload.workspace.patch ? ' + encrypted patch' : '';
+      wsNotes.push(`Project context: ${branch}${files > 0 ? `, ${files} touched file(s)` : ''}${patchNote}.`);
+    }
+    if (payload.security) {
+      if (payload.security.redactedCount > 0) {
+        wsNotes.push(`Security firewall redacted ${payload.security.redactedCount} secret(s) (${(payload.security.categories || []).join(', ')}).`);
+      }
+      if (payload.security.skippedSensitiveFiles && payload.security.skippedSensitiveFiles.length > 0) {
+        wsNotes.push(`Blocked ${payload.security.skippedSensitiveFiles.length} sensitive file(s): ${payload.security.skippedSensitiveFiles.join(', ')}.`);
+      }
+    }
+    const extraLine = wsNotes.length > 0 ? `\n${wsNotes.join(' ')}` : '';
     return (
       `Grabbed ${payload.messageCount} message${payload.messageCount === 1 ? '' : 's'}${artifactNote} from ${sourceLabel}${titlePart} ` +
-      `into slot "${payload.slot}"${revNote} (conversation-only, no external memory).\n\n` +
+      `into slot "${payload.slot}"${revNote} (conversation-only, no external memory).${extraLine}\n\n` +
       `To continue in ${otherTarget} (Web or Mobile App), open a chat and say: ` +
-      (payload.slot === DEFAULT_SLOT ? `"convo continue"` : `"convo continue ${payload.slot}"`)
+      (payload.slot === DEFAULT_SLOT ? `"switchconvo continue"` : `"switchconvo continue ${payload.slot}"`)
     );
   }
 
@@ -490,8 +1014,11 @@
         const title = s.title ? ` — "${s.title}"` : '';
         const rev = s.revision > 1 ? ` (v${s.revision})` : '';
         const artifacts = s.artifactCount > 0 ? `, ${s.artifactCount} files` : '';
+        const ws = s.workspace
+          ? ` | project${s.workspace.repo && s.workspace.repo.branch ? `:${s.workspace.repo.branch}` : ''}${s.workspace.patch ? '+patch' : ''}`
+          : '';
         const tags = Array.isArray(s.tags) && s.tags.length > 0 ? ` [${s.tags.map((t) => `#${t}`).join(' ')}]` : '';
-        return `• slot "${s.slot}"${rev} | ${label} | ${s.messageCount} msgs${artifacts}${title}${tags} | grabbed ${s.grabbedAt}`;
+        return `• slot "${s.slot}"${rev} | ${label} | ${s.messageCount} msgs${artifacts}${ws}${title}${tags} | grabbed ${s.grabbedAt}`;
       })
       .join('\n');
   }
@@ -518,6 +1045,13 @@
     normalizeArtifacts,
     normalizeStringList,
     normalizeTags,
+    normalizeRepoPath,
+    isSensitivePath,
+    stripSensitiveDiffHunks,
+    createRedactionState,
+    redactSecrets,
+    normalizeWorkspace,
+    mergeWorkspace,
     sliceConversation,
     createHandoffPayload,
     mergeHandoffPayload,

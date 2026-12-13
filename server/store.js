@@ -9,6 +9,12 @@ const DEFAULT_MAX_SLOTS_PER_USER = 50;
 const DEFAULT_MAX_USERS = 1000;
 const DEFAULT_MAX_ONCE_KEYS = 10_000;
 const DEFAULT_MAX_REVOKED_JTIS = 10_000;
+const DEFAULT_MAX_PATCHES = 500;
+const DEFAULT_MAX_SHARES = 1000;
+const MAX_PATCH_RAW_BYTES = 750 * 1024; // 750 KB raw patch limit
+const MIN_SHARE_TTL_MS = 60 * 1000; // 1 minute
+const MAX_SHARE_TTL_MS = 24 * 60 * 60 * 1000; // 24 hours
+const DEFAULT_SHARE_TTL_MS = 60 * 60 * 1000; // 1 hour
 const KEY_CACHE_MAX = 512;
 const COMPRESS_THRESHOLD_BYTES = 512;
 const GLOBAL_PRUNE_INTERVAL_MS = 30_000;
@@ -115,6 +121,151 @@ function decryptBucketPayload(storedObj, masterSecret, userId) {
   }
 }
 
+function deriveShareCipherKey(shareSecret, masterSecret, shareId) {
+  const ikm = Buffer.from(`${String(shareSecret)}:${String(masterSecret || '')}`, 'utf8');
+  return Buffer.from(
+    crypto.hkdfSync(
+      'sha256',
+      ikm,
+      Buffer.from('switchconvo-share-salt-v1', 'utf8'),
+      Buffer.from(`switchconvo:share:${String(shareId)}`, 'utf8'),
+      32
+    )
+  );
+}
+
+function encryptShareBundle(bundleObj, shareSecret, masterSecret, shareId) {
+  const key = deriveShareCipherKey(shareSecret, masterSecret, shareId);
+  const iv = crypto.randomBytes(12);
+  const cipher = crypto.createCipheriv('aes-256-gcm', key, iv);
+  const rawBuf = Buffer.from(JSON.stringify(bundleObj), 'utf8');
+  let plaintext = rawBuf;
+  let compressed = false;
+  if (rawBuf.length >= COMPRESS_THRESHOLD_BYTES) {
+    const deflated = zlib.deflateRawSync(rawBuf, { level: 6 });
+    if (deflated.length < rawBuf.length) {
+      plaintext = deflated;
+      compressed = true;
+    }
+  }
+  const ciphertext = Buffer.concat([cipher.update(plaintext), cipher.final()]);
+  const tag = cipher.getAuthTag();
+  const envelope = {
+    __enc: 'aes-256-gcm-share-v1',
+    iv: iv.toString('base64url'),
+    tag: tag.toString('base64url'),
+    data: ciphertext.toString('base64url')
+  };
+  if (compressed) envelope.z = 1;
+  return envelope;
+}
+
+function decryptShareBundle(envelope, shareSecret, masterSecret, shareId) {
+  if (!envelope || typeof envelope !== 'object' || envelope.__enc !== 'aes-256-gcm-share-v1') {
+    return null;
+  }
+  try {
+    const key = deriveShareCipherKey(shareSecret, masterSecret, shareId);
+    const iv = Buffer.from(String(envelope.iv || ''), 'base64url');
+    const tag = Buffer.from(String(envelope.tag || ''), 'base64url');
+    const ciphertext = Buffer.from(String(envelope.data || ''), 'base64url');
+    const decipher = crypto.createDecipheriv('aes-256-gcm', key, iv);
+    decipher.setAuthTag(tag);
+    const decrypted = Buffer.concat([decipher.update(ciphertext), decipher.final()]);
+    const jsonBuf = envelope.z === 1 ? zlib.inflateRawSync(decrypted) : decrypted;
+    return JSON.parse(jsonBuf.toString('utf8'));
+  } catch (_err) {
+    return null;
+  }
+}
+
+function parseShareCode(rawCode) {
+  const cleaned = String(rawCode || '')
+    .trim()
+    .replace(/^share:/i, '');
+  const match = cleaned.match(/^sc_([a-f0-9]{8,32})_([a-f0-9]{16,64})$/i);
+  if (!match) return null;
+  return { shareId: match[1].toLowerCase(), shareSecret: match[2].toLowerCase(), normalized: cleaned };
+}
+
+function resolveShareTtlMs(ttlMinutes) {
+  if (ttlMinutes === undefined || ttlMinutes === null || ttlMinutes === '') {
+    return DEFAULT_SHARE_TTL_MS;
+  }
+  const mins = Number(ttlMinutes);
+  if (!Number.isFinite(mins) || mins <= 0) return DEFAULT_SHARE_TTL_MS;
+  return Math.min(MAX_SHARE_TTL_MS, Math.max(MIN_SHARE_TTL_MS, Math.round(mins * 60 * 1000)));
+}
+
+function sanitizePatchInput(patchInput) {
+  const data = patchInput && typeof patchInput === 'object' ? patchInput : {};
+  const shouldRedact = data.redactSecrets !== false && data.redact_secrets !== false;
+  const redactionState = Core.createRedactionState();
+  const maybeRedact = (s) => (shouldRedact ? Core.redactSecrets(s, redactionState) : s);
+
+  const rawDiff = typeof data.diff === 'string' ? data.diff : '';
+  if (Buffer.byteLength(rawDiff, 'utf8') > MAX_PATCH_RAW_BYTES) {
+    throw new StorageError(
+      'STORAGE_PAYLOAD_TOO_LARGE',
+      `Patch exceeds maximum allowed size of ${Math.floor(MAX_PATCH_RAW_BYTES / 1024)} KB.`
+    );
+  }
+
+  const stripped = Core.stripSensitiveDiffHunks(rawDiff);
+  const skippedSensitiveFiles = [...stripped.skippedFiles];
+  const diff = maybeRedact(stripped.content);
+
+  const rawUntracked = Array.isArray(data.untrackedFiles || data.untracked_files)
+    ? (data.untrackedFiles || data.untracked_files)
+    : [];
+  const untrackedFiles = [];
+  let totalUntrackedBytes = 0;
+  for (let i = 0; i < rawUntracked.length && untrackedFiles.length < 25; i++) {
+    const item = rawUntracked[i];
+    if (!item || typeof item !== 'object') continue;
+    const p = Core.normalizeRepoPath(item.path || item.name || '');
+    if (!p) continue;
+    if (Core.isSensitivePath(p)) {
+      if (!skippedSensitiveFiles.includes(p)) skippedSensitiveFiles.push(p);
+      continue;
+    }
+    const content = maybeRedact(String(item.content || ''));
+    if (!content) continue;
+    totalUntrackedBytes += Buffer.byteLength(content, 'utf8');
+    if (Buffer.byteLength(diff, 'utf8') + totalUntrackedBytes > MAX_PATCH_RAW_BYTES) {
+      throw new StorageError(
+        'STORAGE_PAYLOAD_TOO_LARGE',
+        `Patch bundle exceeds maximum allowed size of ${Math.floor(MAX_PATCH_RAW_BYTES / 1024)} KB.`
+      );
+    }
+    untrackedFiles.push({ path: p, content });
+  }
+
+  const diffFiles = (diff.match(/^diff --git /gm) || []).length;
+  const fileCount = diffFiles + untrackedFiles.length;
+  const byteSize = Buffer.byteLength(diff, 'utf8') + totalUntrackedBytes;
+  const sha256 = crypto
+    .createHash('sha256')
+    .update(diff)
+    .update('\0')
+    .update(JSON.stringify(untrackedFiles))
+    .digest('hex');
+
+  return {
+    diff,
+    untrackedFiles,
+    baseCommit: Core.cleanText(data.baseCommit || data.base_commit || '', 64),
+    branch: Core.cleanText(data.branch || '', 120),
+    workspaceName: Core.cleanText(data.workspaceName || data.workspace_name || '', 120),
+    fileCount,
+    byteSize,
+    sha256,
+    skippedSensitiveFiles,
+    redactedCount: redactionState.redactedCount,
+    redactedCategories: Array.from(redactionState.categories)
+  };
+}
+
 function resolveTtlMs(customTtlHours, defaultTtlMs) {
   if (customTtlHours === undefined || customTtlHours === null || customTtlHours === '') {
     return defaultTtlMs;
@@ -151,6 +302,10 @@ class SlotStore {
     this.users = new Map(); // userId -> { lastSlot: string|null, slots: Map<string, record> }
     this.onceKeys = new Map(); // key -> expiresAtMs
     this.revokedJtis = new Map(); // jti -> expiresAtMs
+    this.patches = new Map(); // `${userId}:${patchId}` -> { userId, patchId, expiresAtMs, stored }
+    this.shares = new Map(); // shareId -> { ownerId, slot, burnAfterRead, maxReads, contextReads, patchReads, hasPatch, createdAt, expiresAtMs, enc }
+    this.maxPatches = Number(options.maxPatches) > 0 ? Number(options.maxPatches) : DEFAULT_MAX_PATCHES;
+    this.maxShares = Number(options.maxShares) > 0 ? Number(options.maxShares) : DEFAULT_MAX_SHARES;
     this._lastGlobalPruneMs = 0;
   }
 
@@ -259,6 +414,12 @@ class SlotStore {
     }
     for (const [jti, exp] of this.revokedJtis.entries()) {
       if (exp <= now) this.revokedJtis.delete(jti);
+    }
+    for (const [k, entry] of this.patches.entries()) {
+      if (entry.expiresAtMs && entry.expiresAtMs <= now) this.patches.delete(k);
+    }
+    for (const [k, entry] of this.shares.entries()) {
+      if (entry.expiresAtMs && entry.expiresAtMs <= now) this.shares.delete(k);
     }
   }
 
@@ -401,6 +562,164 @@ class SlotStore {
       this.revokedJtis.delete(String(jti));
       return false;
     }
+    return true;
+  }
+
+  async savePatch(userId, patchInput, options = {}) {
+    const uid = String(userId || 'default');
+    const now = Date.now();
+    this._maybeGlobalPrune(now);
+    const sanitized = sanitizePatchInput(patchInput);
+    if (!sanitized.diff && sanitized.untrackedFiles.length === 0) {
+      throw new StorageError('STORAGE_EMPTY_PATCH', 'Patch contains no diff content or untracked files after filtering.');
+    }
+    const ttlMs = resolveTtlMs(options.ttlHours, this.ttlMs);
+    const patchId = 'patch_' + crypto.randomBytes(12).toString('base64url');
+    const expiresAtMs = now + ttlMs;
+    const record = {
+      patchId,
+      ...sanitized,
+      createdAt: new Date(now).toISOString(),
+      expiresAtMs
+    };
+    const stored = encryptBucketPayload(record, this.encryptionSecret, uid);
+    if (this.patches.size >= this.maxPatches) {
+      this.pruneExpired(now);
+      while (this.patches.size >= this.maxPatches) {
+        const oldest = this.patches.keys().next().value;
+        if (oldest === undefined) break;
+        this.patches.delete(oldest);
+      }
+    }
+    this.patches.set(`${uid}:${patchId}`, { userId: uid, patchId, expiresAtMs, stored });
+    return {
+      patchId,
+      sha256: sanitized.sha256,
+      byteSize: sanitized.byteSize,
+      fileCount: sanitized.fileCount,
+      skippedSensitiveFiles: sanitized.skippedSensitiveFiles,
+      redactedCount: sanitized.redactedCount,
+      redactedCategories: sanitized.redactedCategories,
+      expiresAtMs
+    };
+  }
+
+  async getPatch(userId, patchId) {
+    const uid = String(userId || 'default');
+    const pid = String(patchId || '').trim();
+    if (!pid) return null;
+    const key = `${uid}:${pid}`;
+    const entry = this.patches.get(key);
+    if (!entry) return null;
+    if (entry.expiresAtMs && entry.expiresAtMs <= Date.now()) {
+      this.patches.delete(key);
+      return null;
+    }
+    const decrypted = decryptBucketPayload(entry.stored, this.encryptionSecret, uid);
+    return decrypted || null;
+  }
+
+  async deletePatch(userId, patchId) {
+    const uid = String(userId || 'default');
+    const pid = String(patchId || '').trim();
+    return this.patches.delete(`${uid}:${pid}`);
+  }
+
+  async createShare(userId, slotRecord, patchRecord = null, options = {}) {
+    const uid = String(userId || 'default');
+    const now = Date.now();
+    this._maybeGlobalPrune(now);
+    const shareId = crypto.randomBytes(6).toString('hex');
+    const shareSecret = crypto.randomBytes(16).toString('hex');
+    const shareCode = `sc_${shareId}_${shareSecret}`;
+    const ttlMs = resolveShareTtlMs(options.ttlMinutes);
+    const burnAfterRead = options.burnAfterRead !== false;
+    const maxReads = burnAfterRead
+      ? 1
+      : Math.min(50, Math.max(1, Number(options.maxReads) || 5));
+    const expiresAtMs = now + ttlMs;
+    const enc = encryptShareBundle(
+      { record: slotRecord, patch: patchRecord || null },
+      shareSecret,
+      this.encryptionSecret,
+      shareId
+    );
+    if (this.shares.size >= this.maxShares) {
+      this.pruneExpired(now);
+      while (this.shares.size >= this.maxShares) {
+        const oldest = this.shares.keys().next().value;
+        if (oldest === undefined) break;
+        this.shares.delete(oldest);
+      }
+    }
+    this.shares.set(shareId, {
+      ownerId: uid,
+      slot: slotRecord.slot,
+      burnAfterRead,
+      maxReads,
+      contextReads: 0,
+      patchReads: 0,
+      hasPatch: Boolean(patchRecord),
+      createdAt: new Date(now).toISOString(),
+      expiresAtMs,
+      enc
+    });
+    return {
+      shareCode,
+      shareId,
+      slot: slotRecord.slot,
+      hasPatch: Boolean(patchRecord),
+      burnAfterRead,
+      maxReads,
+      expiresAtMs
+    };
+  }
+
+  async consumeShare(rawCode, { readType = 'context' } = {}) {
+    const parsed = parseShareCode(rawCode);
+    if (!parsed) return null;
+    const entry = this.shares.get(parsed.shareId);
+    if (!entry) return null;
+    if (entry.expiresAtMs && entry.expiresAtMs <= Date.now()) {
+      this.shares.delete(parsed.shareId);
+      return null;
+    }
+    if (readType === 'patch') {
+      if (!entry.hasPatch || entry.patchReads >= entry.maxReads) return null;
+    } else {
+      if (entry.contextReads >= entry.maxReads) return null;
+    }
+    const bundle = decryptShareBundle(entry.enc, parsed.shareSecret, this.encryptionSecret, parsed.shareId);
+    if (!bundle) return null;
+
+    if (readType === 'patch') {
+      entry.patchReads += 1;
+    } else {
+      entry.contextReads += 1;
+    }
+    const fullyConsumed = entry.hasPatch
+      ? entry.contextReads >= entry.maxReads && entry.patchReads >= entry.maxReads
+      : entry.contextReads >= entry.maxReads;
+    if (fullyConsumed) {
+      this.shares.delete(parsed.shareId);
+    }
+    return {
+      shareId: parsed.shareId,
+      record: bundle.record,
+      patch: bundle.patch,
+      hasPatch: entry.hasPatch,
+      burnAfterRead: entry.burnAfterRead,
+      remainingReads: Math.max(0, entry.maxReads - (readType === 'patch' ? entry.patchReads : entry.contextReads))
+    };
+  }
+
+  async revokeShare(userId, shareIdOrCode) {
+    const uid = String(userId || 'default');
+    const parsed = parseShareCode(shareIdOrCode);
+    const shareId = parsed ? parsed.shareId : String(shareIdOrCode || '').trim();
+    const entry = this.shares.get(shareId);
+    if (!entry || entry.ownerId !== uid) return false;
+    this.shares.delete(shareId);
     return true;
   }
 }
@@ -818,6 +1137,200 @@ class RedisSlotStore {
     return Boolean(res);
   }
 
+  _patchKey(userId, patchId) {
+    return `switchconvo:patch:${String(userId || 'default')}:${String(patchId)}`;
+  }
+
+  _shareKey(shareId) {
+    return `switchconvo:share:${String(shareId)}`;
+  }
+
+  async savePatch(userId, patchInput, options = {}) {
+    const uid = String(userId || 'default');
+    const now = Date.now();
+    const sanitized = sanitizePatchInput(patchInput);
+    if (!sanitized.diff && sanitized.untrackedFiles.length === 0) {
+      throw new StorageError('STORAGE_EMPTY_PATCH', 'Patch contains no diff content or untracked files after filtering.');
+    }
+    const ttlMs = resolveTtlMs(options.ttlHours, this.ttlMs);
+    const ttlSec = Math.max(60, Math.ceil(ttlMs / 1000));
+    const patchId = 'patch_' + crypto.randomBytes(12).toString('base64url');
+    const expiresAtMs = now + ttlMs;
+    const record = {
+      patchId,
+      ...sanitized,
+      createdAt: new Date(now).toISOString(),
+      expiresAtMs
+    };
+    const stored = encryptBucketPayload(record, this.encryptionSecret, uid);
+    const serialized = JSON.stringify(stored);
+    if (Buffer.byteLength(serialized, 'utf8') > this.maxValueBytes) {
+      throw new StorageError(
+        'STORAGE_PAYLOAD_TOO_LARGE',
+        'Encrypted patch exceeds Redis maximum storage size limit.'
+      );
+    }
+    await this._cmd(['SET', this._patchKey(uid, patchId), serialized, 'EX', ttlSec]);
+    return {
+      patchId,
+      sha256: sanitized.sha256,
+      byteSize: sanitized.byteSize,
+      fileCount: sanitized.fileCount,
+      skippedSensitiveFiles: sanitized.skippedSensitiveFiles,
+      redactedCount: sanitized.redactedCount,
+      redactedCategories: sanitized.redactedCategories,
+      expiresAtMs
+    };
+  }
+
+  async getPatch(userId, patchId) {
+    const uid = String(userId || 'default');
+    const pid = String(patchId || '').trim();
+    if (!pid) return null;
+    const raw = await this._cmd(['GET', this._patchKey(uid, pid)]);
+    if (!raw) return null;
+    let parsed;
+    try {
+      parsed = typeof raw === 'string' ? JSON.parse(raw) : raw;
+    } catch (_err) {
+      return null;
+    }
+    const decrypted = decryptBucketPayload(parsed, this.encryptionSecret, uid);
+    if (!decrypted || (decrypted.expiresAtMs && decrypted.expiresAtMs <= Date.now())) {
+      return null;
+    }
+    return decrypted;
+  }
+
+  async deletePatch(userId, patchId) {
+    const uid = String(userId || 'default');
+    const pid = String(patchId || '').trim();
+    if (!pid) return false;
+    const res = await this._cmd(['DEL', this._patchKey(uid, pid)]);
+    return Number(res) > 0;
+  }
+
+  async createShare(userId, slotRecord, patchRecord = null, options = {}) {
+    const uid = String(userId || 'default');
+    const now = Date.now();
+    const shareId = crypto.randomBytes(6).toString('hex');
+    const shareSecret = crypto.randomBytes(16).toString('hex');
+    const shareCode = `sc_${shareId}_${shareSecret}`;
+    const ttlMs = resolveShareTtlMs(options.ttlMinutes);
+    const ttlSec = Math.max(60, Math.ceil(ttlMs / 1000));
+    const burnAfterRead = options.burnAfterRead !== false;
+    const maxReads = burnAfterRead
+      ? 1
+      : Math.min(50, Math.max(1, Number(options.maxReads) || 5));
+    const expiresAtMs = now + ttlMs;
+    const enc = encryptShareBundle(
+      { record: slotRecord, patch: patchRecord || null },
+      shareSecret,
+      this.encryptionSecret,
+      shareId
+    );
+    const stored = {
+      ownerId: uid,
+      slot: slotRecord.slot,
+      burnAfterRead,
+      maxReads,
+      contextReads: 0,
+      patchReads: 0,
+      hasPatch: Boolean(patchRecord),
+      createdAt: new Date(now).toISOString(),
+      expiresAtMs,
+      enc
+    };
+    const serialized = JSON.stringify(stored);
+    if (Buffer.byteLength(serialized, 'utf8') > this.maxValueBytes) {
+      throw new StorageError(
+        'STORAGE_PAYLOAD_TOO_LARGE',
+        'Shared handoff bundle exceeds Redis maximum storage size limit.'
+      );
+    }
+    await this._cmd(['SET', this._shareKey(shareId), serialized, 'EX', ttlSec]);
+    return {
+      shareCode,
+      shareId,
+      slot: slotRecord.slot,
+      hasPatch: Boolean(patchRecord),
+      burnAfterRead,
+      maxReads,
+      expiresAtMs
+    };
+  }
+
+  async consumeShare(rawCode, { readType = 'context' } = {}) {
+    const parsed = parseShareCode(rawCode);
+    if (!parsed) return null;
+    return this._withUserLock(`share:${parsed.shareId}`, async () => {
+      const key = this._shareKey(parsed.shareId);
+      const raw = await this._cmd(['GET', key]);
+      if (!raw) return null;
+      let entry;
+      try {
+        entry = typeof raw === 'string' ? JSON.parse(raw) : raw;
+      } catch (_err) {
+        return null;
+      }
+      if (!entry || (entry.expiresAtMs && entry.expiresAtMs <= Date.now())) {
+        await this._cmd(['DEL', key]);
+        return null;
+      }
+      if (readType === 'patch') {
+        if (!entry.hasPatch || entry.patchReads >= entry.maxReads) return null;
+      } else {
+        if (entry.contextReads >= entry.maxReads) return null;
+      }
+      const bundle = decryptShareBundle(entry.enc, parsed.shareSecret, this.encryptionSecret, parsed.shareId);
+      if (!bundle) return null;
+
+      if (readType === 'patch') {
+        entry.patchReads += 1;
+      } else {
+        entry.contextReads += 1;
+      }
+      const fullyConsumed = entry.hasPatch
+        ? entry.contextReads >= entry.maxReads && entry.patchReads >= entry.maxReads
+        : entry.contextReads >= entry.maxReads;
+
+      if (fullyConsumed) {
+        await this._cmd(['DEL', key]);
+      } else {
+        const remainingSec = Math.max(30, Math.ceil((entry.expiresAtMs - Date.now()) / 1000));
+        await this._cmd(['SET', key, JSON.stringify(entry), 'EX', remainingSec]);
+      }
+
+      return {
+        shareId: parsed.shareId,
+        record: bundle.record,
+        patch: bundle.patch,
+        hasPatch: entry.hasPatch,
+        burnAfterRead: entry.burnAfterRead,
+        remainingReads: Math.max(0, entry.maxReads - (readType === 'patch' ? entry.patchReads : entry.contextReads))
+      };
+    });
+  }
+
+  async revokeShare(userId, shareIdOrCode) {
+    const uid = String(userId || 'default');
+    const parsed = parseShareCode(shareIdOrCode);
+    const shareId = parsed ? parsed.shareId : String(shareIdOrCode || '').trim();
+    if (!shareId) return false;
+    const key = this._shareKey(shareId);
+    const raw = await this._cmd(['GET', key]);
+    if (!raw) return false;
+    let entry;
+    try {
+      entry = typeof raw === 'string' ? JSON.parse(raw) : raw;
+    } catch (_err) {
+      return false;
+    }
+    if (!entry || entry.ownerId !== uid) return false;
+    await this._cmd(['DEL', key]);
+    return true;
+  }
+
   async ping() {
     const start = Date.now();
     const res = await this._cmd(['PING']);
@@ -851,5 +1364,8 @@ module.exports = {
   createSlotStore,
   encryptBucketPayload,
   decryptBucketPayload,
+  encryptShareBundle,
+  decryptShareBundle,
+  parseShareCode,
   DEFAULT_TTL_MS
 };

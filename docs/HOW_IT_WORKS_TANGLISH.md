@@ -15,11 +15,11 @@ Normal-a enna pannuva?
 * Global Memory / RAG MCP use panna → Old unrelated chats & profile facts mix aagi AI confuse aagum ("memory bleed").
 
 **SwitchConvo** idha 2 simple commands-la clean-a solve pannudhu:
-1. Source AI-la sollu: **`"convo grab this"`**
-2. Target AI open panni sollu: **`"convo continue"`**
+1. Source AI-la sollu: **`"switchconvo grab"`**
+2. Target AI open panni sollu: **`"switchconvo continue"`**
 
 Avlo dhaan! Browser extension thevai illa. **Web, Desktop, iOS, Android, IDE** ellathulayum work aagum, because idhu oru **Zero-Dependency Streamable HTTP MCP Server** (`v2.1.0`), live on Google Cloud Run:
-> `https://switchconvo-342930770242.us-central1.run.app/mcp`
+> `https://switchconvo.cloud.run/mcp`
 
 > **Core Rule (Conversation-Only Firewall):** Nee grab panna **andha oru current chat** (recent turns + verbatim code artifacts + key decisions + open question) mattum dhaan transfer aagum. Unrelated past chats-o global memory-o eppovume mix aagaadhu.
 
@@ -96,9 +96,9 @@ sequenceDiagram
 
 ---
 
-### Phase 2: `"convo grab this"` — Grabbing & Saving the Thread
+### Phase 2: `"switchconvo grab"` — Grabbing & Saving the Thread
 
-1. **Trigger:** Nee Claude-la **`"convo grab this"`** (illa **`"convo grab this as auth-bug"`**) nu solluva.
+1. **Trigger:** Nee Claude-la **`"switchconvo grab"`** (illa **`"switchconvo grab as auth-bug"`**) nu solluva.
 2. **Tool Call:** Claude `grab_conversation` tool-a call panni **indha chat mattum** anuppum:
    * `source_ai` (e.g. `"claude"`), `title`, `messages` (recent turns verbatim)
    * `artifacts` (code files, SQL schemas, diffs verbatim)
@@ -115,10 +115,10 @@ sequenceDiagram
 
 ---
 
-### Phase 3: `"convo continue"` — Resuming with Zero Noise
+### Phase 3: `"switchconvo continue"` — Resuming with Zero Noise
 
-1. **Trigger:** Nee Gemini / Antigravity / Cursor open panni **`"convo continue"`** (illa **`"convo continue auth-bug"`**) nu solluva.
-   * *Note:* Plain `"continue"` sonna trigger aagaadhu — `"convo continue"` sonna mattum dhaan trigger aagum!
+1. **Trigger:** Nee Gemini / Antigravity / Cursor open panni **`"switchconvo continue"`** (illa **`"switchconvo continue auth-bug"`**) nu solluva.
+   * *Note:* Plain `"continue"` sonna trigger aagaadhu — `"switchconvo continue"` sonna mattum dhaan trigger aagum!
 2. **Fetch & Decrypt:**
    * `continue_conversation` tool `store.getSlot(userId, slot)` call pannum.
    * `consume: true` pass panna, **`getAndConsumeSlot()`** single Redis `GET` round-trip-laye read + delete pannidum (extra round-trip save!).
@@ -173,10 +173,10 @@ Zero external backend dependencies — pure Node.js (`>= 18`) built-in modules (
 
 | Enna Pannanum? | AI Chat-la Enna Sollanum? |
 | :--- | :--- |
-| Current chat-a save panna | `"convo grab this"` |
-| Custom peru vechu save panna | `"convo grab this as auth-bug"` |
-| Vera AI-la resume panna | `"convo continue"` |
-| Specific slot resume panna | `"convo continue auth-bug"` |
+| Current chat-a save panna | `"switchconvo grab"` |
+| Custom peru vechu save panna | `"switchconvo grab as auth-bug"` |
+| Vera AI-la resume panna | `"switchconvo continue"` |
+| Specific slot resume panna | `"switchconvo continue auth-bug"` |
 | Saved slots search panna | `"search_conversations"` / keyword or `#tag` |
 | Ella saved slots paaka | `"list grabbed conversations"` |
 | Oru slot / ella slots delete panna | `"drop conversation auth-bug"` / `"drop all"` |
@@ -201,8 +201,8 @@ gcloud run deploy switchconvo `
   --allow-unauthenticated
 ```
 
-* **Live Endpoint:** `https://switchconvo-342930770242.us-central1.run.app/mcp`
-* **Health Check:** `https://switchconvo-342930770242.us-central1.run.app/api/health`
+* **Live Endpoint:** `https://switchconvo.cloud.run/mcp`
+* **Health Check:** `https://switchconvo.cloud.run/api/health`
 * **Full Technical Docs:** [DOCUMENTATION.md](./DOCUMENTATION.md) · **Setup Guide:** [INSTALLATION.md](./INSTALLATION.md)
 
 Happy switching, nanba! 🚀

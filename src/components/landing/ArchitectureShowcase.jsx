@@ -93,7 +93,8 @@ export default function ArchitectureShowcase({ health }) {
                   text={activeClient.snippet}
                   label="Copy"
                   copiedLabel="Copied"
-                  className="bg-white/10 hover:bg-white/15 text-white border-white/15 py-1.5 px-3 text-xs"
+                  variant="dark"
+                  className="py-1.5 px-3 text-xs"
                 />
               </div>
 

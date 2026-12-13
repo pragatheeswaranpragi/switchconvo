@@ -2,9 +2,9 @@
 
 A **production-grade Remote Streamable HTTP MCP server** (`v2.1.0`, zero external dependencies) for **bidirectional, conversation-only handoff** across **Claude**, **Gemini**, **ChatGPT**, **Cursor**, and **Antigravity** on Web, Desktop, and Mobile apps.
 
-* **Live Cloud MCP Endpoint**: `https://switchconvo-342930770242.us-central1.run.app/mcp`
-* **In Claude (Web / Desktop / Mobile)**: Say **`"convo grab this"`**
-* **In Gemini (Web / Mobile)**: Say **`"convo continue"`**
+* **Live Cloud MCP Endpoint**: `https://switchconvo.cloud.run/mcp`
+* **In any AI (Claude, Gemini, ChatGPT, Cursor, Antigravity)**: Say **`"switchconvo grab"`** to snapshot the current chat
+* **In any target AI**: Say **`"switchconvo continue"`** to resume right where you left off
 * Transfers **only that specific conversation** — recent turns, verbatim code/file artifacts, architectural decisions, and open questions — with **AES-256-GCM encryption at rest** and strict isolation directives so unrelated global memory is never imported.
 
 ---
@@ -22,29 +22,30 @@ A **production-grade Remote Streamable HTTP MCP server** (`v2.1.0`, zero externa
   * **AES-256-GCM encryption at rest** with per-user HKDF-SHA256 derived keys (`server/store.js`)
   * Native **Upstash Redis / Vercel KV** REST backend (`RedisSlotStore`) with atomic replay/revocation guards + local JSON fallback (`SlotStore`)
 * **MCP Tools, Prompts & Resources**:
-  * `grab_conversation` — captures messages, verbatim `artifacts`, `decisions`, `tags`, and supports `mode: "append"` for multi-hop (`Claude → Gemini → Claude`) revision lineage
-  * `continue_conversation` — retrieves and builds a strictly isolated continuation prompt
-  * `search_conversations` — searches active slots by keyword or `#tag`
-  * `list_grabbed_conversations` & `drop_conversation`
-  * **MCP Prompts**: `/grab`, `/continue`, `/search`
+  * `grab_conversation` — captures messages, verbatim `artifacts`, `decisions`, `tags`, optional `workspace` context (git repo, touched files, task plan, diagnostics, Mode B patch), automatic secret redaction, and `mode: "append"` for multi-hop (`Claude → Gemini → Claude`) revision lineage
+  * `continue_conversation` — retrieves a slot or `share:<code>` and builds a strictly isolated continuation prompt + Safe Resume Protocol for IDEs/CLIs
+  * `share_conversation` & `revoke_share` — creates/revokes encrypted, expiring, burn-after-read share codes (`sc_...`) bundling conversation + optional Mode B workspace patch for teammates
+  * `search_conversations`, `list_grabbed_conversations`, & `drop_conversation`
+  * **Direct Encrypted Patch API (Mode B)**: `POST /api/patches`, `GET/DELETE /api/patches/:patchId` (`?format=raw` for `git apply` piping), and `GET /api/shares/:code/patch` — bypasses LLM token limits for byte-accurate diffs while stripping `.env*`/`*.pem`/`*.key` and redacting secrets
+  * **MCP Prompts**: `/grab`, `/continue`, `/search`, `/grab-project`, `/continue-project`, `/share`
   * **MCP Resources**: `switchconvo://slots/{slot}` (`resources/list`, `resources/templates/list`, `resources/read`)
 
 ---
 
-## Connect `https://switchconvo-342930770242.us-central1.run.app/mcp`
+## Connect `https://switchconvo.cloud.run/mcp`
 
 1. **Claude (Web / Desktop / iOS & Android)**:
    * Open **Settings → Connectors → Add custom connector**
-   * Paste `https://switchconvo-342930770242.us-central1.run.app/mcp` and sign in via Google/GitHub OAuth or PIN.
+   * Paste `https://switchconvo.cloud.run/mcp` and sign in via Google/GitHub OAuth or PIN.
 2. **Gemini (Web / Mobile)**:
    * Open **Customization → Connected Services → Add custom MCP connector**
-   * Paste `https://switchconvo-342930770242.us-central1.run.app/mcp` and authorize with the same account/workspace.
+   * Paste `https://switchconvo.cloud.run/mcp` and authorize with the same account/workspace.
 3. **Antigravity / Cursor / Claude Desktop (`mcp_config.json`)**:
    ```json
    {
      "mcpServers": {
        "switchconvo": {
-         "url": "https://switchconvo-342930770242.us-central1.run.app/mcp"
+         "url": "https://switchconvo.cloud.run/mcp"
        }
      }
    }
