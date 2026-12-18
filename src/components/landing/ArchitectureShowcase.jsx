@@ -25,7 +25,7 @@ export default function ArchitectureShowcase({ health }) {
   return (
     <section
       id="architecture"
-      className="py-20 sm:py-28 bg-white border-y border-black/[0.08]"
+      className="py-20 lg:py-24 bg-[#F8FAFC] border-b border-slate-200/90"
     >
       <GridContainer className="space-y-14">
         {/* Header */}
@@ -37,20 +37,20 @@ export default function ArchitectureShowcase({ health }) {
           className="flex flex-col gap-4 md:flex-row md:items-end md:justify-between"
         >
           <div className="space-y-3 max-w-2xl">
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-[#059669]/10 px-3 py-1 font-mono text-[11px] font-semibold uppercase tracking-wider text-[#059669]">
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-[#1D4ED8]/10 px-3 py-1 font-mono text-[11px] font-semibold uppercase tracking-wider text-[#1D4ED8]">
               Setup &amp; Architecture
             </span>
-            <h2 className="text-3xl sm:text-4xl font-semibold tracking-[-0.03em] text-[#111111]">
+            <h2 className="text-2xl sm:text-3xl lg:text-[34px] font-semibold tracking-[-0.025em] leading-[1.18] text-[#0F172A]">
               One endpoint. Lightweight stack.
             </h2>
-            <p className="text-base text-[#52525B]">
+            <p className="text-base text-[#475569]">
               Connect from your IDE, CLI, web app, or AI chat using standard Streamable HTTP.
               Backed by Node.js on Cloud Run, OAuth 2.1, and per-email AES-256-GCM vaults on
               Upstash Redis.
             </p>
           </div>
-          <div className="inline-flex items-center gap-2 rounded-xl border border-black/[0.08] bg-[#FAFAF9] px-3.5 py-2 text-xs text-[#52525B] self-start md:self-end">
-            <Server className="h-3.5 w-3.5 text-[#059669]" />
+          <div className="inline-flex items-center gap-2 rounded-xl border border-slate-200/90 bg-[#F8FAFC] px-3.5 py-2 text-xs text-[#475569] self-start md:self-end">
+            <Server className="h-3.5 w-3.5 text-[#1D4ED8]" />
             <span>Fits within Cloud Run &amp; Upstash free tiers</span>
           </div>
         </motion.div>
@@ -58,7 +58,7 @@ export default function ArchitectureShowcase({ health }) {
         {/* Top Row: Quick Connect Workbench (7 cols) + Security Snapshot (5 cols) */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-stretch">
           {/* Quick Connect Workbench */}
-          <div className="lg:col-span-7 rounded-2xl border border-black/[0.10] bg-[#111215] p-5 sm:p-6 text-white flex flex-col justify-between gap-5">
+          <div className="lg:col-span-7 rounded-xl border border-slate-200 bg-[#0B0F19] p-5 sm:p-6 text-white flex flex-col justify-between gap-5">
             <div className="space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div className="inline-flex flex-wrap items-center gap-1 rounded-xl bg-white/[0.06] p-1">
@@ -70,7 +70,7 @@ export default function ArchitectureShowcase({ health }) {
                         type="button"
                         onClick={() => setActiveClientId(client.id)}
                         className={`relative inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition-colors ${
-                          active ? 'text-[#111111]' : 'text-[#A1A1AA] hover:text-white'
+                          active ? 'text-[#0F172A]' : 'text-[#94A3B8] hover:text-white'
                         }`}
                       >
                         {active && (
@@ -107,11 +107,11 @@ export default function ArchitectureShowcase({ health }) {
                     exit={{ opacity: 0, y: -4 }}
                     transition={{ duration: 0.2, ease: EASE }}
                   >
-                    <div className="flex items-center justify-between font-mono text-[11px] text-[#71717A] mb-2.5">
+                    <div className="flex items-center justify-between font-mono text-[11px] text-[#64748B] mb-2.5">
                       <span>{activeClient.label}</span>
                       <span>{activeClient.badge}</span>
                     </div>
-                    <pre className="font-mono text-xs text-[#F4F4F5] leading-relaxed whitespace-pre">
+                    <pre className="font-mono text-xs text-[#F1F5F9] leading-relaxed whitespace-pre">
                       <code>{activeClient.snippet}</code>
                     </pre>
                   </motion.div>
@@ -119,53 +119,53 @@ export default function ArchitectureShowcase({ health }) {
               </div>
             </div>
 
-            <div className="text-xs text-[#A1A1AA]">
+            <div className="text-xs text-[#94A3B8]">
               Sign in with the same Google or GitHub account across all your tools to share one
               encrypted vault.
             </div>
           </div>
 
           {/* Security & Isolation Card */}
-          <div className="lg:col-span-5 rounded-2xl border border-black/[0.08] bg-[#FAFAF9] p-6 flex flex-col justify-between gap-5">
+          <div className="lg:col-span-5 rounded-xl border border-slate-200/90 bg-[#F8FAFC] p-6 flex flex-col justify-between gap-5">
             <div className="space-y-2">
-              <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#059669]">
+              <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#1D4ED8]">
                 <ShieldCheck className="h-4 w-4" />
                 <span>Private by Default</span>
               </div>
-              <h3 className="text-lg font-semibold text-[#111111]">
+              <h3 className="text-lg font-semibold text-[#0F172A]">
                 Per-user encrypted storage
               </h3>
-              <p className="text-sm text-[#52525B]">
+              <p className="text-sm text-[#475569]">
                 Each authenticated email maps to its own isolated key namespace and encryption key.
               </p>
             </div>
 
             <div className="divide-y divide-black/[0.07] text-sm">
               <div className="flex items-center justify-between py-3">
-                <span className="text-[#52525B]">Vault Isolation</span>
-                <span className="font-mono text-xs text-[#111111]">acct_&lt;sha256&gt;</span>
+                <span className="text-[#475569]">Vault Isolation</span>
+                <span className="font-mono text-xs text-[#0F172A]">acct_&lt;sha256&gt;</span>
               </div>
               <div className="flex items-center justify-between py-3">
-                <span className="text-[#52525B]">Encryption at Rest</span>
-                <span className="inline-flex items-center gap-1.5 font-mono text-xs font-semibold text-[#111111]">
-                  <Check className="h-3.5 w-3.5 text-[#059669]" />
+                <span className="text-[#475569]">Encryption at Rest</span>
+                <span className="inline-flex items-center gap-1.5 font-mono text-xs font-semibold text-[#0F172A]">
+                  <Check className="h-3.5 w-3.5 text-[#1D4ED8]" />
                   {isEncrypted ? 'AES-256-GCM' : 'HKDF Ready'}
                 </span>
               </div>
               <div className="flex items-center justify-between py-3">
-                <span className="text-[#52525B]">Storage Backend</span>
-                <span className="font-mono text-xs text-[#111111]">{storageBackend}</span>
+                <span className="text-[#475569]">Storage Backend</span>
+                <span className="font-mono text-xs text-[#0F172A]">{storageBackend}</span>
               </div>
               <div className="flex items-center justify-between py-3">
-                <span className="text-[#52525B]">Transport</span>
-                <span className="font-mono text-xs text-[#111111]">Streamable HTTP</span>
+                <span className="text-[#475569]">Transport</span>
+                <span className="font-mono text-xs text-[#0F172A]">Streamable HTTP</span>
               </div>
             </div>
           </div>
         </div>
 
         {/* Bottom Row: Interactive 4-Layer Architecture Explorer */}
-        <div className="rounded-2xl border border-black/[0.08] bg-[#FAFAF9] p-5 sm:p-6">
+        <div className="rounded-xl border border-slate-200/90 bg-[#F8FAFC] p-5 sm:p-6">
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
             {/* Layer Selector List (5 cols) */}
             <div className="lg:col-span-5 space-y-1.5">
@@ -178,26 +178,26 @@ export default function ArchitectureShowcase({ health }) {
                     onClick={() => setActiveLayerId(layer.id)}
                     className={`w-full flex items-center justify-between rounded-xl px-4 py-3 text-left transition-all ${
                       active
-                        ? 'bg-white border border-black/[0.10] shadow-[0_2px_8px_rgba(0,0,0,0.04)] text-[#111111]'
-                        : 'text-[#52525B] hover:bg-black/[0.03] hover:text-[#111111] border border-transparent'
+                        ? 'bg-white border border-slate-200 shadow-[0_2px_8px_rgba(0,0,0,0.04)] text-[#0F172A]'
+                        : 'text-[#475569] hover:bg-black/[0.03] hover:text-[#0F172A] border border-transparent'
                     }`}
                   >
                     <div className="flex items-center gap-3">
                       <span
                         className={`font-mono text-xs font-semibold ${
-                          active ? 'text-[#2563EB]' : 'text-[#71717A]'
+                          active ? 'text-[#1D4ED8]' : 'text-[#64748B]'
                         }`}
                       >
                         {layer.step}
                       </span>
                       <div>
                         <div className="text-sm font-semibold">{layer.title}</div>
-                        <div className="text-[11px] text-[#71717A]">{layer.subtitle}</div>
+                        <div className="text-[11px] text-[#64748B]">{layer.subtitle}</div>
                       </div>
                     </div>
                     <ChevronRight
                       className={`h-4 w-4 transition-transform ${
-                        active ? 'text-[#111111] translate-x-0.5' : 'text-[#A1A1AA]'
+                        active ? 'text-[#0F172A] translate-x-0.5' : 'text-[#94A3B8]'
                       }`}
                     />
                   </button>
@@ -206,7 +206,7 @@ export default function ArchitectureShowcase({ health }) {
             </div>
 
             {/* Active Layer Detail Pane (7 cols) */}
-            <div className="lg:col-span-7 rounded-xl border border-black/[0.08] bg-white p-6">
+            <div className="lg:col-span-7 rounded-xl border border-slate-200/90 bg-white p-6">
               <AnimatePresence mode="wait">
                 <motion.div
                   key={activeLayer.id}
@@ -218,24 +218,24 @@ export default function ArchitectureShowcase({ health }) {
                 >
                   <div className="space-y-2">
                     <div className="flex items-center justify-between gap-2">
-                      <span className="font-mono text-xs font-medium text-[#2563EB]">
+                      <span className="font-mono text-xs font-medium text-[#1D4ED8]">
                         {activeLayer.subtitle}
                       </span>
-                      <span className="rounded-full bg-black/[0.05] px-2.5 py-0.5 font-mono text-[11px] text-[#52525B]">
+                      <span className="rounded-full bg-slate-100 px-2.5 py-0.5 font-mono text-[11px] text-[#475569]">
                         {activeLayer.badge}
                       </span>
                     </div>
-                    <h3 className="text-xl font-semibold text-[#111111]">{activeLayer.title}</h3>
-                    <p className="text-sm leading-relaxed text-[#52525B]">{activeLayer.summary}</p>
+                    <h3 className="text-xl font-semibold text-[#0F172A]">{activeLayer.title}</h3>
+                    <p className="text-sm leading-relaxed text-[#475569]">{activeLayer.summary}</p>
                   </div>
 
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-4 border-t border-black/[0.07]">
                     {activeLayer.specs.map((spec) => (
                       <div key={spec.label} className="space-y-1">
-                        <div className="text-[11px] uppercase tracking-wider text-[#71717A]">
+                        <div className="text-[11px] uppercase tracking-wider text-[#64748B]">
                           {spec.label}
                         </div>
-                        <div className="font-mono text-xs font-semibold text-[#111111] leading-relaxed">
+                        <div className="font-mono text-xs font-semibold text-[#0F172A] leading-relaxed">
                           {spec.value}
                         </div>
                       </div>

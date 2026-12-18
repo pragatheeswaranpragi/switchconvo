@@ -138,7 +138,7 @@ export default function UserManual() {
   return (
     <section
       id="user-manual"
-      className="scroll-mt-32 border-b border-black/[0.08] bg-white py-16 sm:py-20"
+      className="scroll-mt-32 border-b border-slate-200/90 bg-white py-16 lg:py-20"
     >
       <GridContainer>
         {/* Header */}
@@ -149,37 +149,37 @@ export default function UserManual() {
           transition={{ duration: 0.45, ease: EASE }}
           className="mb-8 space-y-2.5 max-w-3xl"
         >
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-[#059669]/10 px-3 py-1 font-mono text-[11px] font-semibold uppercase tracking-wider text-[#059669]">
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-[#1D4ED8]/10 px-3 py-1 font-mono text-[11px] font-semibold uppercase tracking-wider text-[#1D4ED8]">
             <BookMarked className="h-3.5 w-3.5" />
             <span>Plain-English User Manual</span>
           </span>
-          <h2 className="text-3xl sm:text-4xl font-semibold tracking-[-0.03em] text-[#111111]">
+          <h2 className="text-2xl sm:text-3xl lg:text-[34px] font-semibold tracking-[-0.025em] leading-[1.18] text-[#0F172A]">
             How to use SwitchConvo in 60 seconds.
           </h2>
-          <p className="text-base text-[#52525B] leading-relaxed">
+          <p className="text-base text-[#475569] leading-relaxed">
             No jargon. Connect once with the same email, then pick what you want to do below and
             copy the exact phrase into your AI chat, IDE, or CLI.
           </p>
         </motion.div>
 
         {/* Step 0: Connect Once Banner */}
-        <div className="mb-8 rounded-2xl border border-black/[0.08] bg-[#FAFAF9] p-5 sm:p-6">
+        <div className="mb-8 rounded-xl border border-slate-200/90 bg-[#F8FAFC] p-5 sm:p-6">
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-center">
             <div className="lg:col-span-7 space-y-1.5">
-              <div className="inline-flex items-center gap-1.5 font-mono text-[11px] font-semibold uppercase tracking-wider text-[#2563EB]">
+              <div className="inline-flex items-center gap-1.5 font-mono text-[11px] font-semibold uppercase tracking-wider text-[#1D4ED8]">
                 <Sparkles className="h-3.5 w-3.5" />
                 <span>One-Time Setup (Works Everywhere)</span>
               </div>
-              <h3 className="text-lg font-semibold text-[#111111]">
+              <h3 className="text-lg font-semibold text-[#0F172A]">
                 Add one URL, sign in with the same Google or GitHub email.
               </h3>
-              <p className="text-xs sm:text-sm text-[#52525B] leading-relaxed">
+              <p className="text-xs sm:text-sm text-[#475569] leading-relaxed">
                 Paste the URL into Claude, Gemini, Cursor, Claude Code, Antigravity, or OpenCode.
                 Every tool signed into the same email shares your private encrypted vault.
               </p>
             </div>
-            <div className="lg:col-span-5 flex items-center justify-between gap-2.5 rounded-xl border border-black/[0.10] bg-white px-3.5 py-2.5 shadow-[0_2px_8px_rgba(0,0,0,0.03)]">
-              <code className="truncate font-mono text-xs font-medium text-[#111111]">
+            <div className="lg:col-span-5 flex items-center justify-between gap-2.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 shadow-[0_2px_8px_rgba(0,0,0,0.03)]">
+              <code className="truncate font-mono text-xs font-medium text-[#0F172A]">
                 {ENDPOINT_URL}
               </code>
               <CopyButton
@@ -193,9 +193,9 @@ export default function UserManual() {
         </div>
 
         {/* Interactive "Pick Your Goal" Manual */}
-        <div className="overflow-hidden rounded-2xl border border-black/[0.08] bg-white shadow-[0_2px_10px_rgba(0,0,0,0.02)]">
+        <div className="overflow-hidden rounded-xl border border-slate-200/90 bg-white shadow-[0_2px_10px_rgba(0,0,0,0.02)]">
           {/* Goal Selector Tabs */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2 border-b border-black/[0.08] bg-[#FAFAF9] p-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2 border-b border-slate-200/90 bg-[#F8FAFC] p-3">
             {GOAL_GUIDES.map((goal) => {
               const Icon = goal.icon;
               const isActive = goal.id === selectedGoal;
@@ -207,25 +207,25 @@ export default function UserManual() {
                   className={`relative rounded-xl p-3 text-left transition-colors ${
                     isActive
                       ? 'text-white'
-                      : 'text-[#52525B] hover:bg-black/[0.04] hover:text-[#111111]'
+                      : 'text-[#475569] hover:bg-slate-100/80 hover:text-[#0F172A]'
                   }`}
                 >
                   {isActive && (
                     <motion.span
                       layoutId="user-manual-goal-tab"
                       transition={SPRING}
-                      className="absolute inset-0 rounded-xl bg-[#111111]"
+                      className="absolute inset-0 rounded-xl bg-[#0F172A]"
                     />
                   )}
                   <div className="relative z-10 flex items-center gap-2">
                     <Icon
-                      className={`h-4 w-4 shrink-0 ${isActive ? 'text-[#60A5FA]' : 'text-[#71717A]'}`}
+                      className={`h-4 w-4 shrink-0 ${isActive ? 'text-[#60A5FA]' : 'text-[#64748B]'}`}
                     />
                     <span className="text-xs font-semibold">{goal.label}</span>
                   </div>
                   <div
                     className={`relative z-10 mt-1 pl-6 font-mono text-[10px] ${
-                      isActive ? 'text-white/75' : 'text-[#71717A]'
+                      isActive ? 'text-white/75' : 'text-[#64748B]'
                     }`}
                   >
                     {goal.subtitle}
@@ -243,7 +243,7 @@ export default function UserManual() {
             transition={{ duration: 0.2, ease: EASE }}
             className="p-5 sm:p-7 space-y-6"
           >
-            <div className="rounded-xl border border-[#2563EB]/15 bg-[#2563EB]/[0.04] px-4 py-3 text-xs sm:text-sm text-[#1E3A8A]">
+            <div className="rounded-xl border border-[#1D4ED8]/15 bg-[#1D4ED8]/[0.04] px-4 py-3 text-xs sm:text-sm text-[#1E3A8A]">
               <span className="font-semibold">When to use this: </span>
               {current.whenToUse}
             </div>
@@ -252,17 +252,17 @@ export default function UserManual() {
               {current.steps.map((step, idx) => (
                 <div
                   key={step.title}
-                  className="rounded-xl border border-black/[0.08] bg-[#FAFAF9] p-4 space-y-2.5"
+                  className="rounded-xl border border-slate-200/90 bg-[#F8FAFC] p-4 space-y-2.5"
                 >
                   <div className="flex items-center gap-2.5">
-                    <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-[#111111] font-mono text-[11px] font-semibold text-white">
+                    <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-[#0F172A] font-mono text-[11px] font-semibold text-white">
                       {idx + 1}
                     </span>
-                    <h4 className="text-sm font-semibold text-[#111111]">{step.title}</h4>
+                    <h4 className="text-sm font-semibold text-[#0F172A]">{step.title}</h4>
                   </div>
 
-                  <div className="flex items-center justify-between gap-3 rounded-lg border border-black/[0.08] bg-white px-3.5 py-2">
-                    <code className="overflow-x-auto font-mono text-xs text-[#2563EB] whitespace-nowrap">
+                  <div className="flex items-center justify-between gap-3 rounded-lg border border-slate-200/90 bg-white px-3.5 py-2">
+                    <code className="overflow-x-auto font-mono text-xs text-[#1D4ED8] whitespace-nowrap">
                       {step.say}
                     </code>
                     <CopyButton
@@ -273,18 +273,18 @@ export default function UserManual() {
                     />
                   </div>
 
-                  <p className="text-xs leading-relaxed text-[#52525B]">
-                    <span className="font-medium text-[#111111]">What happens: </span>
+                  <p className="text-xs leading-relaxed text-[#475569]">
+                    <span className="font-medium text-[#0F172A]">What happens: </span>
                     {step.whatHappens}
                   </p>
                 </div>
               ))}
             </div>
 
-            <div className="flex items-start gap-2 rounded-xl border border-black/[0.07] bg-[#FAFAF9] px-4 py-3 text-xs text-[#52525B]">
-              <GitBranch className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#2563EB]" />
+            <div className="flex items-start gap-2 rounded-xl border border-black/[0.07] bg-[#F8FAFC] px-4 py-3 text-xs text-[#475569]">
+              <GitBranch className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#1D4ED8]" />
               <span>
-                <strong className="text-[#111111]">Pro Tip:</strong> {current.tip}
+                <strong className="text-[#0F172A]">Pro Tip:</strong> {current.tip}
               </span>
             </div>
           </motion.div>
@@ -292,12 +292,12 @@ export default function UserManual() {
 
         {/* Bottom Row: 1-Page Command Cheat Sheet + Plain-English Safety Promises */}
         <div className="mt-6 grid grid-cols-1 lg:grid-cols-12 gap-5">
-          <div className="lg:col-span-7 rounded-2xl border border-black/[0.08] bg-[#FAFAF9] p-5 sm:p-6 space-y-4">
+          <div className="lg:col-span-7 rounded-xl border border-slate-200/90 bg-[#F8FAFC] p-5 sm:p-6 space-y-4">
             <div className="flex items-center justify-between">
-              <h3 className="text-base font-semibold text-[#111111]">
+              <h3 className="text-base font-semibold text-[#0F172A]">
                 All Everyday Commands (Cheat Sheet)
               </h3>
-              <span className="font-mono text-[10px] uppercase tracking-wider text-[#71717A]">
+              <span className="font-mono text-[10px] uppercase tracking-wider text-[#64748B]">
                 8 phrases
               </span>
             </div>
@@ -309,7 +309,7 @@ export default function UserManual() {
                   className="rounded-xl border border-black/[0.07] bg-white p-3 space-y-1.5"
                 >
                   <div className="flex items-center justify-between gap-2">
-                    <code className="truncate font-mono text-[11px] font-semibold text-[#2563EB]">
+                    <code className="truncate font-mono text-[11px] font-semibold text-[#1D4ED8]">
                       {item.cmd}
                     </code>
                     <CopyButton
@@ -319,32 +319,32 @@ export default function UserManual() {
                       className="py-0.5 px-2 text-[10px] shrink-0"
                     />
                   </div>
-                  <p className="text-[11px] leading-snug text-[#52525B]">{item.desc}</p>
+                  <p className="text-[11px] leading-snug text-[#475569]">{item.desc}</p>
                 </div>
               ))}
             </div>
           </div>
 
-          <div className="lg:col-span-5 rounded-2xl border border-black/[0.08] bg-[#FAFAF9] p-5 sm:p-6 space-y-4">
+          <div className="lg:col-span-5 rounded-xl border border-slate-200/90 bg-[#F8FAFC] p-5 sm:p-6 space-y-4">
             <div className="flex items-center gap-2">
-              <ShieldCheck className="h-4 w-4 text-[#059669]" />
-              <h3 className="text-base font-semibold text-[#111111]">
+              <ShieldCheck className="h-4 w-4 text-[#1D4ED8]" />
+              <h3 className="text-base font-semibold text-[#0F172A]">
                 Built-In Safety Guarantees
               </h3>
             </div>
             <ul className="space-y-3">
               {SAFETY_PROMISES.map((rule) => (
-                <li key={rule} className="flex items-start gap-2.5 text-xs leading-relaxed text-[#52525B]">
-                  <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-[#059669]" />
+                <li key={rule} className="flex items-start gap-2.5 text-xs leading-relaxed text-[#475569]">
+                  <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-[#1D4ED8]" />
                   <span>{rule}</span>
                 </li>
               ))}
             </ul>
-            <div className="pt-1 flex items-center gap-1.5 text-[11px] font-medium text-[#111111]">
+            <div className="pt-1 flex items-center gap-1.5 text-[11px] font-medium text-[#0F172A]">
               <span>Need exact setup configs?</span>
               <a
                 href="#install"
-                className="inline-flex items-center gap-1 text-[#2563EB] hover:underline"
+                className="inline-flex items-center gap-1 text-[#1D4ED8] hover:underline"
               >
                 <span>Jump to Installation</span>
                 <ArrowRight className="h-3 w-3" />

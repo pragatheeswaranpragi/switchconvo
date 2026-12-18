@@ -95,7 +95,7 @@ export default function ProjectGrabShowcase({ onNavigate }) {
   const problem = PROJECT_PROBLEMS.find((p) => p.id === activeId) || PROJECT_PROBLEMS[0];
 
   return (
-    <section id="project-grab" className="py-20 sm:py-28 bg-white border-b border-black/[0.08]">
+    <section id="project-grab" className="py-20 lg:py-24 bg-white border-b border-slate-200/90">
       <GridContainer className="space-y-14">
         {/* Section Header */}
         <motion.div
@@ -106,16 +106,16 @@ export default function ProjectGrabShowcase({ onNavigate }) {
           className="flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between"
         >
           <div className="space-y-3 max-w-2xl">
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-[#2563EB]/10 px-3 py-1 font-mono text-[11px] font-semibold uppercase tracking-wider text-[#2563EB]">
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-[#1D4ED8]/10 px-3 py-1 font-mono text-[11px] font-semibold uppercase tracking-wider text-[#1D4ED8]">
               <FolderGit2 className="h-3.5 w-3.5" />
               <span>Project Grab · IDE &amp; CLI</span>
             </span>
-            <h2 className="text-3xl sm:text-4xl font-semibold tracking-[-0.03em] text-[#111111]">
+            <h2 className="text-2xl sm:text-3xl lg:text-[34px] font-semibold tracking-[-0.025em] leading-[1.18] text-[#0F172A]">
               Hand off your entire coding workspace—not just the chat.
             </h2>
-            <p className="text-base text-[#52525B] leading-relaxed">
+            <p className="text-base text-[#475569] leading-relaxed">
               Say{' '}
-              <code className="rounded bg-black/[0.06] px-1.5 py-0.5 font-mono text-sm font-semibold text-[#111111]">
+              <code className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-sm font-semibold text-[#0F172A]">
                 switchconvo grab project
               </code>{' '}
               to snapshot your git state, touched files, task checklist, failing test diagnostics,
@@ -126,7 +126,7 @@ export default function ProjectGrabShowcase({ onNavigate }) {
           <button
             type="button"
             onClick={() => onNavigate('/docs', 'project-handoff')}
-            className="inline-flex items-center gap-1.5 self-start lg:self-end rounded-xl border border-black/[0.10] bg-[#FAFAF9] hover:border-black/[0.22] px-4 py-2.5 text-xs font-semibold text-[#111111] transition-colors"
+            className="inline-flex items-center gap-1.5 self-start lg:self-end rounded-xl border border-slate-200 bg-[#F8FAFC] hover:border-black/[0.22] px-4 py-2.5 text-xs font-semibold text-[#0F172A] transition-colors"
           >
             <span>Read Project Handoff Docs</span>
             <ArrowRight className="h-3.5 w-3.5" />
@@ -136,23 +136,23 @@ export default function ProjectGrabShowcase({ onNavigate }) {
         {/* Mode A vs Mode B Architectural Comparison */}
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
           {/* Mode A Card */}
-          <div className="rounded-2xl border border-black/[0.08] bg-[#FAFAF9] p-6 sm:p-7 space-y-5">
+          <div className="rounded-xl border border-slate-200/90 bg-[#F8FAFC] p-6 sm:p-7 space-y-5">
             <div className="flex items-start justify-between gap-4">
               <div className="space-y-1">
-                <span className="inline-flex items-center gap-1.5 font-mono text-[11px] font-semibold uppercase tracking-wider text-[#2563EB]">
+                <span className="inline-flex items-center gap-1.5 font-mono text-[11px] font-semibold uppercase tracking-wider text-[#1D4ED8]">
                   <Laptop className="h-3.5 w-3.5" />
                   <span>Mode A · Same Machine</span>
                 </span>
-                <h3 className="text-xl font-semibold text-[#111111]">
+                <h3 className="text-xl font-semibold text-[#0F172A]">
                   Instant IDE-to-IDE &amp; CLI Switching
                 </h3>
               </div>
-              <span className="rounded-full bg-[#EFF6FF] border border-[#2563EB]/20 px-2.5 py-1 font-mono text-[10px] font-semibold text-[#1D4ED8] shrink-0">
+              <span className="rounded-full bg-[#EFF6FF] border border-[#1D4ED8]/20 px-2.5 py-1 font-mono text-[10px] font-semibold text-[#1D4ED8] shrink-0">
                 Zero Disk Changes
               </span>
             </div>
 
-            <p className="text-sm leading-relaxed text-[#52525B]">
+            <p className="text-sm leading-relaxed text-[#475569]">
               Switching from <strong>Cursor → Antigravity</strong> or{' '}
               <strong>Claude Code → OpenCode</strong> on the same laptop? Your files are already on
               disk. SwitchConvo transfers the git context, touched file summaries, task plan, and
@@ -165,18 +165,18 @@ export default function ProjectGrabShowcase({ onNavigate }) {
                   key={f.label}
                   className="rounded-xl border border-black/[0.07] bg-white px-3.5 py-2.5"
                 >
-                  <div className="text-xs font-semibold text-[#111111]">{f.label}</div>
-                  <div className="font-mono text-[11px] text-[#71717A] mt-0.5">{f.desc}</div>
+                  <div className="text-xs font-semibold text-[#0F172A]">{f.label}</div>
+                  <div className="font-mono text-[11px] text-[#64748B] mt-0.5">{f.desc}</div>
                 </div>
               ))}
             </div>
           </div>
 
           {/* Mode B Card */}
-          <div className="rounded-2xl border border-black/[0.12] bg-[#0F1014] bg-dark-grid p-6 sm:p-7 text-white dark-card-glow space-y-5">
+          <div className="rounded-xl border border-black/[0.12] bg-[#0B0F19] bg-dark-grid p-6 sm:p-7 text-white dark-card-glow space-y-5">
             <div className="flex items-start justify-between gap-4">
               <div className="space-y-1">
-                <span className="inline-flex items-center gap-1.5 font-mono text-[11px] font-semibold uppercase tracking-wider text-[#6EE7B7]">
+                <span className="inline-flex items-center gap-1.5 font-mono text-[11px] font-semibold uppercase tracking-wider text-[#93C5FD]">
                   <GitBranch className="h-3.5 w-3.5" />
                   <span>Mode B · Cross-Machine Patch</span>
                 </span>
@@ -184,35 +184,35 @@ export default function ProjectGrabShowcase({ onNavigate }) {
                   Direct Encrypted Patch API + Safe Resume
                 </h3>
               </div>
-              <span className="rounded-full bg-[#059669]/20 border border-[#059669]/35 px-2.5 py-1 font-mono text-[10px] font-semibold text-[#6EE7B7] shrink-0">
+              <span className="rounded-full bg-[#1D4ED8]/20 border border-[#1D4ED8]/35 px-2.5 py-1 font-mono text-[10px] font-semibold text-[#93C5FD] shrink-0">
                 Bypasses LLM Tokens
               </span>
             </div>
 
-            <p className="text-sm leading-relaxed text-[#D4D4D8]">
+            <p className="text-sm leading-relaxed text-[#CBD5E1]">
               Moving to another laptop, remote VM, or teammate? Pipe{' '}
               <code className="rounded bg-white/10 px-1.5 py-0.5 font-mono text-xs text-white">
                 git diff
               </code>{' '}
-              directly to <code className="font-mono text-xs text-[#6EE7B7]">POST /api/patches</code>{' '}
+              directly to <code className="font-mono text-xs text-[#93C5FD]">POST /api/patches</code>{' '}
               (up to 512 KB, AES-256-GCM encrypted). On resume, the target AI follows the{' '}
               <strong className="text-white">Safe Resume Protocol</strong>:
             </p>
 
             <div className="space-y-2 font-mono text-xs">
               <div className="flex items-center gap-2.5 rounded-lg bg-white/[0.05] border border-white/[0.08] px-3.5 py-2">
-                <span className="text-[#6EE7B7] font-semibold">1.</span>
-                <span className="text-[#E4E4E7]">Verify local branch &amp; base commit match</span>
+                <span className="text-[#93C5FD] font-semibold">1.</span>
+                <span className="text-[#E2E8F0]">Verify local branch &amp; base commit match</span>
               </div>
               <div className="flex items-center gap-2.5 rounded-lg bg-white/[0.05] border border-white/[0.08] px-3.5 py-2">
-                <span className="text-[#6EE7B7] font-semibold">2.</span>
-                <span className="text-[#E4E4E7]">
+                <span className="text-[#93C5FD] font-semibold">2.</span>
+                <span className="text-[#E2E8F0]">
                   Dry-run <code className="text-[#93C5FD]">git apply --check</code> (never blind-overwrites)
                 </span>
               </div>
               <div className="flex items-center gap-2.5 rounded-lg bg-white/[0.05] border border-white/[0.08] px-3.5 py-2">
-                <span className="text-[#6EE7B7] font-semibold">3.</span>
-                <span className="text-[#E4E4E7]">Ask user confirmation before applying patch to disk</span>
+                <span className="text-[#93C5FD] font-semibold">3.</span>
+                <span className="text-[#E2E8F0]">Ask user confirmation before applying patch to disk</span>
               </div>
             </div>
           </div>
@@ -222,10 +222,10 @@ export default function ProjectGrabShowcase({ onNavigate }) {
         <div className="space-y-6">
           <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
             <div>
-              <h3 className="text-xl sm:text-2xl font-semibold tracking-[-0.02em] text-[#111111]">
+              <h3 className="text-xl sm:text-2xl font-semibold tracking-[-0.02em] text-[#0F172A]">
                 Real-life engineering problems solved by Project Grab
               </h3>
-              <p className="text-sm text-[#52525B] mt-1">
+              <p className="text-sm text-[#475569] mt-1">
                 Select a real scenario to inspect the before/after workflow and exact workspace snapshot.
               </p>
             </div>
@@ -241,25 +241,25 @@ export default function ProjectGrabShowcase({ onNavigate }) {
                     key={item.id}
                     type="button"
                     onClick={() => setActiveId(item.id)}
-                    className={`w-full rounded-2xl border p-4 text-left transition-all ${
+                    className={`w-full rounded-xl border p-4 text-left transition-all ${
                       active
-                        ? 'bg-[#FAFAF9] border-[#2563EB]/35 shadow-[0_8px_24px_rgba(37,99,235,0.07)]'
-                        : 'bg-white border-black/[0.08] hover:border-black/[0.16]'
+                        ? 'bg-[#F8FAFC] border-[#1D4ED8]/35 shadow-[0_8px_24px_rgba(37,99,235,0.07)]'
+                        : 'bg-white border-slate-200/90 hover:border-black/[0.16]'
                     }`}
                   >
                     <span
                       className={`inline-block rounded-md px-2 py-0.5 font-mono text-[10px] font-semibold ${
                         active
-                          ? 'bg-[#2563EB] text-white'
-                          : 'bg-black/[0.05] text-[#52525B]'
+                          ? 'bg-[#1D4ED8] text-white'
+                          : 'bg-slate-100 text-[#475569]'
                       }`}
                     >
                       {item.badge}
                     </span>
-                    <div className="mt-2 text-sm font-semibold text-[#111111] leading-snug">
+                    <div className="mt-2 text-sm font-semibold text-[#0F172A] leading-snug">
                       {item.title}
                     </div>
-                    <div className="mt-1 text-xs text-[#71717A] leading-relaxed">
+                    <div className="mt-1 text-xs text-[#64748B] leading-relaxed">
                       {item.shortDesc}
                     </div>
                   </button>
@@ -268,7 +268,7 @@ export default function ProjectGrabShowcase({ onNavigate }) {
             </div>
 
             {/* Scenario Detail Panel (8 cols) */}
-            <div className="lg:col-span-8 rounded-2xl border border-black/[0.08] bg-[#FAFAF9] p-6 sm:p-7">
+            <div className="lg:col-span-8 rounded-xl border border-slate-200/90 bg-[#F8FAFC] p-6 sm:p-7">
               <AnimatePresence mode="wait">
                 <motion.div
                   key={problem.id}
@@ -280,16 +280,16 @@ export default function ProjectGrabShowcase({ onNavigate }) {
                 >
                   {/* Before vs After */}
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                    <div className="rounded-xl border border-black/[0.08] bg-white p-4 space-y-2">
-                      <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#71717A]">
-                        <XCircle className="h-4 w-4 text-[#A1A1AA]" />
+                    <div className="rounded-xl border border-slate-200/90 bg-white p-4 space-y-2">
+                      <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#64748B]">
+                        <XCircle className="h-4 w-4 text-[#94A3B8]" />
                         <span>The Real-Life Problem</span>
                       </div>
-                      <p className="text-sm leading-relaxed text-[#52525B]">{problem.before}</p>
+                      <p className="text-sm leading-relaxed text-[#475569]">{problem.before}</p>
                     </div>
-                    <div className="rounded-xl border border-[#2563EB]/25 bg-[#EFF6FF]/70 p-4 space-y-2">
+                    <div className="rounded-xl border border-[#1D4ED8]/25 bg-[#EFF6FF]/70 p-4 space-y-2">
                       <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#1D4ED8]">
-                        <CheckCircle2 className="h-4 w-4 text-[#2563EB]" />
+                        <CheckCircle2 className="h-4 w-4 text-[#1D4ED8]" />
                         <span>How Project Grab Solves It</span>
                       </div>
                       <p className="text-sm leading-relaxed text-[#1E3A8A]">{problem.after}</p>
@@ -297,7 +297,7 @@ export default function ProjectGrabShowcase({ onNavigate }) {
                   </div>
 
                   {/* Commands + Live Snapshot Preview */}
-                  <div className="rounded-xl bg-[#0F1014] border border-white/[0.10] p-5 text-white space-y-4">
+                  <div className="rounded-xl bg-[#0B0F19] border border-white/[0.10] p-5 text-white space-y-4">
                     <div className="space-y-2.5">
                       {problem.commands.map((c) => (
                         <div key={c.step} className="space-y-1">
@@ -313,8 +313,8 @@ export default function ProjectGrabShowcase({ onNavigate }) {
                               className="py-0.5 px-2 text-[10px]"
                             />
                           </div>
-                          <div className="rounded-lg bg-black/60 border border-white/[0.08] px-3 py-2 font-mono text-xs text-[#F4F4F5] overflow-x-auto whitespace-nowrap">
-                            <span className="text-[#71717A]">$ </span>
+                          <div className="rounded-lg bg-black/60 border border-white/[0.08] px-3 py-2 font-mono text-xs text-[#F1F5F9] overflow-x-auto whitespace-nowrap">
+                            <span className="text-[#64748B]">$ </span>
                             {c.cmd}
                           </div>
                         </div>
@@ -322,7 +322,7 @@ export default function ProjectGrabShowcase({ onNavigate }) {
                     </div>
 
                     <div className="border-t border-white/[0.08] pt-3.5 space-y-2 font-mono text-xs">
-                      <div className="flex items-center gap-2 text-[#E4E4E7]">
+                      <div className="flex items-center gap-2 text-[#E2E8F0]">
                         <FileCode2 className="h-3.5 w-3.5 text-[#60A5FA] shrink-0" />
                         <span>{problem.snapshot.repo}</span>
                       </div>
@@ -330,7 +330,7 @@ export default function ProjectGrabShowcase({ onNavigate }) {
                         {problem.snapshot.files.map((f) => (
                           <span
                             key={f}
-                            className="rounded bg-white/[0.07] border border-white/[0.08] px-2 py-0.5 text-[11px] text-[#D4D4D8]"
+                            className="rounded bg-white/[0.07] border border-white/[0.08] px-2 py-0.5 text-[11px] text-[#CBD5E1]"
                           >
                             {f}
                           </span>
@@ -340,7 +340,7 @@ export default function ProjectGrabShowcase({ onNavigate }) {
                         <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
                         <span>{problem.snapshot.diagnostics}</span>
                       </div>
-                      <div className="flex items-center gap-2 text-[#6EE7B7] text-[11px] font-semibold">
+                      <div className="flex items-center gap-2 text-[#93C5FD] text-[11px] font-semibold">
                         <ShieldCheck className="h-3.5 w-3.5 shrink-0" />
                         <span>{problem.snapshot.resumeMode}</span>
                       </div>

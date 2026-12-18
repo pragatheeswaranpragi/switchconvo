@@ -5,11 +5,23 @@
 @layer base {
   :root {
     color-scheme: light;
+    --bg-canvas: #ffffff;
+    --bg-surface: #f8fafc;
+    --bg-elevated: #f1f5f9;
+    --bg-terminal: #0b0f19;
+    --border-subtle: #e2e8f0;
+    --border-strong: #cbd5e1;
+    --ink-primary: #0f172a;
+    --ink-secondary: #475569;
+    --ink-muted: #64748b;
+    --accent-primary: #1d4ed8;
+    --accent-hover: #1e40af;
+    --accent-tint: #eff6ff;
   }
 
   html {
-    background-color: #fafaf9;
-    color: #111111;
+    background-color: var(--bg-canvas);
+    color: var(--ink-primary);
     font-family:
       'Inter',
       -apple-system,
@@ -17,44 +29,100 @@
       'Segoe UI',
       system-ui,
       sans-serif;
+    font-feature-settings: 'cv02', 'cv03', 'cv04', 'cv11';
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
+    scroll-behavior: smooth;
   }
 
   body {
     overflow-x: hidden;
-    background-color: #fafaf9;
+    background-color: var(--bg-canvas);
+    color: var(--ink-primary);
+    line-height: 1.5;
   }
 }
 
-/* Architectural subtle dot & grid backgrounds */
+@layer components {
+  .enterprise-section-white {
+    @apply bg-white border-b border-slate-200/80 py-20 lg:py-24;
+  }
+
+  .enterprise-section-slate {
+    @apply bg-[#F8FAFC] border-b border-slate-200/80 py-20 lg:py-24;
+  }
+
+  .enterprise-eyebrow {
+    @apply inline-flex items-center gap-2 rounded-full border border-slate-200 bg-white px-3 py-1 font-mono text-[11px] font-medium uppercase tracking-[0.08em] text-slate-600 shadow-[0_1px_2px_rgba(15,23,42,0.03)];
+  }
+
+  .enterprise-h1 {
+    @apply text-4xl sm:text-5xl lg:text-[52px] font-semibold tracking-[-0.03em] leading-[1.08] text-slate-900;
+  }
+
+  .enterprise-h2 {
+    @apply text-2xl sm:text-3xl lg:text-[34px] font-semibold tracking-[-0.025em] leading-[1.18] text-slate-900;
+  }
+
+  .enterprise-h3 {
+    @apply text-base font-semibold tracking-[-0.015em] leading-snug text-slate-900;
+  }
+
+  .enterprise-lead {
+    @apply text-base sm:text-[17px] font-normal leading-relaxed text-slate-600;
+  }
+
+  .enterprise-body {
+    @apply text-sm font-normal leading-relaxed text-slate-600;
+  }
+
+  .enterprise-card {
+    @apply rounded-xl border border-slate-200/90 bg-white p-6 shadow-[0_1px_2px_rgba(15,23,42,0.04)] transition-colors hover:border-slate-300;
+  }
+
+  .enterprise-card-subtle {
+    @apply rounded-xl border border-slate-200/80 bg-[#F8FAFC] p-6;
+  }
+
+  .enterprise-btn-primary {
+    @apply inline-flex items-center justify-center gap-2 rounded-lg bg-slate-900 hover:bg-slate-800 px-4 py-2.5 text-sm font-medium leading-none text-white transition-colors shadow-[0_1px_2px_rgba(15,23,42,0.12)];
+  }
+
+  .enterprise-btn-secondary {
+    @apply inline-flex items-center justify-center gap-2 rounded-lg border border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50 px-4 py-2.5 text-sm font-medium leading-none text-slate-900 transition-colors shadow-[0_1px_2px_rgba(15,23,42,0.03)];
+  }
+}
+
+/* Subtle enterprise architectural grid */
 .bg-arch-grid {
   background-image:
-    linear-gradient(to right, rgba(17, 17, 17, 0.04) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(17, 17, 17, 0.04) 1px, transparent 1px);
-  background-size: 36px 36px;
+    linear-gradient(to right, rgba(15, 23, 42, 0.035) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(15, 23, 42, 0.035) 1px, transparent 1px);
+  background-size: 40px 40px;
 }
 
 .bg-dark-grid {
   background-image:
-    linear-gradient(to right, rgba(255, 255, 255, 0.045) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(255, 255, 255, 0.045) 1px, transparent 1px);
-  background-size: 28px 28px;
+    linear-gradient(to right, rgba(255, 255, 255, 0.04) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(255, 255, 255, 0.04) 1px, transparent 1px);
+  background-size: 32px 32px;
 }
 
-/* International editorial radial ambient glow */
+/* Restrained single-tone cobalt ambient wash for hero only */
 .hero-ambient {
-  background:
-    radial-gradient(60% 45% at 18% 0%, rgba(37, 99, 235, 0.085) 0%, rgba(37, 99, 235, 0) 70%),
-    radial-gradient(50% 45% at 88% 12%, rgba(5, 150, 105, 0.075) 0%, rgba(5, 150, 105, 0) 70%);
+  background: radial-gradient(
+    70% 50% at 50% 0%,
+    rgba(29, 78, 216, 0.06) 0%,
+    rgba(29, 78, 216, 0) 75%
+  );
 }
 
-/* Subtle dark card spotlight rim */
+/* Refined dark terminal shadow */
 .dark-card-glow {
   box-shadow:
-    0 32px 72px -12px rgba(15, 23, 42, 0.28),
-    0 4px 16px rgba(15, 23, 42, 0.14),
-    inset 0 1px 0 rgba(255, 255, 255, 0.08);
+    0 20px 48px -12px rgba(15, 23, 42, 0.22),
+    0 2px 8px rgba(15, 23, 42, 0.08),
+    inset 0 1px 0 rgba(255, 255, 255, 0.06);
 }
 
 @keyframes pulse-beam {
@@ -66,41 +134,37 @@
   animation: pulse-beam 2s ease-in-out infinite;
 }
 
-/* macOS Sequoia Light ambient vibrancy glass surface */
+/* Neutral frosted surface */
 .sequoia-glass {
-  background: rgba(255, 255, 255, 0.72);
-  backdrop-filter: blur(40px) saturate(180%);
-  -webkit-backdrop-filter: blur(40px) saturate(180%);
-  border: 1px solid rgba(0, 0, 0, 0.08);
-  border-top-color: rgba(255, 255, 255, 0.95);
-  box-shadow:
-    0 20px 50px rgba(15, 23, 42, 0.08),
-    0 2px 8px rgba(15, 23, 42, 0.04);
+  background: rgba(255, 255, 255, 0.88);
+  backdrop-filter: blur(24px);
+  -webkit-backdrop-filter: blur(24px);
+  border: 1px solid #e2e8f0;
+  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.06);
 }
 
 .sequoia-glass-subtle {
-  background: rgba(255, 255, 255, 0.56);
-  backdrop-filter: blur(28px) saturate(165%);
-  -webkit-backdrop-filter: blur(28px) saturate(165%);
-  border: 1px solid rgba(0, 0, 0, 0.07);
-  border-top-color: rgba(255, 255, 255, 0.9);
+  background: rgba(248, 250, 252, 0.82);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border: 1px solid #e2e8f0;
 }
 
-/* Custom subtle light scrollbars */
+/* Minimal enterprise scrollbars */
 ::-webkit-scrollbar {
   width: 8px;
   height: 8px;
 }
 
 ::-webkit-scrollbar-track {
-  background: #f5f5f7;
+  background: #f8fafc;
 }
 
 ::-webkit-scrollbar-thumb {
-  background: rgba(0, 0, 0, 0.16);
+  background: #cbd5e1;
   border-radius: 9999px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: rgba(0, 0, 0, 0.28);
+  background: #94a3b8;
 }

@@ -75,10 +75,10 @@ const TTL_PROFILES = {
 };
 
 const METRICS = [
-  { value: '0', label: 'Backend npm Deps', accent: 'text-[#1E7E34]' },
-  { value: '256-bit', label: 'Per-Email AES-GCM', accent: 'text-[#0066CC]' },
-  { value: '3 Specs', label: 'MCP 2025-06 to 2024-11', accent: 'text-[#5856D6]' },
-  { value: '$0 / mo', label: 'Cloud Run + Upstash', accent: 'text-[#D97706]' }
+  { value: '0', label: 'Backend npm Deps', accent: 'text-[#1D4ED8]' },
+  { value: '256-bit', label: 'Per-Email AES-GCM', accent: 'text-[#1D4ED8]' },
+  { value: '3 Specs', label: 'MCP 2025-06 to 2024-11', accent: 'text-[#1D4ED8]' },
+  { value: '$0 / mo', label: 'Cloud Run + Upstash', accent: 'text-[#475569]' }
 ];
 
 export default function AdvantagesVisual() {
@@ -92,9 +92,9 @@ export default function AdvantagesVisual() {
   const ttl = TTL_PROFILES[ttlKey];
 
   return (
-    <section id="advantages" className="relative py-16 sm:py-24">
+    <section id="advantages" className="relative py-20 lg:py-24">
       <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-16 -z-10 flex justify-center">
-        <div className="h-[360px] w-[720px] rounded-full bg-[#5856D6]/[0.07] blur-[150px]" />
+        <div className="h-[360px] w-[720px] rounded-full bg-[#1D4ED8]/[0.07] blur-[150px]" />
       </div>
 
       <div className="mx-auto max-w-6xl px-4 sm:px-6 space-y-8">
@@ -106,11 +106,11 @@ export default function AdvantagesVisual() {
           transition={{ duration: 0.55, ease: SILKY_EASE }}
           className="text-center max-w-2xl mx-auto"
         >
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-white/90 border border-black/[0.06] px-3.5 py-1 text-xs font-semibold text-[#5856D6] shadow-[0_4px_12px_rgba(15,23,42,0.04)]">
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-white/90 border border-slate-200/70 px-3.5 py-1 text-xs font-semibold text-[#1D4ED8] shadow-[0_4px_12px_rgba(15,23,42,0.04)]">
             <Layers className="h-3.5 w-3.5" />
             <span>Key Advantages</span>
           </span>
-          <h2 className="mt-4 text-3xl font-semibold tracking-[-0.03em] text-[#1D1D1F] sm:text-5xl">
+          <h2 className="mt-4 text-3xl font-semibold tracking-[-0.03em] text-[#0F172A] sm:text-5xl">
             Engineered to feel invisible.
           </h2>
         </motion.div>
@@ -128,27 +128,27 @@ export default function AdvantagesVisual() {
             <SpotlightCard
               spotlightColor="rgba(0, 122, 255, 0.08)"
               hoverLift={false}
-              className="h-full p-6 sm:p-7 flex flex-col justify-between gap-4 border-black/[0.06]"
+              className="h-full p-6 sm:p-7 flex flex-col justify-between gap-4 border-slate-200/70"
             >
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
-                  <h3 className="text-base font-semibold tracking-[-0.02em] text-[#1D1D1F]">
+                  <h3 className="text-base font-semibold tracking-[-0.02em] text-[#0F172A]">
                     One URL. Every AI Connected.
                   </h3>
-                  <div className="text-xs text-[#6E6E73]">
+                  <div className="text-xs text-[#475569]">
                     Hover or tap any platform · Zero browser extensions
                   </div>
                 </div>
-                <span className="inline-flex items-center gap-1.5 rounded-full bg-[#007AFF]/[0.08] px-3 py-1 text-[11px] font-semibold text-[#0066CC]">
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-[#1D4ED8]/[0.08] px-3 py-1 text-[11px] font-semibold text-[#1D4ED8]">
                   <BrandIcon name={activeNode.name} className="h-3.5 w-3.5" />
                   <span>{activeNode.name}</span>
-                  <span className="text-[#0066CC]/40">·</span>
-                  <span className="font-normal text-[#6E6E73]">{activeNode.env}</span>
+                  <span className="text-[#1D4ED8]/40">·</span>
+                  <span className="font-normal text-[#475569]">{activeNode.env}</span>
                 </span>
               </div>
 
               {/* Fluid Animated Logo Constellation Canvas */}
-              <div className="relative h-[230px] sm:h-[250px] w-full rounded-[24px] bg-gradient-to-b from-[#FBFBFD] to-[#F3F5FA] border border-black/[0.045] overflow-hidden">
+              <div className="relative h-[230px] sm:h-[250px] w-full rounded-[24px] bg-gradient-to-b from-[#F8FAFC] to-[#F3F5FA] border border-black/[0.045] overflow-hidden">
                 {/* Soft subtle radial dot matrix */}
                 <div
                   aria-hidden="true"
@@ -217,9 +217,9 @@ export default function AdvantagesVisual() {
                   <motion.div
                     animate={{ scale: [0.95, 1.12, 0.95], opacity: [0.45, 0.15, 0.45] }}
                     transition={{ duration: 4.5, repeat: Infinity, ease: 'easeInOut' }}
-                    className="absolute -inset-4 rounded-full bg-gradient-to-tr from-[#007AFF]/20 via-[#5856D6]/15 to-[#34C759]/20 blur-lg"
+                    className="absolute -inset-4 rounded-full bg-gradient-to-tr from-[#1D4ED8]/20 via-[#1D4ED8]/15 to-[#1D4ED8]/20 blur-lg"
                   />
-                  <div className="relative flex h-14 w-14 items-center justify-center rounded-[18px] bg-white/95 border border-black/[0.06] shadow-[0_14px_34px_rgba(0,122,255,0.16)]">
+                  <div className="relative flex h-14 w-14 items-center justify-center rounded-[18px] bg-white/95 border border-slate-200/70 shadow-[0_14px_34px_rgba(0,122,255,0.16)]">
                     <SwitchConvoLogo className="h-8 w-8" />
                   </div>
                 </div>
@@ -242,8 +242,8 @@ export default function AdvantagesVisual() {
                       <span
                         className={`rounded-full px-2 py-0.5 text-[10px] font-semibold transition-colors ${
                           isFocused
-                            ? 'bg-white text-[#1D1D1F] shadow-sm'
-                            : 'text-[#6E6E73]'
+                            ? 'bg-white text-[#0F172A] shadow-sm'
+                            : 'text-[#475569]'
                         }`}
                       >
                         {node.name}
@@ -266,14 +266,14 @@ export default function AdvantagesVisual() {
             <SpotlightCard
               spotlightColor="rgba(52, 199, 89, 0.09)"
               hoverLift={false}
-              className="h-full p-6 sm:p-7 flex flex-col justify-between gap-4 border-black/[0.06]"
+              className="h-full p-6 sm:p-7 flex flex-col justify-between gap-4 border-slate-200/70"
             >
               <div className="flex items-start justify-between gap-3">
                 <div>
-                  <h3 className="text-base font-semibold tracking-[-0.02em] text-[#1D1D1F]">
+                  <h3 className="text-base font-semibold tracking-[-0.02em] text-[#0F172A]">
                     Zero-Bleed Encrypted Vault
                   </h3>
-                  <div className="text-xs text-[#6E6E73]">
+                  <div className="text-xs text-[#475569]">
                     Per-email HKDF · Strict chat firewall
                   </div>
                 </div>
@@ -284,7 +284,7 @@ export default function AdvantagesVisual() {
                   aria-label="Toggle AES-256 Encryption Preview"
                   onClick={() => setVaultEncrypted((v) => !v)}
                   className={`relative h-6 w-11 shrink-0 rounded-full p-0.5 transition-colors duration-300 ${
-                    vaultEncrypted ? 'bg-[#34C759]' : 'bg-black/[0.14]'
+                    vaultEncrypted ? 'bg-[#1D4ED8]' : 'bg-black/[0.14]'
                   }`}
                 >
                   <motion.div
@@ -306,7 +306,7 @@ export default function AdvantagesVisual() {
                     opacity: vaultEncrypted ? [0.6, 0.25, 0.6] : 0.15
                   }}
                   transition={{ duration: 4.8, repeat: Infinity, ease: 'easeInOut' }}
-                  className="absolute h-40 w-40 rounded-full border border-[#34C759]/35 bg-[#34C759]/[0.03]"
+                  className="absolute h-40 w-40 rounded-full border border-[#1D4ED8]/35 bg-[#1D4ED8]/[0.03]"
                 />
                 {/* Inner subtle ring */}
                 <motion.div
@@ -315,17 +315,17 @@ export default function AdvantagesVisual() {
                     opacity: vaultEncrypted ? [0.85, 0.45, 0.85] : 0.25
                   }}
                   transition={{ duration: 3.6, repeat: Infinity, ease: 'easeInOut' }}
-                  className="absolute h-28 w-28 rounded-full border border-[#007AFF]/25 bg-white/40 backdrop-blur-sm"
+                  className="absolute h-28 w-28 rounded-full border border-[#1D4ED8]/25 bg-white/40 backdrop-blur-sm"
                 />
 
                 {/* Core Glass Lock Orb */}
                 <motion.div
                   animate={{ y: [0, -3, 0] }}
                   transition={{ duration: 4, repeat: Infinity, ease: 'easeInOut' }}
-                  className={`relative z-10 flex h-14 w-14 items-center justify-center rounded-2xl border border-white shadow-[0_14px_30px_rgba(52,199,89,0.22)] transition-colors duration-500 ${
+                  className={`relative z-10 flex h-14 w-14 items-center justify-center rounded-xl border border-white shadow-[0_14px_30px_rgba(52,199,89,0.22)] transition-colors duration-500 ${
                     vaultEncrypted
-                      ? 'bg-gradient-to-br from-[#34C759] to-[#007AFF] text-white'
-                      : 'bg-white text-[#6E6E73]'
+                      ? 'bg-gradient-to-br from-[#1D4ED8] to-[#1D4ED8] text-white'
+                      : 'bg-white text-[#475569]'
                   }`}
                 >
                   <Lock className="h-6 w-6" />
@@ -335,7 +335,7 @@ export default function AdvantagesVisual() {
                 <motion.div
                   animate={{ y: [0, -4, 0] }}
                   transition={{ duration: 3.8, repeat: Infinity, ease: 'easeInOut' }}
-                  className="absolute left-3.5 top-3.5 inline-flex items-center gap-1 rounded-full bg-white/90 border border-[#34C759]/25 px-2.5 py-1 text-[10px] font-semibold text-[#1E7E34] shadow-sm"
+                  className="absolute left-3.5 top-3.5 inline-flex items-center gap-1 rounded-full bg-white/90 border border-[#1D4ED8]/25 px-2.5 py-1 text-[10px] font-semibold text-[#1D4ED8] shadow-sm"
                 >
                   <CheckCircle2 className="h-3 w-3" />
                   Current Thread
@@ -344,17 +344,17 @@ export default function AdvantagesVisual() {
                 <motion.div
                   animate={{ y: [0, 4, 0] }}
                   transition={{ duration: 4.4, repeat: Infinity, ease: 'easeInOut' }}
-                  className="absolute right-3.5 bottom-3.5 inline-flex items-center gap-1 rounded-full bg-white/85 border border-black/[0.06] px-2.5 py-1 text-[10px] font-medium text-[#86868B] line-through"
+                  className="absolute right-3.5 bottom-3.5 inline-flex items-center gap-1 rounded-full bg-white/85 border border-slate-200/70 px-2.5 py-1 text-[10px] font-medium text-[#64748B] line-through"
                 >
                   Global Memory
                 </motion.div>
               </div>
 
               <div className="flex items-center justify-between text-[11px] font-mono">
-                <span className="text-[#6E6E73]">
+                <span className="text-[#475569]">
                   {vaultEncrypted ? 'aes-256-gcm · hkdf' : 'dev plaintext mode'}
                 </span>
-                <span className={`inline-flex items-center gap-1 font-sans font-semibold ${vaultEncrypted ? 'text-[#1E7E34]' : 'text-[#D97706]'}`}>
+                <span className={`inline-flex items-center gap-1 font-sans font-semibold ${vaultEncrypted ? 'text-[#1D4ED8]' : 'text-[#475569]'}`}>
                   <ShieldCheck className="h-3.5 w-3.5" />
                   {vaultEncrypted ? 'Protected' : 'Unencrypted'}
                 </span>
@@ -373,31 +373,31 @@ export default function AdvantagesVisual() {
             <SpotlightCard
               spotlightColor="rgba(88, 86, 214, 0.09)"
               hoverLift={false}
-              className="h-full p-6 sm:p-7 flex flex-col justify-between gap-5 border-black/[0.06]"
+              className="h-full p-6 sm:p-7 flex flex-col justify-between gap-5 border-slate-200/70"
             >
               <div className="flex items-center justify-between gap-2">
                 <div>
-                  <h3 className="text-base font-semibold tracking-[-0.02em] text-[#1D1D1F]">
+                  <h3 className="text-base font-semibold tracking-[-0.02em] text-[#0F172A]">
                     Fluid Multi-Hop Lineage
                   </h3>
-                  <div className="text-xs text-[#6E6E73]">
+                  <div className="text-xs text-[#475569]">
                     Append revisions without losing diffs
                   </div>
                 </div>
-                <span className="flex h-9 w-9 items-center justify-center rounded-2xl bg-[#5856D6]/10 text-[#5856D6]">
+                <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#1D4ED8]/10 text-[#1D4ED8]">
                   <GitBranch className="h-4 w-4" />
                 </span>
               </div>
 
               {/* Smooth Brand-Logo Hop Chain */}
-              <div className="relative rounded-[24px] bg-gradient-to-b from-[#FBFBFD] to-[#F5F4FB] border border-black/[0.045] p-5 space-y-5">
+              <div className="relative rounded-[24px] bg-gradient-to-b from-[#F8FAFC] to-[#F5F4FB] border border-black/[0.045] p-5 space-y-5">
                 <div className="relative flex items-center justify-between px-2">
                   {/* Smooth connecting track */}
                   <div className="pointer-events-none absolute inset-x-8 top-1/2 -translate-y-1/2 h-[2px] bg-black/[0.07]">
                     <motion.div
                       animate={{ width: `${(hopIdx / 2) * 100}%` }}
                       transition={{ duration: 0.45, ease: SILKY_EASE }}
-                      className="h-full rounded-full bg-gradient-to-r from-[#D97757] via-[#4285F4] to-[#5856D6]"
+                      className="h-full rounded-full bg-gradient-to-r from-[#1D4ED8] via-[#4285F4] to-[#1D4ED8]"
                     />
                   </div>
 
@@ -416,8 +416,8 @@ export default function AdvantagesVisual() {
                         <span
                           className={`rounded-full px-2 py-0.5 font-mono text-[10px] font-semibold transition-colors ${
                             selected
-                              ? 'bg-[#5856D6] text-white shadow-sm'
-                              : 'bg-white/80 text-[#6E6E73]'
+                              ? 'bg-[#1D4ED8] text-white shadow-sm'
+                              : 'bg-white/80 text-[#475569]'
                           }`}
                         >
                           {h.rev}
@@ -433,20 +433,20 @@ export default function AdvantagesVisual() {
                   initial={{ opacity: 0, y: 6 }}
                   animate={{ opacity: 1, y: 0 }}
                   transition={{ duration: 0.35, ease: SILKY_EASE }}
-                  className="rounded-2xl bg-white/95 border border-black/[0.05] px-4 py-3 shadow-[0_6px_18px_rgba(15,23,42,0.04)] flex items-center justify-between gap-3"
+                  className="rounded-xl bg-white/95 border border-black/[0.05] px-4 py-3 shadow-[0_6px_18px_rgba(15,23,42,0.04)] flex items-center justify-between gap-3"
                 >
                   <div className="flex items-center gap-2.5 min-w-0">
                     <BrandIcon name={LINEAGE_HOPS[hopIdx].ai} className="h-4 w-4 shrink-0" />
                     <div className="truncate">
-                      <div className="text-xs font-semibold text-[#1D1D1F]">
+                      <div className="text-xs font-semibold text-[#0F172A]">
                         {LINEAGE_HOPS[hopIdx].ai} · {LINEAGE_HOPS[hopIdx].rev}
                       </div>
-                      <div className="text-[11px] text-[#6E6E73] truncate">
+                      <div className="text-[11px] text-[#475569] truncate">
                         {LINEAGE_HOPS[hopIdx].detail}
                       </div>
                     </div>
                   </div>
-                  <Sparkles className="h-3.5 w-3.5 text-[#5856D6] shrink-0" />
+                  <Sparkles className="h-3.5 w-3.5 text-[#1D4ED8] shrink-0" />
                 </motion.div>
               </div>
             </SpotlightCard>
@@ -463,18 +463,18 @@ export default function AdvantagesVisual() {
             <SpotlightCard
               spotlightColor="rgba(0, 122, 255, 0.08)"
               hoverLift={false}
-              className="h-full p-6 sm:p-7 flex flex-col justify-between gap-4 border-black/[0.06]"
+              className="h-full p-6 sm:p-7 flex flex-col justify-between gap-4 border-slate-200/70"
             >
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div className="flex items-center gap-2.5">
-                  <span className="flex h-9 w-9 items-center justify-center rounded-2xl bg-[#007AFF]/10 text-[#007AFF]">
+                  <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#1D4ED8]/10 text-[#1D4ED8]">
                     <Clock className="h-4 w-4" />
                   </span>
                   <div>
-                    <h3 className="text-base font-semibold tracking-[-0.02em] text-[#1D1D1F]">
+                    <h3 className="text-base font-semibold tracking-[-0.02em] text-[#0F172A]">
                       Auto-Expiring Edge Slots
                     </h3>
-                    <div className="text-xs text-[#6E6E73]">
+                    <div className="text-xs text-[#475569]">
                       {ttl.label} · Stateless OAuth 2.1 + Upstash KV
                     </div>
                   </div>
@@ -490,7 +490,7 @@ export default function AdvantagesVisual() {
                         type="button"
                         onClick={() => setTtlKey(k)}
                         className={`relative rounded-full px-3 py-1 text-[11px] font-semibold transition-colors ${
-                          active ? 'text-[#1D1D1F]' : 'text-[#6E6E73] hover:text-[#1D1D1F]'
+                          active ? 'text-[#0F172A]' : 'text-[#475569] hover:text-[#0F172A]'
                         }`}
                       >
                         {active && (
@@ -508,7 +508,7 @@ export default function AdvantagesVisual() {
               </div>
 
               {/* Silky Smooth Morphing SVG Spline Area Chart */}
-              <div className="relative h-[165px] w-full rounded-[24px] bg-gradient-to-b from-[#FBFBFD] to-[#F3F7FD] border border-black/[0.045] overflow-hidden pt-4">
+              <div className="relative h-[165px] w-full rounded-[24px] bg-gradient-to-b from-[#F8FAFC] to-[#F3F7FD] border border-black/[0.045] overflow-hidden pt-4">
                 <svg
                   viewBox="0 0 460 120"
                   className="h-full w-full overflow-visible"
@@ -516,13 +516,13 @@ export default function AdvantagesVisual() {
                 >
                   <defs>
                     <linearGradient id="ttlAreaGrad" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="0%" stopColor="#007AFF" stopOpacity="0.24" />
-                      <stop offset="100%" stopColor="#007AFF" stopOpacity="0.01" />
+                      <stop offset="0%" stopColor="#1D4ED8" stopOpacity="0.24" />
+                      <stop offset="100%" stopColor="#1D4ED8" stopOpacity="0.01" />
                     </linearGradient>
                     <linearGradient id="ttlStrokeGrad" x1="0" y1="0" x2="1" y2="0">
-                      <stop offset="0%" stopColor="#5856D6" />
-                      <stop offset="50%" stopColor="#007AFF" />
-                      <stop offset="100%" stopColor="#34C759" />
+                      <stop offset="0%" stopColor="#1D4ED8" />
+                      <stop offset="50%" stopColor="#1D4ED8" />
+                      <stop offset="100%" stopColor="#1D4ED8" />
                     </linearGradient>
                   </defs>
 
@@ -552,7 +552,7 @@ export default function AdvantagesVisual() {
                         animate={{ cx: pt.cx, cy: pt.cy }}
                         transition={{ duration: 0.7, ease: SILKY_EASE }}
                         r="8"
-                        fill="#007AFF"
+                        fill="#1D4ED8"
                         fillOpacity="0.14"
                       />
                       <motion.circle
@@ -560,7 +560,7 @@ export default function AdvantagesVisual() {
                         transition={{ duration: 0.7, ease: SILKY_EASE }}
                         r="3.5"
                         fill="#FFFFFF"
-                        stroke="#007AFF"
+                        stroke="#1D4ED8"
                         strokeWidth="2.2"
                       />
                     </g>
@@ -569,11 +569,11 @@ export default function AdvantagesVisual() {
 
                 {/* Floating Glass Telemetry Readout */}
                 <div className="absolute left-4 top-3.5 flex items-center gap-3">
-                  <div className="inline-flex items-center gap-1.5 rounded-full bg-white/90 backdrop-blur-md border border-black/[0.06] px-3 py-1 text-xs font-semibold text-[#1D1D1F] shadow-sm">
-                    <Zap className="h-3.5 w-3.5 text-[#007AFF]" />
+                  <div className="inline-flex items-center gap-1.5 rounded-full bg-white/90 backdrop-blur-md border border-slate-200/70 px-3 py-1 text-xs font-semibold text-[#0F172A] shadow-sm">
+                    <Zap className="h-3.5 w-3.5 text-[#1D4ED8]" />
                     <span>{ttl.latency} Edge Read</span>
                   </div>
-                  <div className="inline-flex items-center gap-1.5 rounded-full bg-white/85 border border-black/[0.05] px-3 py-1 font-mono text-[11px] font-medium text-[#6E6E73]">
+                  <div className="inline-flex items-center gap-1.5 rounded-full bg-white/85 border border-black/[0.05] px-3 py-1 font-mono text-[11px] font-medium text-[#475569]">
                     <span>Slots: {ttl.slots}</span>
                   </div>
                 </div>
@@ -592,12 +592,12 @@ export default function AdvantagesVisual() {
               viewport={VIEWPORT_CONFIG}
               transition={{ duration: 0.5, delay: idx * 0.05, ease: SILKY_EASE }}
               whileHover={{ y: -2 }}
-              className="rounded-3xl bg-white/85 backdrop-blur-xl border border-black/[0.06] border-t-white p-5 text-center shadow-[0_10px_28px_rgba(15,23,42,0.04)]"
+              className="rounded-3xl bg-white/85 backdrop-blur-xl border border-slate-200/70 border-t-white p-5 text-center shadow-[0_10px_28px_rgba(15,23,42,0.04)]"
             >
               <div className={`text-2xl sm:text-3xl font-semibold tracking-tight ${m.accent}`}>
                 {m.value}
               </div>
-              <div className="mt-1 text-xs font-medium text-[#6E6E73]">{m.label}</div>
+              <div className="mt-1 text-xs font-medium text-[#475569]">{m.label}</div>
             </motion.div>
           ))}
         </div>

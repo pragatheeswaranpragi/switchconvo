@@ -92,10 +92,10 @@ export default function DocsPage({ health, onNavigate }) {
   return (
     <div className="relative">
       {/* Architectural Docs Header */}
-      <section className="relative overflow-hidden border-b border-black/[0.08] bg-arch-grid pt-10 pb-12 sm:pt-14 sm:pb-14">
+      <section className="relative overflow-hidden border-b border-slate-200/90 bg-arch-grid pt-10 pb-12 sm:pt-14 sm:pb-14">
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute inset-0 bg-gradient-to-b from-[#FAFAF9]/40 via-[#FAFAF9]/85 to-[#FAFAF9]"
+          className="pointer-events-none absolute inset-0 bg-gradient-to-b from-[#F8FAFC]/40 via-[#F8FAFC]/85 to-[#F8FAFC]"
         />
 
         <GridContainer className="relative z-10">
@@ -110,15 +110,15 @@ export default function DocsPage({ health, onNavigate }) {
               <button
                 type="button"
                 onClick={() => onNavigate('/')}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-black/[0.10] bg-white hover:border-black/[0.2] px-3.5 py-1.5 text-xs font-medium text-[#111111] transition-colors"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white hover:border-black/[0.2] px-3.5 py-1.5 text-xs font-medium text-[#0F172A] transition-colors"
               >
-                <ArrowLeft className="h-3.5 w-3.5 text-[#2563EB]" />
+                <ArrowLeft className="h-3.5 w-3.5 text-[#1D4ED8]" />
                 <span>Back to Overview</span>
               </button>
 
-              <div className="inline-flex items-center gap-2 rounded-full border border-black/[0.08] bg-white px-3.5 py-1.5 font-mono text-[11px] text-[#52525B] shadow-[0_1px_2px_rgba(0,0,0,0.03)]">
-                <span className="h-2 w-2 rounded-full bg-[#059669]" />
-                <span className="text-[#111111] font-medium">
+              <div className="inline-flex items-center gap-2 rounded-full border border-slate-200/90 bg-white px-3.5 py-1.5 font-mono text-[11px] text-[#475569] shadow-[0_1px_2px_rgba(0,0,0,0.03)]">
+                <span className="h-2 w-2 rounded-full bg-[#1D4ED8]" />
+                <span className="text-[#0F172A] font-medium">
                   {isHealthy ? 'MCP Server Online' : 'SwitchConvo MCP'}
                 </span>
                 <span className="text-black/20">·</span>
@@ -129,25 +129,25 @@ export default function DocsPage({ health, onNavigate }) {
             {/* Title + Primary Endpoint Copy Box */}
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:items-end">
               <div className="lg:col-span-7 space-y-3">
-                <h1 className="text-3xl sm:text-5xl font-semibold tracking-[-0.035em] text-[#111111] leading-[1.08]">
+                <h1 className="text-3xl sm:text-5xl font-semibold tracking-[-0.035em] text-[#0F172A] leading-[1.08]">
                   Setup, Auth Flow &amp; Docs
                 </h1>
-                <p className="text-base sm:text-lg text-[#52525B] leading-relaxed">
+                <p className="text-base sm:text-lg text-[#475569] leading-relaxed">
                   Connect SwitchConvo in under 2 minutes. Pick your AI chat, IDE, or CLI below for
                   exact step-by-step instructions, file paths, and copyable configs.
                 </p>
               </div>
 
               <div className="lg:col-span-5">
-                <div className="rounded-2xl border border-black/[0.10] bg-white p-4 shadow-[0_8px_24px_rgba(17,17,17,0.05)] space-y-2.5">
+                <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-[0_8px_24px_rgba(17,17,17,0.05)] space-y-2.5">
                   <div className="flex items-center justify-between text-[11px]">
-                    <span className="font-mono font-semibold uppercase tracking-wider text-[#2563EB]">
+                    <span className="font-mono font-semibold uppercase tracking-wider text-[#1D4ED8]">
                       Production MCP Endpoint
                     </span>
-                    <span className="text-[#71717A]">No API key needed</span>
+                    <span className="text-[#64748B]">No API key needed</span>
                   </div>
-                  <div className="flex items-center justify-between gap-2.5 rounded-xl border border-black/[0.08] bg-[#FAFAF9] px-3 py-2">
-                    <code className="truncate font-mono text-xs font-medium text-[#111111]">
+                  <div className="flex items-center justify-between gap-2.5 rounded-xl border border-slate-200/90 bg-[#F8FAFC] px-3 py-2">
+                    <code className="truncate font-mono text-xs font-medium text-[#0F172A]">
                       {ENDPOINT_URL}
                     </code>
                     <CopyButton
@@ -168,20 +168,20 @@ export default function DocsPage({ health, onNavigate }) {
                 return (
                   <div
                     key={step.num}
-                    className="relative rounded-2xl border border-black/[0.08] bg-white/95 p-4 flex items-start gap-3.5 shadow-[0_1px_3px_rgba(0,0,0,0.03)]"
+                    className="relative rounded-xl border border-slate-200/90 bg-white/95 p-4 flex items-start gap-3.5 shadow-[0_1px_3px_rgba(0,0,0,0.03)]"
                   >
-                    <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-[#111111] font-mono text-xs font-semibold text-white">
+                    <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-[#0F172A] font-mono text-xs font-semibold text-white">
                       {step.num}
                     </div>
                     <div className="space-y-1 min-w-0">
                       <div className="flex items-center gap-1.5">
-                        <Icon className="h-3.5 w-3.5 text-[#2563EB] shrink-0" />
-                        <h2 className="text-sm font-semibold text-[#111111]">{step.title}</h2>
+                        <Icon className="h-3.5 w-3.5 text-[#1D4ED8] shrink-0" />
+                        <h2 className="text-sm font-semibold text-[#0F172A]">{step.title}</h2>
                       </div>
-                      <p className="text-xs leading-relaxed text-[#52525B]">{step.desc}</p>
+                      <p className="text-xs leading-relaxed text-[#475569]">{step.desc}</p>
                     </div>
                     {idx < QUICKSTART_STEPS.length - 1 && (
-                      <ArrowRight className="hidden md:block absolute -right-2.5 top-1/2 -translate-y-1/2 z-10 h-4 w-4 rounded-full bg-[#FAFAF9] text-[#A1A1AA]" />
+                      <ArrowRight className="hidden md:block absolute -right-2.5 top-1/2 -translate-y-1/2 z-10 h-4 w-4 rounded-full bg-[#F8FAFC] text-[#94A3B8]" />
                     )}
                   </div>
                 );
@@ -192,7 +192,7 @@ export default function DocsPage({ health, onNavigate }) {
       </section>
 
       {/* Sticky Section Navigation Bar */}
-      <div className="sticky top-16 z-30 border-b border-black/[0.08] bg-[#FAFAF9]/95 backdrop-blur-md">
+      <div className="sticky top-16 z-30 border-b border-slate-200/90 bg-[#F8FAFC]/95 backdrop-blur-md">
         <GridContainer>
           <div className="flex items-center justify-between gap-4 py-2.5">
             <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
@@ -206,12 +206,12 @@ export default function DocsPage({ health, onNavigate }) {
                     onClick={() => scrollToSection(item.id)}
                     className={`inline-flex shrink-0 items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition-colors ${
                       isActive
-                        ? 'bg-[#111111] text-white'
-                        : 'text-[#52525B] hover:bg-black/[0.05] hover:text-[#111111]'
+                        ? 'bg-[#0F172A] text-white'
+                        : 'text-[#475569] hover:bg-slate-100 hover:text-[#0F172A]'
                     }`}
                   >
                     <Icon
-                      className={`h-3.5 w-3.5 ${isActive ? 'text-[#60A5FA]' : 'text-[#71717A]'}`}
+                      className={`h-3.5 w-3.5 ${isActive ? 'text-[#60A5FA]' : 'text-[#64748B]'}`}
                     />
                     <span>{item.label}</span>
                   </button>
@@ -220,7 +220,7 @@ export default function DocsPage({ health, onNavigate }) {
             </div>
 
             <div className="hidden xl:flex items-center gap-2 shrink-0">
-              <code className="font-mono text-[11px] text-[#71717A]">{ENDPOINT_URL}</code>
+              <code className="font-mono text-[11px] text-[#64748B]">{ENDPOINT_URL}</code>
               <CopyButton
                 text={ENDPOINT_URL}
                 label="Copy"

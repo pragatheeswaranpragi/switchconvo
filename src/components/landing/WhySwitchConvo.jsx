@@ -134,22 +134,22 @@ const PROBLEMS_SOLVED = [
 function SolutionVisual({ visual }) {
   if (visual.type === 'flow') {
     return (
-      <div className="rounded-xl border border-black/[0.08] bg-[#FAFAF9] p-4 space-y-3">
+      <div className="rounded-xl border border-slate-200/90 bg-[#F8FAFC] p-4 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <span className="inline-flex items-center gap-2 rounded-lg bg-white border border-black/[0.08] px-3 py-1.5 text-xs font-semibold text-[#111111]">
+          <span className="inline-flex items-center gap-2 rounded-lg bg-white border border-slate-200/90 px-3 py-1.5 text-xs font-semibold text-[#0F172A]">
             <BrandIcon name={visual.from} className="h-4 w-4" />
             <span>{visual.from}</span>
           </span>
-          <ArrowRight className="h-4 w-4 text-[#2563EB]" />
-          <span className="inline-flex items-center gap-2 rounded-lg bg-white border border-[#2563EB]/25 px-3 py-1.5 text-xs font-semibold text-[#111111]">
+          <ArrowRight className="h-4 w-4 text-[#1D4ED8]" />
+          <span className="inline-flex items-center gap-2 rounded-lg bg-white border border-[#1D4ED8]/25 px-3 py-1.5 text-xs font-semibold text-[#0F172A]">
             <BrandIcon name={visual.to} className="h-4 w-4" />
             <span>{visual.to}</span>
           </span>
         </div>
-        <div className="rounded-lg bg-[#111215] px-3.5 py-2 font-mono text-xs text-[#E4E4E7]">
+        <div className="rounded-lg bg-[#0B0F19] px-3.5 py-2 font-mono text-xs text-[#E2E8F0]">
           {visual.command}
         </div>
-        <div className="text-[11px] text-[#52525B]">{visual.note}</div>
+        <div className="text-[11px] text-[#475569]">{visual.note}</div>
       </div>
     );
   }
@@ -160,10 +160,10 @@ function SolutionVisual({ visual }) {
         {visual.items.map((s) => (
           <div
             key={s.label}
-            className="rounded-xl border border-black/[0.08] bg-[#FAFAF9] px-3.5 py-2.5"
+            className="rounded-xl border border-slate-200/90 bg-[#F8FAFC] px-3.5 py-2.5"
           >
-            <div className="text-xs font-semibold text-[#111111]">{s.label}</div>
-            <div className="text-[11px] text-[#71717A] mt-0.5">{s.tools}</div>
+            <div className="text-xs font-semibold text-[#0F172A]">{s.label}</div>
+            <div className="text-[11px] text-[#64748B] mt-0.5">{s.tools}</div>
           </div>
         ))}
       </div>
@@ -172,15 +172,15 @@ function SolutionVisual({ visual }) {
 
   if (visual.type === 'chips') {
     return (
-      <div className="rounded-xl border border-black/[0.08] bg-[#FAFAF9] p-4 space-y-2.5">
-        <div className="text-[11px] font-medium text-[#71717A]">{visual.label}</div>
+      <div className="rounded-xl border border-slate-200/90 bg-[#F8FAFC] p-4 space-y-2.5">
+        <div className="text-[11px] font-medium text-[#64748B]">{visual.label}</div>
         <div className="flex flex-wrap gap-2">
           {visual.included.map((item) => (
             <span
               key={item}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-white border border-black/[0.08] px-3 py-1.5 text-xs font-medium text-[#111111]"
+              className="inline-flex items-center gap-1.5 rounded-lg bg-white border border-slate-200/90 px-3 py-1.5 text-xs font-medium text-[#0F172A]"
             >
-              <CheckCircle2 className="h-3.5 w-3.5 text-[#059669]" />
+              <CheckCircle2 className="h-3.5 w-3.5 text-[#1D4ED8]" />
               <span>{item}</span>
             </span>
           ))}
@@ -192,24 +192,24 @@ function SolutionVisual({ visual }) {
   if (visual.type === 'isolation') {
     return (
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-        <div className="rounded-xl border border-[#059669]/20 bg-[#ECFDF5]/60 p-3.5 space-y-2">
-          <div className="font-mono text-[10px] font-semibold uppercase tracking-wider text-[#059669]">
+        <div className="rounded-xl border border-[#1D4ED8]/20 bg-[#F8FAFC]/60 p-3.5 space-y-2">
+          <div className="font-mono text-[10px] font-semibold uppercase tracking-wider text-[#1D4ED8]">
             Passed
           </div>
           {visual.allowed.map((item) => (
-            <div key={item} className="flex items-center gap-1.5 text-xs text-[#065F46]">
+            <div key={item} className="flex items-center gap-1.5 text-xs text-[#0F172A]">
               <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
               <span>{item}</span>
             </div>
           ))}
         </div>
-        <div className="rounded-xl border border-black/[0.08] bg-[#FAFAF9] p-3.5 space-y-2">
-          <div className="font-mono text-[10px] font-semibold uppercase tracking-wider text-[#71717A]">
+        <div className="rounded-xl border border-slate-200/90 bg-[#F8FAFC] p-3.5 space-y-2">
+          <div className="font-mono text-[10px] font-semibold uppercase tracking-wider text-[#64748B]">
             Left Out
           </div>
           {visual.blocked.map((item) => (
-            <div key={item} className="flex items-center gap-1.5 text-xs text-[#71717A]">
-              <XCircle className="h-3.5 w-3.5 shrink-0 text-[#A1A1AA]" />
+            <div key={item} className="flex items-center gap-1.5 text-xs text-[#64748B]">
+              <XCircle className="h-3.5 w-3.5 shrink-0 text-[#94A3B8]" />
               <span>{item}</span>
             </div>
           ))}
@@ -220,15 +220,15 @@ function SolutionVisual({ visual }) {
 
   if (visual.type === 'hops') {
     return (
-      <div className="rounded-xl border border-black/[0.08] bg-[#FAFAF9] p-4">
+      <div className="rounded-xl border border-slate-200/90 bg-[#F8FAFC] p-4">
         <div className="flex flex-wrap items-center gap-2">
           {visual.steps.map((step, i) => (
             <React.Fragment key={step}>
-              <span className="rounded-lg bg-white border border-black/[0.08] px-2.5 py-1.5 text-xs font-medium text-[#111111]">
+              <span className="rounded-lg bg-white border border-slate-200/90 px-2.5 py-1.5 text-xs font-medium text-[#0F172A]">
                 {step}
               </span>
               {i < visual.steps.length - 1 && (
-                <ArrowRight className="h-3.5 w-3.5 text-[#2563EB] shrink-0" />
+                <ArrowRight className="h-3.5 w-3.5 text-[#1D4ED8] shrink-0" />
               )}
             </React.Fragment>
           ))}
@@ -238,14 +238,14 @@ function SolutionVisual({ visual }) {
   }
 
   return (
-    <div className="rounded-xl border border-black/[0.08] bg-[#FAFAF9] p-4">
+    <div className="rounded-xl border border-slate-200/90 bg-[#F8FAFC] p-4">
       <div className="flex flex-wrap gap-2">
         {visual.badges.map((badge) => (
           <span
             key={badge}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-white border border-black/[0.08] px-3 py-1.5 font-mono text-xs font-medium text-[#111111]"
+            className="inline-flex items-center gap-1.5 rounded-lg bg-white border border-slate-200/90 px-3 py-1.5 font-mono text-xs font-medium text-[#0F172A]"
           >
-            <Lock className="h-3 w-3 text-[#059669]" />
+            <Lock className="h-3 w-3 text-[#1D4ED8]" />
             <span>{badge}</span>
           </span>
         ))}
@@ -260,8 +260,8 @@ export default function WhySwitchConvo({ onNavigate }) {
   const ActiveIcon = activeItem.icon;
 
   return (
-    <section id="why-this" className="py-20 sm:py-28 bg-[#FAFAF9]">
-      <GridContainer className="space-y-14">
+    <section id="why-this" className="py-20 lg:py-24 bg-white">
+      <GridContainer className="space-y-12">
         {/* Header */}
         <motion.div
           initial={{ opacity: 0, y: 14 }}
@@ -270,13 +270,13 @@ export default function WhySwitchConvo({ onNavigate }) {
           transition={{ duration: 0.5, ease: EASE }}
           className="space-y-3 max-w-2xl"
         >
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-[#2563EB]/10 px-3 py-1 font-mono text-[11px] font-semibold uppercase tracking-wider text-[#2563EB]">
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-[#1D4ED8]/10 px-3 py-1 font-mono text-[11px] font-semibold uppercase tracking-wider text-[#1D4ED8]">
             What It Solves
           </span>
-          <h2 className="text-3xl sm:text-4xl font-semibold tracking-[-0.03em] text-[#111111]">
+          <h2 className="text-2xl sm:text-3xl lg:text-[34px] font-semibold tracking-[-0.025em] leading-[1.18] text-[#0F172A]">
             Real everyday problems SwitchConvo solves.
           </h2>
-          <p className="text-base text-[#52525B]">
+          <p className="text-base text-[#475569]">
             Pick any scenario below to see what happens today versus how SwitchConvo handles it.
           </p>
         </motion.div>
@@ -293,18 +293,18 @@ export default function WhySwitchConvo({ onNavigate }) {
                   key={item.id}
                   type="button"
                   onClick={() => setActiveId(item.id)}
-                  className={`w-full flex items-center justify-between gap-3 rounded-2xl p-4 text-left transition-all border ${
+                  className={`w-full flex items-center justify-between gap-3 rounded-xl p-4 text-left transition-all border ${
                     isActive
-                      ? 'bg-white border-[#2563EB]/30 shadow-[0_8px_24px_rgba(37,99,235,0.07)]'
-                      : 'bg-transparent border-transparent hover:bg-white/70 hover:border-black/[0.06]'
+                      ? 'bg-white border-[#1D4ED8]/30 shadow-[0_8px_24px_rgba(37,99,235,0.07)]'
+                      : 'bg-transparent border-transparent hover:bg-white/70 hover:border-slate-200/70'
                   }`}
                 >
                   <div className="flex items-center gap-3.5 min-w-0">
                     <div
                       className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl transition-colors ${
                         isActive
-                          ? 'bg-[#2563EB] text-white'
-                          : 'bg-white border border-black/[0.08] text-[#52525B]'
+                          ? 'bg-[#1D4ED8] text-white'
+                          : 'bg-white border border-slate-200/90 text-[#475569]'
                       }`}
                     >
                       <Icon className="h-4 w-4" />
@@ -312,17 +312,17 @@ export default function WhySwitchConvo({ onNavigate }) {
                     <div className="min-w-0">
                       <div
                         className={`text-sm font-semibold truncate ${
-                          isActive ? 'text-[#111111]' : 'text-[#3F3F46]'
+                          isActive ? 'text-[#0F172A]' : 'text-[#3F3F46]'
                         }`}
                       >
                         {item.shortTitle}
                       </div>
-                      <div className="text-xs text-[#71717A] truncate mt-0.5">{item.shortSub}</div>
+                      <div className="text-xs text-[#64748B] truncate mt-0.5">{item.shortSub}</div>
                     </div>
                   </div>
                   <ChevronRight
                     className={`h-4 w-4 shrink-0 transition-transform ${
-                      isActive ? 'text-[#2563EB] translate-x-0.5' : 'text-[#A1A1AA]'
+                      isActive ? 'text-[#1D4ED8] translate-x-0.5' : 'text-[#94A3B8]'
                     }`}
                   />
                 </button>
@@ -331,7 +331,7 @@ export default function WhySwitchConvo({ onNavigate }) {
           </div>
 
           {/* Right Column (7 cols): Focused Before -> After Detail Card */}
-          <div className="lg:col-span-7 rounded-2xl border border-black/[0.08] bg-white p-6 sm:p-8 shadow-[0_12px_36px_rgba(17,17,17,0.04)]">
+          <div className="lg:col-span-7 rounded-xl border border-slate-200/90 bg-white p-6 sm:p-8 shadow-[0_12px_36px_rgba(17,17,17,0.04)]">
             <AnimatePresence mode="wait">
               <motion.div
                 key={activeItem.id}
@@ -343,34 +343,34 @@ export default function WhySwitchConvo({ onNavigate }) {
               >
                 {/* Selected Header */}
                 <div className="flex items-center gap-3 border-b border-black/[0.07] pb-5">
-                  <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#EFF6FF] text-[#2563EB]">
+                  <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#EFF6FF] text-[#1D4ED8]">
                     <ActiveIcon className="h-5 w-5" />
                   </div>
                   <div>
-                    <h3 className="text-xl font-semibold tracking-[-0.02em] text-[#111111]">
+                    <h3 className="text-xl font-semibold tracking-[-0.02em] text-[#0F172A]">
                       {activeItem.shortTitle}
                     </h3>
-                    <p className="text-xs text-[#71717A] mt-0.5">{activeItem.shortSub}</p>
+                    <p className="text-xs text-[#64748B] mt-0.5">{activeItem.shortSub}</p>
                   </div>
                 </div>
 
                 {/* Before vs After Contrast */}
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   {/* Before */}
-                  <div className="rounded-xl border border-black/[0.08] bg-[#FAFAF9] p-4 space-y-2">
-                    <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#71717A]">
-                      <XCircle className="h-4 w-4 text-[#A1A1AA]" />
+                  <div className="rounded-xl border border-slate-200/90 bg-[#F8FAFC] p-4 space-y-2">
+                    <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#64748B]">
+                      <XCircle className="h-4 w-4 text-[#94A3B8]" />
                       <span>{activeItem.beforeTitle}</span>
                     </div>
-                    <p className="text-sm leading-relaxed text-[#52525B]">
+                    <p className="text-sm leading-relaxed text-[#475569]">
                       {activeItem.beforeText}
                     </p>
                   </div>
 
                   {/* After */}
-                  <div className="rounded-xl border border-[#2563EB]/20 bg-[#EFF6FF]/60 p-4 space-y-2">
-                    <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#2563EB]">
-                      <CheckCircle2 className="h-4 w-4 text-[#2563EB]" />
+                  <div className="rounded-xl border border-[#1D4ED8]/20 bg-[#EFF6FF]/60 p-4 space-y-2">
+                    <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#1D4ED8]">
+                      <CheckCircle2 className="h-4 w-4 text-[#1D4ED8]" />
                       <span>{activeItem.afterTitle}</span>
                     </div>
                     <p className="text-sm leading-relaxed text-[#1E3A8A]">
@@ -381,7 +381,7 @@ export default function WhySwitchConvo({ onNavigate }) {
 
                 {/* Concrete Visual Preview */}
                 <div className="space-y-2 pt-1">
-                  <div className="font-mono text-[10px] font-semibold uppercase tracking-wider text-[#71717A]">
+                  <div className="font-mono text-[10px] font-semibold uppercase tracking-wider text-[#64748B]">
                     How it looks in practice
                   </div>
                   <SolutionVisual visual={activeItem.visual} />
@@ -397,10 +397,10 @@ export default function WhySwitchConvo({ onNavigate }) {
           whileInView={{ opacity: 1, y: 0 }}
           viewport={VIEWPORT}
           transition={{ duration: 0.5, ease: EASE }}
-          className="rounded-2xl border border-black/[0.12] bg-[#111215] bg-dark-grid text-white p-8 sm:p-12 flex flex-col gap-8 lg:flex-row lg:items-center lg:justify-between"
+          className="rounded-xl border border-black/[0.12] bg-[#0B0F19] bg-dark-grid text-white p-8 sm:p-12 flex flex-col gap-8 lg:flex-row lg:items-center lg:justify-between"
         >
           <div className="space-y-4 max-w-xl">
-            <div className="flex flex-wrap items-center gap-3 text-xs text-[#A1A1AA]">
+            <div className="flex flex-wrap items-center gap-3 text-xs text-[#94A3B8]">
               {['Claude Code', 'Antigravity', 'OpenCode', 'Cursor', 'Claude', 'Gemini'].map(
                 (name) => (
                   <span
@@ -416,7 +416,7 @@ export default function WhySwitchConvo({ onNavigate }) {
             <h3 className="text-2xl sm:text-3xl font-semibold tracking-[-0.025em]">
               Use one MCP across your IDEs, CLI, web apps, and AI chats.
             </h3>
-            <p className="text-sm text-[#A1A1AA]">
+            <p className="text-sm text-[#94A3B8]">
               One Streamable HTTP endpoint with OAuth 2.1, encrypted storage, and no backend
               dependencies.
             </p>
@@ -433,7 +433,7 @@ export default function WhySwitchConvo({ onNavigate }) {
               whileHover={{ y: -1 }}
               whileTap={{ scale: 0.985 }}
               transition={SPRING}
-              className="inline-flex items-center gap-2 rounded-xl bg-white hover:bg-[#F4F4F5] px-5 py-3 text-sm font-medium text-[#111111] transition-colors"
+              className="inline-flex items-center gap-2 rounded-xl bg-white hover:bg-[#F1F5F9] px-5 py-3 text-sm font-medium text-[#0F172A] transition-colors"
             >
               <span>Open Setup Guide</span>
               <ArrowRight className="h-4 w-4" />

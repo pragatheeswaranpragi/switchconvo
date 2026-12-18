@@ -25,18 +25,18 @@ export default class ErrorBoundary extends React.Component {
   render() {
     if (this.state.hasError) {
       return (
-        <div className="min-h-screen bg-[#F5F5F7] text-[#1D1D1F] flex items-center justify-center p-6">
-          <div className="w-full max-w-md rounded-2xl bg-white/90 border border-black/[0.08] p-7 shadow-[0_20px_50px_rgba(15,23,42,0.08)] text-center">
-            <h1 className="text-lg font-semibold tracking-tight text-[#1D1D1F] mb-2">
+        <div className="min-h-screen bg-[#F8FAFC] text-[#0F172A] flex items-center justify-center p-6">
+          <div className="w-full max-w-md rounded-xl bg-white/90 border border-slate-200/90 p-7 shadow-[0_20px_50px_rgba(15,23,42,0.08)] text-center">
+            <h1 className="text-lg font-semibold tracking-tight text-[#0F172A] mb-2">
               Something went wrong
             </h1>
-            <p className="text-sm text-[#6E6E73] mb-5 leading-relaxed">
+            <p className="text-sm text-[#475569] mb-5 leading-relaxed">
               An unexpected display error occurred. Reload the page to restore SwitchConvo.
             </p>
             <button
               type="button"
               onClick={this.handleReload}
-              className="inline-flex items-center justify-center rounded-full bg-[#007AFF] hover:bg-[#0066D6] text-white text-sm font-medium px-5 py-2 transition-colors"
+              className="inline-flex items-center justify-center rounded-lg bg-[#0F172A] hover:bg-[#1E293B] text-white text-sm font-medium px-5 py-2.5 transition-colors"
             >
               Reload Page
             </button>

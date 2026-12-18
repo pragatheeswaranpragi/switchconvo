@@ -461,7 +461,7 @@ export default function InstallationGuide({ health }) {
   return (
     <section
       id="install"
-      className="scroll-mt-32 py-16 sm:py-20 bg-white border-b border-black/[0.08]"
+      className="scroll-mt-32 py-16 lg:py-20 bg-white border-b border-slate-200/90"
     >
       <GridContainer className="space-y-8">
         {/* Header + Live Health Capsule */}
@@ -473,28 +473,28 @@ export default function InstallationGuide({ health }) {
           className="flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between"
         >
           <div className="space-y-2.5 max-w-2xl">
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-[#2563EB]/10 px-3 py-1 font-mono text-[11px] font-semibold uppercase tracking-wider text-[#2563EB]">
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-[#1D4ED8]/10 px-3 py-1 font-mono text-[11px] font-semibold uppercase tracking-wider text-[#1D4ED8]">
               <Wrench className="h-3.5 w-3.5" />
               <span>Step-by-Step Installation</span>
             </span>
-            <h2 className="text-3xl sm:text-4xl font-semibold tracking-[-0.03em] text-[#111111]">
+            <h2 className="text-2xl sm:text-3xl lg:text-[34px] font-semibold tracking-[-0.025em] leading-[1.18] text-[#0F172A]">
               Choose your tool to get started.
             </h2>
-            <p className="text-base text-[#52525B]">
+            <p className="text-base text-[#475569]">
               Select any AI chat, IDE, or CLI below for exact file paths, copy-ready configs, and
               verification steps.
             </p>
           </div>
 
-          <div className="inline-flex flex-wrap items-center gap-3 rounded-xl border border-black/[0.08] bg-[#FAFAF9] px-4 py-2.5 text-xs self-start lg:self-end">
-            <span className="inline-flex items-center gap-1.5 font-medium text-[#111111]">
-              <Activity className="h-3.5 w-3.5 text-[#059669]" />
+          <div className="inline-flex flex-wrap items-center gap-3 rounded-xl border border-slate-200/90 bg-[#F8FAFC] px-4 py-2.5 text-xs self-start lg:self-end">
+            <span className="inline-flex items-center gap-1.5 font-medium text-[#0F172A]">
+              <Activity className="h-3.5 w-3.5 text-[#1D4ED8]" />
               {health?.status === 'needs-env-config' ? 'Setup Warnings' : 'Endpoint Healthy'}
             </span>
             <span className="h-3.5 w-px bg-black/[0.12]" />
-            <span className="text-[#52525B]">{authMode}</span>
+            <span className="text-[#475569]">{authMode}</span>
             <span className="h-3.5 w-px bg-black/[0.12]" />
-            <span className="font-mono font-medium text-[#2563EB]">
+            <span className="font-mono font-medium text-[#1D4ED8]">
               {storageBackend}
               {encryptedAtRest ? ' · AES-256' : ''}
             </span>
@@ -512,8 +512,8 @@ export default function InstallationGuide({ health }) {
                 onClick={() => handleSelectClient(client.id)}
                 className={`group relative flex flex-col items-start gap-2 rounded-xl border p-3 text-left transition-all ${
                   isSelected
-                    ? 'border-[#111111] bg-[#111111] text-white shadow-[0_10px_24px_rgba(17,17,17,0.14)]'
-                    : 'border-black/[0.08] bg-[#FAFAF9] text-[#111111] hover:border-black/[0.22] hover:bg-white'
+                    ? 'border-[#0F172A] bg-[#0F172A] text-white shadow-[0_10px_24px_rgba(17,17,17,0.14)]'
+                    : 'border-slate-200/90 bg-[#F8FAFC] text-[#0F172A] hover:border-black/[0.22] hover:bg-white'
                 }`}
               >
                 <div className="flex w-full items-center justify-between gap-1">
@@ -528,7 +528,7 @@ export default function InstallationGuide({ health }) {
                       <BrandIcon name={client.brand} className="h-4 w-4" />
                     ) : (
                       <Cloud
-                        className={`h-4 w-4 ${isSelected ? 'text-[#60A5FA]' : 'text-[#2563EB]'}`}
+                        className={`h-4 w-4 ${isSelected ? 'text-[#60A5FA]' : 'text-[#1D4ED8]'}`}
                       />
                     )}
                   </span>
@@ -536,7 +536,7 @@ export default function InstallationGuide({ health }) {
                     className={`rounded-md px-1.5 py-0.5 font-mono text-[9px] font-medium uppercase tracking-wide ${
                       isSelected
                         ? 'bg-white/15 text-white/85'
-                        : 'bg-black/[0.05] text-[#71717A]'
+                        : 'bg-slate-100 text-[#64748B]'
                     }`}
                   >
                     {client.category}
@@ -551,7 +551,7 @@ export default function InstallationGuide({ health }) {
         </div>
 
         {/* Active Client Setup Workspace */}
-        <div className="rounded-2xl border border-black/[0.08] bg-[#FAFAF9] p-5 sm:p-8 shadow-[0_2px_10px_rgba(0,0,0,0.02)]">
+        <div className="rounded-xl border border-slate-200/90 bg-[#F8FAFC] p-5 sm:p-8 shadow-[0_2px_10px_rgba(0,0,0,0.02)]">
           <AnimatePresence mode="wait">
             <motion.div
               key={active.id}
@@ -562,43 +562,43 @@ export default function InstallationGuide({ health }) {
               className="space-y-6"
             >
               {/* Workspace Header */}
-              <div className="flex flex-col gap-4 border-b border-black/[0.08] pb-5 lg:flex-row lg:items-center lg:justify-between">
+              <div className="flex flex-col gap-4 border-b border-slate-200/90 pb-5 lg:flex-row lg:items-center lg:justify-between">
                 <div className="flex items-start gap-3.5">
-                  <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-black/[0.08] bg-white shadow-sm">
+                  <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-slate-200/90 bg-white shadow-sm">
                     {active.brand ? (
                       <BrandIcon name={active.brand} className="h-6 w-6" />
                     ) : (
-                      <Cloud className="h-5 w-5 text-[#2563EB]" />
+                      <Cloud className="h-5 w-5 text-[#1D4ED8]" />
                     )}
                   </div>
                   <div className="space-y-1">
                     <div className="flex flex-wrap items-center gap-2">
-                      <h3 className="text-xl font-semibold tracking-[-0.02em] text-[#111111]">
+                      <h3 className="text-xl font-semibold tracking-[-0.02em] text-[#0F172A]">
                         {active.name} Setup
                       </h3>
-                      <span className="rounded-full bg-[#2563EB]/10 px-2.5 py-0.5 font-mono text-[11px] font-medium text-[#2563EB]">
+                      <span className="rounded-full bg-[#1D4ED8]/10 px-2.5 py-0.5 font-mono text-[11px] font-medium text-[#1D4ED8]">
                         {active.platforms}
                       </span>
                     </div>
-                    <p className="text-sm text-[#52525B] max-w-2xl">{active.summary}</p>
+                    <p className="text-sm text-[#475569] max-w-2xl">{active.summary}</p>
                   </div>
                 </div>
 
                 {/* Meta Badges */}
                 <div className="flex flex-wrap items-center gap-2 text-xs shrink-0">
-                  <span className="inline-flex items-center gap-1.5 rounded-lg border border-black/[0.08] bg-white px-2.5 py-1.5 text-[#52525B]">
-                    <Clock className="h-3.5 w-3.5 text-[#2563EB]" />
+                  <span className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200/90 bg-white px-2.5 py-1.5 text-[#475569]">
+                    <Clock className="h-3.5 w-3.5 text-[#1D4ED8]" />
                     <span>{active.time}</span>
                   </span>
-                  <span className="inline-flex items-center gap-1.5 rounded-lg border border-black/[0.08] bg-white px-2.5 py-1.5 text-[#52525B]">
-                    <ShieldCheck className="h-3.5 w-3.5 text-[#059669]" />
+                  <span className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200/90 bg-white px-2.5 py-1.5 text-[#475569]">
+                    <ShieldCheck className="h-3.5 w-3.5 text-[#1D4ED8]" />
                     <span>{active.auth}</span>
                   </span>
                   <span
                     className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 font-mono text-[11px] font-medium ${
                       completedCount === active.steps.length
-                        ? 'border-[#059669]/30 bg-[#059669]/10 text-[#059669]'
-                        : 'border-black/[0.08] bg-white text-[#52525B]'
+                        ? 'border-[#1D4ED8]/30 bg-[#1D4ED8]/10 text-[#1D4ED8]'
+                        : 'border-slate-200/90 bg-white text-[#475569]'
                     }`}
                   >
                     <CheckCircle2 className="h-3.5 w-3.5" />
@@ -610,15 +610,15 @@ export default function InstallationGuide({ health }) {
               </div>
 
               {/* Exact Path / Settings Location Bar */}
-              <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-black/[0.08] bg-white px-4 py-2.5 text-xs">
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200/90 bg-white px-4 py-2.5 text-xs">
                 <div className="flex items-center gap-2.5 min-w-0">
                   {active.locationCopyable ? (
-                    <FolderOpen className="h-4 w-4 text-[#2563EB] shrink-0" />
+                    <FolderOpen className="h-4 w-4 text-[#1D4ED8] shrink-0" />
                   ) : (
-                    <Navigation className="h-4 w-4 text-[#2563EB] shrink-0" />
+                    <Navigation className="h-4 w-4 text-[#1D4ED8] shrink-0" />
                   )}
-                  <span className="text-[#71717A] shrink-0">{active.locationLabel}:</span>
-                  <code className="truncate font-mono font-medium text-[#111111]">
+                  <span className="text-[#64748B] shrink-0">{active.locationLabel}:</span>
+                  <code className="truncate font-mono font-medium text-[#0F172A]">
                     {active.locationValue}
                   </code>
                 </div>
@@ -636,7 +636,7 @@ export default function InstallationGuide({ health }) {
               <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
                 {/* Left: Interactive Step Checklist */}
                 <div className="lg:col-span-6 space-y-2.5">
-                  <div className="flex items-center justify-between px-1 text-[11px] text-[#71717A]">
+                  <div className="flex items-center justify-between px-1 text-[11px] text-[#64748B]">
                     <span className="font-mono uppercase tracking-wider font-semibold">
                       Follow these steps
                     </span>
@@ -652,15 +652,15 @@ export default function InstallationGuide({ health }) {
                         onClick={() => toggleStep(active.id, index)}
                         className={`w-full text-left rounded-xl border p-4 flex items-start gap-3.5 transition-all ${
                           isDone
-                            ? 'border-[#059669]/30 bg-[#ECFDF5]/60'
-                            : 'border-black/[0.08] bg-white hover:border-black/[0.18]'
+                            ? 'border-[#1D4ED8]/30 bg-[#F8FAFC]/60'
+                            : 'border-slate-200/90 bg-white hover:border-black/[0.18]'
                         }`}
                       >
                         <span
                           className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-lg font-mono text-xs font-semibold mt-0.5 transition-colors ${
                             isDone
-                              ? 'bg-[#059669] text-white'
-                              : 'bg-[#111111] text-white'
+                              ? 'bg-[#1D4ED8] text-white'
+                              : 'bg-[#0F172A] text-white'
                           }`}
                         >
                           {isDone ? <Check className="h-3.5 w-3.5" /> : index + 1}
@@ -668,12 +668,12 @@ export default function InstallationGuide({ health }) {
                         <div className="min-w-0">
                           <h4
                             className={`text-sm font-semibold transition-colors ${
-                              isDone ? 'text-[#065F46] line-through decoration-[#059669]/50' : 'text-[#111111]'
+                              isDone ? 'text-[#0F172A] line-through decoration-[#1D4ED8]/50' : 'text-[#0F172A]'
                             }`}
                           >
                             {step.title}
                           </h4>
-                          <p className="mt-1 text-xs leading-relaxed text-[#52525B]">{step.body}</p>
+                          <p className="mt-1 text-xs leading-relaxed text-[#475569]">{step.body}</p>
                         </div>
                       </button>
                     );
@@ -699,7 +699,7 @@ export default function InstallationGuide({ health }) {
                       <button
                         type="button"
                         onClick={() => setShowStdio((v) => !v)}
-                        className="inline-flex items-center gap-1.5 text-xs font-medium text-[#2563EB] hover:text-[#1D4ED8] transition-colors"
+                        className="inline-flex items-center gap-1.5 text-xs font-medium text-[#1D4ED8] hover:text-[#1D4ED8] transition-colors"
                       >
                         <Terminal className="h-3.5 w-3.5" />
                         <span>
@@ -720,9 +720,9 @@ export default function InstallationGuide({ health }) {
                   )}
 
                   {/* Verify It Works Box */}
-                  <div className="rounded-xl border border-[#059669]/25 bg-[#ECFDF5]/60 p-4 space-y-2.5">
+                  <div className="rounded-xl border border-[#1D4ED8]/25 bg-[#F8FAFC]/60 p-4 space-y-2.5">
                     <div className="flex items-center justify-between gap-2">
-                      <span className="inline-flex items-center gap-1.5 font-mono text-[11px] font-semibold uppercase tracking-wider text-[#059669]">
+                      <span className="inline-flex items-center gap-1.5 font-mono text-[11px] font-semibold uppercase tracking-wider text-[#1D4ED8]">
                         <Sparkles className="h-3.5 w-3.5" />
                         <span>Verify It Works</span>
                       </span>
@@ -733,15 +733,15 @@ export default function InstallationGuide({ health }) {
                         className="py-1 px-2.5 text-[11px]"
                       />
                     </div>
-                    <div className="rounded-lg border border-[#059669]/20 bg-white px-3 py-2 font-mono text-xs font-semibold text-[#111111]">
+                    <div className="rounded-lg border border-[#1D4ED8]/20 bg-white px-3 py-2 font-mono text-xs font-semibold text-[#0F172A]">
                       {active.verifyPrompt}
                     </div>
-                    <p className="text-xs leading-relaxed text-[#065F46]">{active.verifyExpect}</p>
+                    <p className="text-xs leading-relaxed text-[#0F172A]">{active.verifyExpect}</p>
                   </div>
 
                   {/* Tip Callout */}
-                  <div className="flex items-start gap-3 rounded-xl border border-[#2563EB]/20 bg-[#EFF6FF]/70 px-4 py-3.5 text-xs text-[#1E3A8A]">
-                    <Info className="mt-0.5 h-4 w-4 shrink-0 text-[#2563EB]" />
+                  <div className="flex items-start gap-3 rounded-xl border border-[#1D4ED8]/20 bg-[#EFF6FF]/70 px-4 py-3.5 text-xs text-[#1E3A8A]">
+                    <Info className="mt-0.5 h-4 w-4 shrink-0 text-[#1D4ED8]" />
                     <p className="leading-relaxed">
                       <strong className="font-semibold">Pro Tip: </strong>
                       {active.tip}
