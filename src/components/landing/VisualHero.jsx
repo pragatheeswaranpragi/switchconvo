@@ -120,13 +120,13 @@ export default function VisualHero({ health, onNavigate }) {
   return (
     <section
       id="overview"
-      className="relative overflow-hidden border-b border-black/[0.08] bg-arch-grid pt-10 pb-14 sm:pt-16 sm:pb-20"
+      className="relative overflow-hidden border-b border-slate-200/90 bg-[#F8FAFC] bg-arch-grid pt-12 pb-16 sm:pt-16 sm:pb-24"
     >
       {/* Editorial ambient mesh + soft grid fade */}
       <div aria-hidden="true" className="pointer-events-none absolute inset-0 hero-ambient" />
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute inset-0 bg-gradient-to-b from-[#FAFAF9]/35 via-[#FAFAF9]/75 to-[#FAFAF9]"
+        className="pointer-events-none absolute inset-0 bg-gradient-to-b from-[#F8FAFC]/35 via-[#F8FAFC]/75 to-[#F8FAFC]"
       />
 
       <GridContainer className="relative z-10 space-y-12 sm:space-y-16">
@@ -139,12 +139,12 @@ export default function VisualHero({ health, onNavigate }) {
             className="lg:col-span-7 space-y-6"
           >
             {/* Live Status Pill */}
-            <div className="inline-flex flex-wrap items-center gap-2 rounded-full border border-black/[0.08] bg-white/95 backdrop-blur px-3.5 py-1.5 text-xs font-medium text-[#52525B] shadow-[0_2px_8px_rgba(15,23,42,0.04)]">
+            <div className="inline-flex flex-wrap items-center gap-2 rounded-full border border-slate-200/90 bg-white/95 backdrop-blur px-3.5 py-1.5 text-xs font-medium text-[#475569] shadow-[0_2px_8px_rgba(15,23,42,0.04)]">
               <span className="relative flex h-2 w-2">
-                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-[#059669] opacity-60" />
-                <span className="relative inline-flex rounded-full h-2 w-2 bg-[#059669]" />
+                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-[#1D4ED8] opacity-60" />
+                <span className="relative inline-flex rounded-full h-2 w-2 bg-[#1D4ED8]" />
               </span>
-              <span className="font-semibold text-[#111111]">
+              <span className="font-semibold text-[#0F172A]">
                 {isHealthy ? 'MCP v2.1 Online' : 'SwitchConvo MCP v2.1'}
               </span>
               <span className="text-black/20">·</span>
@@ -155,30 +155,30 @@ export default function VisualHero({ health, onNavigate }) {
 
             {/* Headline & Subtext */}
             <div className="space-y-4">
-              <h1 className="text-4xl sm:text-5xl lg:text-[56px] font-semibold tracking-[-0.04em] text-[#111111] leading-[1.05]">
+              <h1 className="text-4xl sm:text-5xl lg:text-[56px] font-semibold tracking-[-0.04em] text-[#0F172A] leading-[1.05]">
                 Move any AI conversation{' '}
-                <span className="bg-gradient-to-r from-[#2563EB] via-[#1D4ED8] to-[#059669] bg-clip-text text-transparent">
+                <span className="bg-gradient-to-r from-[#1D4ED8] via-[#1D4ED8] to-[#1D4ED8] bg-clip-text text-transparent">
                   across tools instantly.
                 </span>
               </h1>
-              <p className="text-base sm:text-[18px] leading-relaxed text-[#52525B] max-w-2xl">
-                Say <code className="rounded-md bg-black/[0.06] px-1.5 py-0.5 font-mono text-[14px] font-semibold text-[#111111]">switchconvo grab</code> in one AI and{' '}
-                <code className="rounded-md bg-[#2563EB]/10 px-1.5 py-0.5 font-mono text-[14px] font-semibold text-[#1D4ED8]">switchconvo continue</code> in another. Transfer only the active chat, pinned code, git patches, or burn-after-read teammate shares—with zero copy-pasting and zero memory bleed.
+              <p className="text-base sm:text-[18px] leading-relaxed text-[#475569] max-w-2xl">
+                Say <code className="rounded-md bg-slate-100 px-1.5 py-0.5 font-mono text-[14px] font-semibold text-[#0F172A]">switchconvo grab</code> in one AI and{' '}
+                <code className="rounded-md bg-[#1D4ED8]/10 px-1.5 py-0.5 font-mono text-[14px] font-semibold text-[#1D4ED8]">switchconvo continue</code> in another. Transfer only the active chat, pinned code, git patches, or burn-after-read teammate shares—with zero copy-pasting and zero memory bleed.
               </p>
             </div>
 
             {/* Quick Capability Highlights */}
             <div className="flex flex-wrap items-center gap-2 text-xs font-medium text-[#3F3F46]">
-              <span className="inline-flex items-center gap-1.5 rounded-lg border border-black/[0.08] bg-white px-2.5 py-1.5 shadow-[0_1px_2px_rgba(0,0,0,0.02)]">
-                <ShieldCheck className="h-3.5 w-3.5 text-[#059669]" />
+              <span className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200/90 bg-white px-2.5 py-1.5 shadow-[0_1px_2px_rgba(0,0,0,0.02)]">
+                <ShieldCheck className="h-3.5 w-3.5 text-[#1D4ED8]" />
                 <span>Secret Redaction Firewall</span>
               </span>
-              <span className="inline-flex items-center gap-1.5 rounded-lg border border-black/[0.08] bg-white px-2.5 py-1.5 shadow-[0_1px_2px_rgba(0,0,0,0.02)]">
-                <GitBranch className="h-3.5 w-3.5 text-[#2563EB]" />
+              <span className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200/90 bg-white px-2.5 py-1.5 shadow-[0_1px_2px_rgba(0,0,0,0.02)]">
+                <GitBranch className="h-3.5 w-3.5 text-[#1D4ED8]" />
                 <span>Mode A/B Git Patches</span>
               </span>
-              <span className="inline-flex items-center gap-1.5 rounded-lg border border-black/[0.08] bg-white px-2.5 py-1.5 shadow-[0_1px_2px_rgba(0,0,0,0.02)]">
-                <Flame className="h-3.5 w-3.5 text-[#EA580C]" />
+              <span className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200/90 bg-white px-2.5 py-1.5 shadow-[0_1px_2px_rgba(0,0,0,0.02)]">
+                <Flame className="h-3.5 w-3.5 text-[#1D4ED8]" />
                 <span>Burn-After-Read Shares</span>
               </span>
             </div>
@@ -196,7 +196,7 @@ export default function VisualHero({ health, onNavigate }) {
                   whileHover={{ y: -1 }}
                   whileTap={{ scale: 0.985 }}
                   transition={SPRING}
-                  className="inline-flex items-center gap-2 rounded-xl bg-[#111111] hover:bg-[#27272A] px-5 py-3 text-sm font-medium text-white transition-colors shadow-[0_8px_20px_rgba(17,17,17,0.16)]"
+                  className="inline-flex items-center gap-2 rounded-xl bg-[#0F172A] hover:bg-[#1E293B] px-5 py-3 text-sm font-medium text-white transition-colors shadow-[0_8px_20px_rgba(17,17,17,0.16)]"
                 >
                   <span>Connect in 30 Seconds</span>
                   <ArrowRight className="h-4 w-4" />
@@ -205,19 +205,19 @@ export default function VisualHero({ health, onNavigate }) {
                 <button
                   type="button"
                   onClick={() => onNavigate('/', 'commands')}
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-black/[0.10] bg-white hover:border-black/[0.22] px-5 py-3 text-sm font-medium text-[#111111] transition-colors shadow-[0_1px_2px_rgba(0,0,0,0.03)]"
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white hover:border-black/[0.22] px-5 py-3 text-sm font-medium text-[#0F172A] transition-colors shadow-[0_1px_2px_rgba(0,0,0,0.03)]"
                 >
-                  <Sparkles className="h-4 w-4 text-[#2563EB]" />
+                  <Sparkles className="h-4 w-4 text-[#1D4ED8]" />
                   <span>Explore Commands</span>
                 </button>
               </div>
 
-              <div className="flex items-center justify-between gap-3 rounded-xl border border-black/[0.09] bg-white px-3.5 py-2.5 max-w-xl shadow-[0_2px_10px_rgba(15,23,42,0.04)]">
+              <div className="flex items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 max-w-xl shadow-[0_2px_10px_rgba(15,23,42,0.04)]">
                 <div className="min-w-0 flex items-center gap-2.5">
-                  <span className="rounded-md bg-[#2563EB]/10 px-2 py-0.5 font-mono text-[10px] font-semibold text-[#2563EB] shrink-0">
+                  <span className="rounded-md bg-[#1D4ED8]/10 px-2 py-0.5 font-mono text-[10px] font-semibold text-[#1D4ED8] shrink-0">
                     MCP URL
                   </span>
-                  <code className="truncate font-mono text-xs text-[#111111]">{ENDPOINT_URL}</code>
+                  <code className="truncate font-mono text-xs text-[#0F172A]">{ENDPOINT_URL}</code>
                 </div>
                 <CopyButton
                   text={ENDPOINT_URL}
@@ -235,13 +235,13 @@ export default function VisualHero({ health, onNavigate }) {
                 return (
                   <div
                     key={item.title}
-                    className="rounded-xl border border-black/[0.08] bg-white/95 p-3 space-y-1 shadow-[0_1px_3px_rgba(15,23,42,0.03)]"
+                    className="rounded-xl border border-slate-200/90 bg-white/95 p-3 space-y-1 shadow-[0_1px_3px_rgba(15,23,42,0.03)]"
                   >
-                    <div className="flex items-center gap-1.5 text-xs font-semibold text-[#111111]">
-                      <Icon className="h-3.5 w-3.5 text-[#2563EB]" />
+                    <div className="flex items-center gap-1.5 text-xs font-semibold text-[#0F172A]">
+                      <Icon className="h-3.5 w-3.5 text-[#1D4ED8]" />
                       <span>{item.title}</span>
                     </div>
-                    <div className="text-[11px] leading-snug text-[#71717A]">{item.tools}</div>
+                    <div className="text-[11px] leading-snug text-[#64748B]">{item.tools}</div>
                   </div>
                 );
               })}
@@ -257,11 +257,11 @@ export default function VisualHero({ health, onNavigate }) {
             onMouseLeave={() => setPaused(false)}
             className="lg:col-span-5"
           >
-            <div className="rounded-2xl border border-white/[0.12] bg-[#0F1014] bg-dark-grid p-5 sm:p-6 text-white dark-card-glow space-y-5 relative overflow-hidden">
+            <div className="rounded-xl border border-white/[0.12] bg-[#0B0F19] bg-dark-grid p-5 sm:p-6 text-white dark-card-glow space-y-5 relative overflow-hidden">
               {/* Subtle top accent glow inside dark card */}
               <div
                 aria-hidden="true"
-                className="pointer-events-none absolute -top-20 right-0 h-44 w-56 rounded-full bg-[#2563EB]/20 blur-3xl"
+                className="pointer-events-none absolute -top-20 right-0 h-44 w-56 rounded-full bg-[#1D4ED8]/20 blur-3xl"
               />
 
               {/* Window Chrome + Route Tabs */}
@@ -271,11 +271,11 @@ export default function VisualHero({ health, onNavigate }) {
                     <span className="h-2.5 w-2.5 rounded-full bg-white/20" />
                     <span className="h-2.5 w-2.5 rounded-full bg-white/20" />
                     <span className="h-2.5 w-2.5 rounded-full bg-white/20" />
-                    <span className="ml-2 font-mono text-[10px] uppercase tracking-wider text-[#A1A1AA]">
+                    <span className="ml-2 font-mono text-[10px] uppercase tracking-wider text-[#94A3B8]">
                       Live Handoff Preview
                     </span>
                   </div>
-                  <span className="font-mono text-[10px] text-[#6EE7B7]">
+                  <span className="font-mono text-[10px] text-[#93C5FD]">
                     {paused ? 'Paused' : 'Auto-playing'}
                   </span>
                 </div>
@@ -293,8 +293,8 @@ export default function VisualHero({ health, onNavigate }) {
                         }}
                         className={`rounded-lg px-2.5 py-1 text-[11px] font-medium transition-all ${
                           active
-                            ? 'bg-white text-[#111111] shadow-sm'
-                            : 'bg-white/[0.06] text-[#A1A1AA] hover:text-white hover:bg-white/[0.10]'
+                            ? 'bg-white text-[#0F172A] shadow-sm'
+                            : 'bg-white/[0.06] text-[#94A3B8] hover:text-white hover:bg-white/[0.10]'
                         }`}
                       >
                         {item.tag}
@@ -320,21 +320,21 @@ export default function VisualHero({ health, onNavigate }) {
                       <div className="inline-flex items-center gap-2 text-sm font-semibold">
                         <BrandIcon name={route.from} className="h-4 w-4" />
                         <span>{route.from}</span>
-                        <span className="rounded bg-white/[0.08] px-1.5 py-0.5 text-[10px] font-medium text-[#A1A1AA]">
+                        <span className="rounded bg-white/[0.08] px-1.5 py-0.5 text-[10px] font-medium text-[#94A3B8]">
                           {route.fromType}
                         </span>
                       </div>
-                      <span className="font-mono text-[10px] text-[#71717A]">Step 1 · Save</span>
+                      <span className="font-mono text-[10px] text-[#64748B]">Step 1 · Save</span>
                     </div>
 
-                    <div className="rounded-lg bg-black/55 border border-white/[0.07] px-3 py-2.5 font-mono text-xs text-[#F4F4F5]">
-                      <span className="text-[#71717A]">&gt; </span>
+                    <div className="rounded-lg bg-black/55 border border-white/[0.07] px-3 py-2.5 font-mono text-xs text-[#F1F5F9]">
+                      <span className="text-[#64748B]">&gt; </span>
                       <span>{route.grabCmd}</span>
                     </div>
 
-                    <div className="flex flex-wrap items-center gap-1.5 font-mono text-[11px] text-[#A1A1AA]">
+                    <div className="flex flex-wrap items-center gap-1.5 font-mono text-[11px] text-[#94A3B8]">
                       {route.chips.map((chip) => (
-                        <span key={chip} className="rounded-md bg-white/[0.06] border border-white/[0.05] px-2 py-0.5 text-[#E4E4E7]">
+                        <span key={chip} className="rounded-md bg-white/[0.06] border border-white/[0.05] px-2 py-0.5 text-[#E2E8F0]">
                           {chip}
                         </span>
                       ))}
@@ -344,7 +344,7 @@ export default function VisualHero({ health, onNavigate }) {
                   {/* Animated Encrypted Vault Connector */}
                   <div className="flex items-center justify-center gap-2.5 py-0.5">
                     <div className="h-px flex-1 bg-gradient-to-r from-transparent via-white/[0.12] to-white/[0.12]" />
-                    <div className="inline-flex items-center gap-1.5 rounded-full border border-[#059669]/35 bg-[#059669]/15 px-3 py-1 font-mono text-[11px] text-[#6EE7B7]">
+                    <div className="inline-flex items-center gap-1.5 rounded-full border border-[#1D4ED8]/35 bg-[#1D4ED8]/15 px-3 py-1 font-mono text-[11px] text-[#93C5FD]">
                       <Lock className="h-3 w-3 shrink-0" />
                       <span>{route.vaultBadge}</span>
                       <ArrowDown className="h-3 w-3 shrink-0 animate-beam" />
@@ -353,12 +353,12 @@ export default function VisualHero({ health, onNavigate }) {
                   </div>
 
                   {/* Step 2: Target Tool */}
-                  <div className="rounded-xl border border-[#2563EB]/40 bg-[#141A29] p-4 space-y-3">
+                  <div className="rounded-xl border border-[#1D4ED8]/40 bg-[#141A29] p-4 space-y-3">
                     <div className="flex items-center justify-between gap-2">
                       <div className="inline-flex items-center gap-2 text-sm font-semibold">
                         <BrandIcon name={route.to} className="h-4 w-4" />
                         <span>{route.to}</span>
-                        <span className="rounded bg-white/[0.08] px-1.5 py-0.5 text-[10px] font-medium text-[#A1A1AA]">
+                        <span className="rounded bg-white/[0.08] px-1.5 py-0.5 text-[10px] font-medium text-[#94A3B8]">
                           {route.toType}
                         </span>
                       </div>
@@ -367,16 +367,16 @@ export default function VisualHero({ health, onNavigate }) {
 
                     <div className="rounded-lg bg-black/55 border border-white/[0.08] px-3 py-2.5 font-mono text-xs text-white flex items-center justify-between gap-2">
                       <span className="truncate">
-                        <span className="text-[#71717A]">&gt; </span>
+                        <span className="text-[#64748B]">&gt; </span>
                         <span>{route.continueCmd}</span>
                       </span>
-                      <span className="inline-flex items-center gap-1 rounded-full bg-[#059669]/20 px-2 py-0.5 text-[10px] font-semibold text-[#6EE7B7] shrink-0">
+                      <span className="inline-flex items-center gap-1 rounded-full bg-[#1D4ED8]/20 px-2 py-0.5 text-[10px] font-semibold text-[#93C5FD] shrink-0">
                         <Check className="h-3 w-3" /> Loaded
                       </span>
                     </div>
 
-                    <div className="flex items-center justify-between font-mono text-[11px] text-[#A1A1AA]">
-                      <span className="inline-flex items-center gap-1.5 text-[#E4E4E7]">
+                    <div className="flex items-center justify-between font-mono text-[11px] text-[#94A3B8]">
+                      <span className="inline-flex items-center gap-1.5 text-[#E2E8F0]">
                         <Code2 className="h-3.5 w-3.5 text-[#60A5FA]" />
                         {route.footerLeft}
                       </span>
@@ -394,16 +394,16 @@ export default function VisualHero({ health, onNavigate }) {
           initial={{ opacity: 0, y: 10 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.45, delay: 0.2, ease: EASE }}
-          className="rounded-2xl border border-black/[0.08] bg-white/85 backdrop-blur px-5 py-4 flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between shadow-[0_2px_12px_rgba(15,23,42,0.03)]"
+          className="rounded-xl border border-slate-200/90 bg-white/85 backdrop-blur px-5 py-4 flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between shadow-[0_2px_12px_rgba(15,23,42,0.03)]"
         >
           <div className="flex flex-wrap items-center gap-2 sm:gap-2.5">
-            <span className="text-[11px] font-semibold uppercase tracking-wider text-[#71717A] mr-1">
+            <span className="text-[11px] font-semibold uppercase tracking-wider text-[#64748B] mr-1">
               Works seamlessly with
             </span>
             {SUPPORTED_BRANDS.map((brand) => (
               <span
                 key={brand}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-black/[0.07] bg-[#FAFAF9] px-2.5 py-1 text-xs font-medium text-[#111111]"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-black/[0.07] bg-[#F8FAFC] px-2.5 py-1 text-xs font-medium text-[#0F172A]"
               >
                 <BrandIcon name={brand} className="h-3.5 w-3.5" />
                 <span>{brand}</span>
@@ -411,18 +411,18 @@ export default function VisualHero({ health, onNavigate }) {
             ))}
           </div>
 
-          <div className="flex flex-wrap items-center gap-4 text-xs text-[#52525B] border-t border-black/[0.06] pt-3 lg:border-t-0 lg:pt-0 lg:border-l lg:pl-5 shrink-0">
+          <div className="flex flex-wrap items-center gap-4 text-xs text-[#475569] border-t border-slate-200/70 pt-3 lg:border-t-0 lg:pt-0 lg:border-l lg:pl-5 shrink-0">
             <span className="font-mono">
-              <strong className="text-[#111111]">7</strong> MCP Tools
+              <strong className="text-[#0F172A]">7</strong> MCP Tools
             </span>
             <span className="font-mono">
-              <strong className="text-[#111111]">6</strong> Prompts
+              <strong className="text-[#0F172A]">6</strong> Prompts
             </span>
             <span className="font-mono">
-              <strong className="text-[#111111]">0</strong> Backend Deps
+              <strong className="text-[#0F172A]">0</strong> Backend Deps
             </span>
-            <span className="text-[#71717A] hidden xl:inline">
-              by <strong className="font-medium text-[#111111]">Pragatheeswaran Kasinathan</strong>
+            <span className="text-[#64748B] hidden xl:inline">
+              by <strong className="font-medium text-[#0F172A]">Pragatheeswaran Kasinathan</strong>
             </span>
           </div>
         </motion.div>

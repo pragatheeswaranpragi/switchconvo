@@ -121,7 +121,7 @@ export default function TeamShareShowcase({ onNavigate }) {
   const problem = TEAM_PROBLEMS.find((p) => p.id === activeId) || TEAM_PROBLEMS[0];
 
   return (
-    <section id="team-share" className="py-20 sm:py-28 bg-[#FAFAF9] border-b border-black/[0.08]">
+    <section id="team-share" className="py-20 lg:py-24 bg-[#F8FAFC] border-b border-slate-200/90">
       <GridContainer className="space-y-14">
         {/* Section Header */}
         <motion.div
@@ -132,29 +132,29 @@ export default function TeamShareShowcase({ onNavigate }) {
           className="flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between"
         >
           <div className="space-y-3 max-w-2xl">
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-[#EA580C]/10 px-3 py-1 font-mono text-[11px] font-semibold uppercase tracking-wider text-[#C2410C]">
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-[#1D4ED8]/10 px-3 py-1 font-mono text-[11px] font-semibold uppercase tracking-wider text-[#1D4ED8]">
               <Users className="h-3.5 w-3.5" />
               <span>Team Vault Auto-Sync &amp; Burn-After-Read Share</span>
             </span>
-            <h2 className="text-3xl sm:text-4xl font-semibold tracking-[-0.03em] text-[#111111]">
+            <h2 className="text-2xl sm:text-3xl lg:text-[34px] font-semibold tracking-[-0.025em] leading-[1.18] text-[#0F172A]">
               Continue a teammate&apos;s work automatically on file save—or share a 1-time code.
             </h2>
-            <p className="text-base text-[#52525B] leading-relaxed">
+            <p className="text-base text-[#475569] leading-relaxed">
               Use a{' '}
-              <code className="rounded bg-black/[0.06] px-1.5 py-0.5 font-mono text-sm font-semibold text-[#111111]">
+              <code className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-sm font-semibold text-[#0F172A]">
                 Shared Team Vault
               </code>{' '}
               with file-save auto-sync so teammates can run{' '}
-              <code className="font-mono text-sm text-[#111111]">switchconvo continue team:&lt;slug&gt;</code>{' '}
+              <code className="font-mono text-sm text-[#0F172A]">switchconvo continue team:&lt;slug&gt;</code>{' '}
               without manual grab/share—or mint an expiring burn-after-read{' '}
-              <code className="font-mono text-sm text-[#111111]">sc_...</code> code for one-off handoffs.
+              <code className="font-mono text-sm text-[#0F172A]">sc_...</code> code for one-off handoffs.
             </p>
           </div>
 
           <button
             type="button"
             onClick={() => onNavigate('/docs', 'project-handoff')}
-            className="inline-flex items-center gap-1.5 self-start lg:self-end rounded-xl border border-black/[0.10] bg-white hover:border-black/[0.22] px-4 py-2.5 text-xs font-semibold text-[#111111] transition-colors"
+            className="inline-flex items-center gap-1.5 self-start lg:self-end rounded-xl border border-slate-200 bg-white hover:border-black/[0.22] px-4 py-2.5 text-xs font-semibold text-[#0F172A] transition-colors"
           >
             <span>Explore Share Security Specs</span>
             <ArrowRight className="h-3.5 w-3.5" />
@@ -172,13 +172,13 @@ export default function TeamShareShowcase({ onNavigate }) {
                 whileInView={{ opacity: 1, y: 0 }}
                 viewport={VIEWPORT}
                 transition={{ duration: 0.4, delay: idx * 0.05, ease: EASE }}
-                className="rounded-2xl border border-black/[0.08] bg-white p-5 space-y-2.5 shadow-[0_2px_10px_rgba(15,23,42,0.03)]"
+                className="rounded-xl border border-slate-200/90 bg-white p-5 space-y-2.5 shadow-[0_2px_10px_rgba(15,23,42,0.03)]"
               >
-                <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#FAFAF9] border border-black/[0.08] text-[#111111]">
-                  <Icon className="h-4 w-4 text-[#EA580C]" />
+                <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#F8FAFC] border border-slate-200/90 text-[#0F172A]">
+                  <Icon className="h-4 w-4 text-[#1D4ED8]" />
                 </div>
-                <h3 className="text-sm font-semibold text-[#111111]">{g.title}</h3>
-                <p className="text-xs leading-relaxed text-[#52525B]">{g.desc}</p>
+                <h3 className="text-sm font-semibold text-[#0F172A]">{g.title}</h3>
+                <p className="text-xs leading-relaxed text-[#475569]">{g.desc}</p>
               </motion.div>
             );
           })}
@@ -187,10 +187,10 @@ export default function TeamShareShowcase({ onNavigate }) {
         {/* Real-Life Team Problems Interactive Explorer */}
         <div className="space-y-6">
           <div>
-            <h3 className="text-xl sm:text-2xl font-semibold tracking-[-0.02em] text-[#111111]">
+            <h3 className="text-xl sm:text-2xl font-semibold tracking-[-0.02em] text-[#0F172A]">
               Real-life team problems solved by Team Share
             </h3>
-            <p className="text-sm text-[#52525B] mt-1">
+            <p className="text-sm text-[#475569] mt-1">
               Click any team scenario below to see the exact sender → teammate flow and burn-after-read lifecycle.
             </p>
           </div>
@@ -205,25 +205,25 @@ export default function TeamShareShowcase({ onNavigate }) {
                     key={item.id}
                     type="button"
                     onClick={() => setActiveId(item.id)}
-                    className={`w-full rounded-2xl border p-4 text-left transition-all ${
+                    className={`w-full rounded-xl border p-4 text-left transition-all ${
                       active
-                        ? 'bg-white border-[#EA580C]/35 shadow-[0_8px_24px_rgba(234,88,12,0.08)]'
-                        : 'bg-white/60 border-black/[0.08] hover:bg-white hover:border-black/[0.16]'
+                        ? 'bg-white border-[#1D4ED8]/35 shadow-[0_8px_24px_rgba(234,88,12,0.08)]'
+                        : 'bg-white/60 border-slate-200/90 hover:bg-white hover:border-black/[0.16]'
                     }`}
                   >
                     <span
                       className={`inline-block rounded-md px-2 py-0.5 font-mono text-[10px] font-semibold ${
                         active
-                          ? 'bg-[#EA580C] text-white'
-                          : 'bg-black/[0.05] text-[#52525B]'
+                          ? 'bg-[#1D4ED8] text-white'
+                          : 'bg-slate-100 text-[#475569]'
                       }`}
                     >
                       {item.badge}
                     </span>
-                    <div className="mt-2 text-sm font-semibold text-[#111111] leading-snug">
+                    <div className="mt-2 text-sm font-semibold text-[#0F172A] leading-snug">
                       {item.title}
                     </div>
-                    <div className="mt-1 text-xs text-[#71717A] leading-relaxed">
+                    <div className="mt-1 text-xs text-[#64748B] leading-relaxed">
                       {item.shortDesc}
                     </div>
                   </button>
@@ -232,7 +232,7 @@ export default function TeamShareShowcase({ onNavigate }) {
             </div>
 
             {/* Right: Detailed Before/After + Live Lifecycle (8 cols) */}
-            <div className="lg:col-span-8 rounded-2xl border border-black/[0.08] bg-white p-6 sm:p-7 shadow-[0_12px_36px_rgba(15,23,42,0.04)]">
+            <div className="lg:col-span-8 rounded-xl border border-slate-200/90 bg-white p-6 sm:p-7 shadow-[0_12px_36px_rgba(15,23,42,0.04)]">
               <AnimatePresence mode="wait">
                 <motion.div
                   key={problem.id}
@@ -244,28 +244,28 @@ export default function TeamShareShowcase({ onNavigate }) {
                 >
                   {/* Before vs After */}
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                    <div className="rounded-xl border border-black/[0.08] bg-[#FAFAF9] p-4 space-y-2">
-                      <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#71717A]">
-                        <XCircle className="h-4 w-4 text-[#A1A1AA]" />
+                    <div className="rounded-xl border border-slate-200/90 bg-[#F8FAFC] p-4 space-y-2">
+                      <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#64748B]">
+                        <XCircle className="h-4 w-4 text-[#94A3B8]" />
                         <span>Without Team Share</span>
                       </div>
-                      <p className="text-sm leading-relaxed text-[#52525B]">{problem.before}</p>
+                      <p className="text-sm leading-relaxed text-[#475569]">{problem.before}</p>
                     </div>
-                    <div className="rounded-xl border border-[#EA580C]/20 bg-[#FFF7ED]/70 p-4 space-y-2">
-                      <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#C2410C]">
-                        <CheckCircle2 className="h-4 w-4 text-[#EA580C]" />
+                    <div className="rounded-xl border border-[#1D4ED8]/20 bg-[#F8FAFC]/70 p-4 space-y-2">
+                      <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#1D4ED8]">
+                        <CheckCircle2 className="h-4 w-4 text-[#1D4ED8]" />
                         <span>With SwitchConvo Team Share</span>
                       </div>
-                      <p className="text-sm leading-relaxed text-[#7C2D12]">{problem.after}</p>
+                      <p className="text-sm leading-relaxed text-[#334155]">{problem.after}</p>
                     </div>
                   </div>
 
                   {/* Dark Lifecycle Terminal */}
-                  <div className="rounded-xl bg-[#0F1014] border border-white/[0.10] p-5 text-white space-y-4">
+                  <div className="rounded-xl bg-[#0B0F19] border border-white/[0.10] p-5 text-white space-y-4">
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                       <div className="space-y-1">
                         <div className="flex items-center justify-between">
-                          <span className="font-mono text-[10px] uppercase tracking-wider text-[#FDBA74]">
+                          <span className="font-mono text-[10px] uppercase tracking-wider text-[#93C5FD]">
                             1. Sender Command
                           </span>
                           <CopyButton
@@ -283,7 +283,7 @@ export default function TeamShareShowcase({ onNavigate }) {
 
                       <div className="space-y-1">
                         <div className="flex items-center justify-between">
-                          <span className="font-mono text-[10px] uppercase tracking-wider text-[#6EE7B7]">
+                          <span className="font-mono text-[10px] uppercase tracking-wider text-[#93C5FD]">
                             2. Teammate / Result
                           </span>
                           <CopyButton
@@ -294,7 +294,7 @@ export default function TeamShareShowcase({ onNavigate }) {
                             className="py-0.5 px-2 text-[10px]"
                           />
                         </div>
-                        <div className="rounded-lg bg-black/60 border border-white/[0.08] px-3 py-2 font-mono text-xs text-[#6EE7B7] truncate">
+                        <div className="rounded-lg bg-black/60 border border-white/[0.08] px-3 py-2 font-mono text-xs text-[#93C5FD] truncate">
                           {problem.receiverCmd}
                         </div>
                       </div>
@@ -302,22 +302,22 @@ export default function TeamShareShowcase({ onNavigate }) {
 
                     {/* Step-by-Step Audit Trail */}
                     <div className="border-t border-white/[0.08] pt-3.5 space-y-2">
-                      <div className="flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-wider text-[#A1A1AA]">
-                        <KeyRound className="h-3 w-3 text-[#6EE7B7]" />
+                      <div className="flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-wider text-[#94A3B8]">
+                        <KeyRound className="h-3 w-3 text-[#93C5FD]" />
                         <span>Encrypted Share Lifecycle</span>
                       </div>
                       <div className="space-y-1.5 font-mono text-xs">
                         {problem.lifecycle.map((line, i) => (
-                          <div key={i} className="flex items-start gap-2 text-[#E4E4E7]">
-                            <span className="text-[#6EE7B7] shrink-0">0{i + 1}.</span>
+                          <div key={i} className="flex items-start gap-2 text-[#E2E8F0]">
+                            <span className="text-[#93C5FD] shrink-0">0{i + 1}.</span>
                             <span>{line}</span>
                           </div>
                         ))}
                       </div>
                     </div>
 
-                    <div className="flex items-center gap-2 text-[11px] text-[#A1A1AA] pt-1">
-                      <ShieldCheck className="h-3.5 w-3.5 text-[#6EE7B7] shrink-0" />
+                    <div className="flex items-center gap-2 text-[11px] text-[#94A3B8] pt-1">
+                      <ShieldCheck className="h-3.5 w-3.5 text-[#93C5FD] shrink-0" />
                       <span>
                         AES-256-GCM encrypted at rest · Secret Firewall active · Zero cross-vault leakage
                       </span>

@@ -208,7 +208,7 @@ export default function UserWorkflowGuide() {
       {/* Daily Commands & Playbooks */}
       <section
         id="workflow-guide"
-        className="scroll-mt-32 py-16 sm:py-20 bg-white border-b border-black/[0.08]"
+        className="scroll-mt-32 py-16 lg:py-20 bg-white border-b border-slate-200/90"
       >
         <GridContainer className="space-y-12">
           {/* Section Heading */}
@@ -219,14 +219,14 @@ export default function UserWorkflowGuide() {
             transition={{ duration: 0.45, ease: EASE }}
             className="space-y-2.5 max-w-2xl"
           >
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-[#2563EB]/10 px-3 py-1 font-mono text-[11px] font-semibold uppercase tracking-wider text-[#2563EB]">
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-[#1D4ED8]/10 px-3 py-1 font-mono text-[11px] font-semibold uppercase tracking-wider text-[#1D4ED8]">
               <Command className="h-3.5 w-3.5" />
               <span>Daily Commands &amp; Workflows</span>
             </span>
-            <h2 className="text-3xl sm:text-4xl font-semibold tracking-[-0.03em] text-[#111111]">
+            <h2 className="text-2xl sm:text-3xl lg:text-[34px] font-semibold tracking-[-0.025em] leading-[1.18] text-[#0F172A]">
               Natural commands. Zero friction.
             </h2>
-            <p className="text-base text-[#52525B]">
+            <p className="text-base text-[#475569]">
               Once connected, you never touch JSON or settings again—just speak naturally inside
               Claude, Gemini, ChatGPT, your IDE, or CLI.
             </p>
@@ -234,7 +234,7 @@ export default function UserWorkflowGuide() {
 
           {/* 1. Interactive Daily Workflow Playbooks */}
           <div className="space-y-4">
-            <div className="flex flex-wrap gap-1.5 rounded-2xl border border-black/[0.08] bg-[#FAFAF9] p-1.5">
+            <div className="flex flex-wrap gap-1.5 rounded-xl border border-slate-200/90 bg-[#F8FAFC] p-1.5">
               {USER_PLAYBOOKS.map((pb) => {
                 const Icon = pb.icon;
                 const isSelected = activePlaybook === pb.id;
@@ -244,14 +244,14 @@ export default function UserWorkflowGuide() {
                     type="button"
                     onClick={() => setActivePlaybook(pb.id)}
                     className={`relative flex-1 min-w-[160px] inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-xs sm:text-sm font-medium transition-colors ${
-                      isSelected ? 'text-white' : 'text-[#52525B] hover:text-[#111111]'
+                      isSelected ? 'text-white' : 'text-[#475569] hover:text-[#0F172A]'
                     }`}
                   >
                     {isSelected && (
                       <motion.span
                         layoutId="playbook-pill"
                         transition={SPRING}
-                        className="absolute inset-0 rounded-xl bg-[#111111]"
+                        className="absolute inset-0 rounded-xl bg-[#0F172A]"
                       />
                     )}
                     <Icon className="relative z-10 h-4 w-4" />
@@ -261,7 +261,7 @@ export default function UserWorkflowGuide() {
               })}
             </div>
 
-            <div className="rounded-2xl border border-black/[0.08] bg-[#FAFAF9] p-6 sm:p-8">
+            <div className="rounded-xl border border-slate-200/90 bg-[#F8FAFC] p-6 sm:p-8">
               <AnimatePresence mode="wait">
                 <motion.div
                   key={currentPlaybook.id}
@@ -271,42 +271,42 @@ export default function UserWorkflowGuide() {
                   transition={{ duration: 0.18, ease: EASE }}
                   className="space-y-6"
                 >
-                  <div className="border-b border-black/[0.08] pb-4">
+                  <div className="border-b border-slate-200/90 pb-4">
                     <div className="flex flex-wrap items-center gap-2.5">
-                      <h3 className="text-lg font-semibold text-[#111111]">
+                      <h3 className="text-lg font-semibold text-[#0F172A]">
                         {currentPlaybook.label}
                       </h3>
-                      <span className="rounded-full bg-[#2563EB]/10 px-2.5 py-0.5 font-mono text-[11px] font-medium text-[#2563EB]">
+                      <span className="rounded-full bg-[#1D4ED8]/10 px-2.5 py-0.5 font-mono text-[11px] font-medium text-[#1D4ED8]">
                         {currentPlaybook.badge}
                       </span>
                     </div>
-                    <p className="mt-1.5 text-sm text-[#52525B]">{currentPlaybook.scenario}</p>
+                    <p className="mt-1.5 text-sm text-[#475569]">{currentPlaybook.scenario}</p>
                   </div>
 
                   <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
                     {currentPlaybook.steps.map((step, i) => (
                       <div
                         key={step.actor}
-                        className="relative rounded-xl border border-black/[0.08] bg-white p-4 flex flex-col justify-between gap-3"
+                        className="relative rounded-xl border border-slate-200/90 bg-white p-4 flex flex-col justify-between gap-3"
                       >
                         <div>
                           <div className="flex items-center justify-between gap-2">
-                            <span className="inline-flex h-6 w-6 items-center justify-center rounded-lg bg-[#111111] font-mono text-xs font-semibold text-white">
+                            <span className="inline-flex h-6 w-6 items-center justify-center rounded-lg bg-[#0F172A] font-mono text-xs font-semibold text-white">
                               {i + 1}
                             </span>
-                            <span className="text-[11px] font-medium text-[#71717A]">
+                            <span className="text-[11px] font-medium text-[#64748B]">
                               {step.actor}
                             </span>
                           </div>
-                          <div className="mt-3 rounded-lg bg-[#EFF6FF] border border-[#2563EB]/20 px-3 py-2 font-mono text-xs font-semibold text-[#1D4ED8]">
+                          <div className="mt-3 rounded-lg bg-[#EFF6FF] border border-[#1D4ED8]/20 px-3 py-2 font-mono text-xs font-semibold text-[#1D4ED8]">
                             {step.action}
                           </div>
-                          <p className="mt-2.5 text-xs leading-relaxed text-[#52525B]">
+                          <p className="mt-2.5 text-xs leading-relaxed text-[#475569]">
                             {step.detail}
                           </p>
                         </div>
                         {i < currentPlaybook.steps.length - 1 && (
-                          <div className="hidden md:flex justify-end text-[#A1A1AA]">
+                          <div className="hidden md:flex justify-end text-[#94A3B8]">
                             <ArrowRight className="h-3.5 w-3.5" />
                           </div>
                         )}
@@ -319,16 +319,16 @@ export default function UserWorkflowGuide() {
           </div>
 
           {/* 2. Copyable Command Cheat Sheet */}
-          <div className="overflow-hidden rounded-2xl border border-black/[0.08] bg-white">
-            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-black/[0.08] bg-[#FAFAF9] px-5 py-3.5">
+          <div className="overflow-hidden rounded-xl border border-slate-200/90 bg-white">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200/90 bg-[#F8FAFC] px-5 py-3.5">
               <div className="flex items-center gap-2">
-                <MessageSquare className="h-4 w-4 text-[#2563EB]" />
-                <h3 className="text-sm font-semibold text-[#111111]">
+                <MessageSquare className="h-4 w-4 text-[#1D4ED8]" />
+                <h3 className="text-sm font-semibold text-[#0F172A]">
                   Everyday Command Cheat Sheet
                 </h3>
               </div>
-              <span className="inline-flex items-center gap-1.5 text-xs text-[#71717A]">
-                <Sparkles className="h-3.5 w-3.5 text-[#059669]" />
+              <span className="inline-flex items-center gap-1.5 text-xs text-[#64748B]">
+                <Sparkles className="h-3.5 w-3.5 text-[#1D4ED8]" />
                 Click any phrase to copy
               </span>
             </div>
@@ -337,19 +337,19 @@ export default function UserWorkflowGuide() {
               {QUICK_COMMANDS.map((cmd) => (
                 <div
                   key={cmd.phrase}
-                  className="flex flex-col gap-3 px-5 py-3.5 sm:flex-row sm:items-center sm:justify-between hover:bg-[#FAFAF9] transition-colors"
+                  className="flex flex-col gap-3 px-5 py-3.5 sm:flex-row sm:items-center sm:justify-between hover:bg-[#F8FAFC] transition-colors"
                 >
                   <div className="space-y-1 min-w-0">
                     <div className="flex flex-wrap items-center gap-2">
-                      <code className="rounded-lg bg-[#EFF6FF] border border-[#2563EB]/20 px-2.5 py-0.5 font-mono text-xs font-semibold text-[#1D4ED8]">
+                      <code className="rounded-lg bg-[#EFF6FF] border border-[#1D4ED8]/20 px-2.5 py-0.5 font-mono text-xs font-semibold text-[#1D4ED8]">
                         {cmd.phrase}
                       </code>
-                      <span className="inline-flex items-center gap-1 rounded-md bg-black/[0.045] px-2 py-0.5 font-mono text-[10px] text-[#52525B]">
+                      <span className="inline-flex items-center gap-1 rounded-md bg-black/[0.045] px-2 py-0.5 font-mono text-[10px] text-[#475569]">
                         <Terminal className="h-2.5 w-2.5" />
                         {cmd.tool}
                       </span>
                     </div>
-                    <p className="text-xs text-[#52525B] leading-relaxed">{cmd.effect}</p>
+                    <p className="text-xs text-[#475569] leading-relaxed">{cmd.effect}</p>
                   </div>
                   <CopyButton
                     text={cmd.phrase}
@@ -367,18 +367,18 @@ export default function UserWorkflowGuide() {
       {/* Troubleshooting & FAQ */}
       <section
         id="troubleshooting"
-        className="scroll-mt-32 py-16 sm:py-20 bg-[#FAFAF9] border-b border-black/[0.08]"
+        className="scroll-mt-32 py-16 lg:py-20 bg-[#F8FAFC] border-b border-slate-200/90"
       >
         <GridContainer className="space-y-10">
           <div className="space-y-2.5 max-w-2xl">
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-[#D97706]/10 px-3 py-1 font-mono text-[11px] font-semibold uppercase tracking-wider text-[#B45309]">
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-slate-100 border border-slate-200 px-3 py-1 font-mono text-[11px] font-semibold uppercase tracking-wider text-[#0F172A]">
               <Wrench className="h-3.5 w-3.5" />
               <span>Troubleshooting &amp; FAQ</span>
             </span>
-            <h2 className="text-3xl sm:text-4xl font-semibold tracking-[-0.03em] text-[#111111]">
+            <h2 className="text-2xl sm:text-3xl lg:text-[34px] font-semibold tracking-[-0.025em] leading-[1.18] text-[#0F172A]">
               Common setup fixes &amp; answers.
             </h2>
-            <p className="text-base text-[#52525B]">
+            <p className="text-base text-[#475569]">
               Quick solutions if a client isn&apos;t connecting or a slot isn&apos;t showing up.
             </p>
           </div>
@@ -388,17 +388,17 @@ export default function UserWorkflowGuide() {
             {TROUBLESHOOTING_ITEMS.map((item) => (
               <div
                 key={item.issue}
-                className="rounded-2xl border border-black/[0.08] bg-white p-5 space-y-2.5"
+                className="rounded-xl border border-slate-200/90 bg-white p-5 space-y-2.5"
               >
                 <div className="flex items-start gap-2.5">
-                  <AlertTriangle className="h-4 w-4 text-[#D97706] shrink-0 mt-0.5" />
-                  <h3 className="text-sm font-semibold text-[#111111]">{item.issue}</h3>
+                  <AlertTriangle className="h-4 w-4 text-[#475569] shrink-0 mt-0.5" />
+                  <h3 className="text-sm font-semibold text-[#0F172A]">{item.issue}</h3>
                 </div>
-                <p className="text-xs text-[#71717A]">
-                  <span className="font-medium text-[#52525B]">Cause: </span>
+                <p className="text-xs text-[#64748B]">
+                  <span className="font-medium text-[#475569]">Cause: </span>
                   {item.cause}
                 </p>
-                <div className="rounded-xl border border-[#059669]/20 bg-[#ECFDF5]/60 px-3.5 py-2.5 text-xs leading-relaxed text-[#065F46]">
+                <div className="rounded-xl border border-[#1D4ED8]/20 bg-[#F8FAFC]/60 px-3.5 py-2.5 text-xs leading-relaxed text-[#0F172A]">
                   <strong className="font-semibold">Fix: </strong>
                   {item.fix}
                 </div>
@@ -409,8 +409,8 @@ export default function UserWorkflowGuide() {
           {/* FAQ Accordion */}
           <div className="space-y-3">
             <div className="flex items-center gap-2">
-              <HelpCircle className="h-4 w-4 text-[#2563EB]" />
-              <h3 className="text-base font-semibold tracking-[-0.015em] text-[#111111]">
+              <HelpCircle className="h-4 w-4 text-[#1D4ED8]" />
+              <h3 className="text-base font-semibold tracking-[-0.015em] text-[#0F172A]">
                 Frequently Asked Questions
               </h3>
             </div>
@@ -421,17 +421,17 @@ export default function UserWorkflowGuide() {
                 return (
                   <div
                     key={item.q}
-                    className="overflow-hidden rounded-xl border border-black/[0.08] bg-white"
+                    className="overflow-hidden rounded-xl border border-slate-200/90 bg-white"
                   >
                     <button
                       type="button"
                       onClick={() => setOpenFaq(isOpen ? -1 : idx)}
-                      className="flex w-full items-center justify-between gap-4 px-5 py-3.5 text-left hover:bg-[#FAFAF9] transition-colors"
+                      className="flex w-full items-center justify-between gap-4 px-5 py-3.5 text-left hover:bg-[#F8FAFC] transition-colors"
                     >
-                      <span className="text-sm font-semibold text-[#111111]">{item.q}</span>
+                      <span className="text-sm font-semibold text-[#0F172A]">{item.q}</span>
                       <ChevronDown
-                        className={`h-4 w-4 shrink-0 text-[#71717A] transition-transform duration-200 ${
-                          isOpen ? 'rotate-180 text-[#2563EB]' : ''
+                        className={`h-4 w-4 shrink-0 text-[#64748B] transition-transform duration-200 ${
+                          isOpen ? 'rotate-180 text-[#1D4ED8]' : ''
                         }`}
                       />
                     </button>
@@ -444,7 +444,7 @@ export default function UserWorkflowGuide() {
                           transition={SPRING}
                           className="overflow-hidden"
                         >
-                          <div className="border-t border-black/[0.06] px-5 py-3.5 text-xs sm:text-sm leading-relaxed text-[#52525B]">
+                          <div className="border-t border-slate-200/70 px-5 py-3.5 text-xs sm:text-sm leading-relaxed text-[#475569]">
                             {item.a}
                           </div>
                         </motion.div>
@@ -455,8 +455,8 @@ export default function UserWorkflowGuide() {
               })}
             </div>
 
-            <div className="flex items-center gap-2.5 rounded-xl border border-[#059669]/25 bg-[#ECFDF5]/60 px-4 py-3 text-xs text-[#065F46]">
-              <ShieldCheck className="h-4 w-4 shrink-0 text-[#059669]" />
+            <div className="flex items-center gap-2.5 rounded-xl border border-[#1D4ED8]/25 bg-[#F8FAFC]/60 px-4 py-3 text-xs text-[#0F172A]">
+              <ShieldCheck className="h-4 w-4 shrink-0 text-[#1D4ED8]" />
               <span>
                 Want to inspect live server status or OAuth discovery metadata? Explore the API
                 Reference below or visit <code className="font-mono font-semibold">/api/health</code>.

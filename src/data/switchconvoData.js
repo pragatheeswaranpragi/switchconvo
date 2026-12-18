@@ -442,7 +442,7 @@ export const ARCHITECTURE_LAYERS = [
     title: 'Universal MCP Clients',
     subtitle: 'IDEs · CLI · Web Apps · AI Chats',
     badge: 'Streamable HTTP',
-    accent: '#2563EB',
+    accent: '#1D4ED8',
     summary:
       'Works across IDEs (Antigravity, Cursor), CLI tools (Claude Code, OpenCode), web apps, and AI chats (Claude, Gemini, ChatGPT) over standard Streamable HTTP.',
     specs: [
@@ -457,7 +457,7 @@ export const ARCHITECTURE_LAYERS = [
     title: 'Zero-Dep Cloud Run Edge',
     subtitle: 'Node 20 Alpine · server/server.js',
     badge: '0 npm Deps',
-    accent: '#5856D6',
+    accent: '#0F172A',
     summary:
       'Native Node.js HTTP server containerized on Google Cloud Run (with Vercel serverless fallback). Scales to zero when idle to stay within personal free-tier limits.',
     specs: [
@@ -472,7 +472,7 @@ export const ARCHITECTURE_LAYERS = [
     title: 'Multi-User OAuth 2.1 + SSO',
     subtitle: 'RFC 9728 · 8414 · 7591 · 7009',
     badge: 'OAuth 2.1 SSO',
-    accent: '#D97757',
+    accent: '#1D4ED8',
     summary:
       'Stateless HMAC Dynamic Client Registration, PKCE S256, Google & GitHub OAuth 2.0 SSO, 30-day browser SSO cookie, rotating refresh tokens, and 90-day CLI tokens.',
     specs: [
@@ -487,7 +487,7 @@ export const ARCHITECTURE_LAYERS = [
     title: 'Encrypted Per-User & Team Vaults',
     subtitle: 'HKDF-SHA256 · AES-256-GCM · Upstash Redis',
     badge: 'Isolated at Rest',
-    accent: '#1E7E34',
+    accent: '#0F172A',
     summary:
       'Every user and shared team vault is encrypted at rest with a unique HKDF-derived 256-bit key, persisted in Upstash Redis with strict membership enforcement and atomic replay guards.',
     specs: [

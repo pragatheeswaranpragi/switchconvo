@@ -36,7 +36,7 @@ export default function SpotlightCard({
       onMouseLeave={handleMouseLeave}
       whileHover={hoverLift ? { y: -3 } : undefined}
       transition={SPRING_PHYSICS}
-      className={`relative overflow-hidden rounded-3xl bg-white/75 backdrop-blur-2xl border border-black/[0.08] border-t-white shadow-[0_20px_50px_rgba(15,23,42,0.08),0_2px_8px_rgba(15,23,42,0.04)] ${className}`}
+      className={`relative overflow-hidden rounded-3xl bg-white/75 backdrop-blur-2xl border border-slate-200/90 border-t-white shadow-[0_20px_50px_rgba(15,23,42,0.08),0_2px_8px_rgba(15,23,42,0.04)] ${className}`}
       {...props}
     >
       {/* Mouse-tracking radial specular sheen */}

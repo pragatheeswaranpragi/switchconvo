@@ -37,7 +37,7 @@ export default function DocumentationHub() {
   const selectedTool = MCP_TOOLS.find((t) => t.name === activeToolName) || MCP_TOOLS[0];
 
   return (
-    <section id="docs" className="scroll-mt-32 py-16 sm:py-20 bg-white">
+    <section id="docs" className="scroll-mt-32 py-16 lg:py-20 bg-white">
       <GridContainer>
         <motion.div
           initial={{ opacity: 0, y: 12 }}
@@ -46,25 +46,25 @@ export default function DocumentationHub() {
           transition={{ duration: 0.45, ease: EASE }}
           className="mb-8 space-y-2.5 max-w-2xl"
         >
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-[#2563EB]/10 px-3 py-1 font-mono text-[11px] font-semibold uppercase tracking-wider text-[#2563EB]">
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-[#1D4ED8]/10 px-3 py-1 font-mono text-[11px] font-semibold uppercase tracking-wider text-[#1D4ED8]">
             <BookOpen className="h-3.5 w-3.5" />
             <span>Technical &amp; API Reference</span>
           </span>
-          <h2 className="text-3xl sm:text-4xl font-semibold tracking-[-0.03em] text-[#111111]">
+          <h2 className="text-2xl sm:text-3xl lg:text-[34px] font-semibold tracking-[-0.025em] leading-[1.18] text-[#0F172A]">
             Complete protocol &amp; API reference.
           </h2>
-          <p className="text-base text-[#52525B]">
+          <p className="text-base text-[#475569]">
             Inspect the Streamable HTTP MCP engine, tool JSON schemas, OAuth 2.1 endpoints, and
             zero-dependency storage internals.
           </p>
         </motion.div>
 
         {/* Clean Sidebar + Content Pane Documentation Window */}
-        <div className="overflow-hidden rounded-2xl border border-black/[0.08] bg-white shadow-[0_2px_10px_rgba(0,0,0,0.02)]">
+        <div className="overflow-hidden rounded-xl border border-slate-200/90 bg-white shadow-[0_2px_10px_rgba(0,0,0,0.02)]">
           <div className="grid grid-cols-1 lg:grid-cols-12">
             {/* Sidebar */}
-            <aside className="lg:col-span-4 xl:col-span-3 border-b lg:border-b-0 lg:border-r border-black/[0.08] bg-[#FAFAF9] p-4 sm:p-5">
-              <div className="mb-3 px-2 font-mono text-[10px] font-semibold uppercase tracking-wider text-[#71717A]">
+            <aside className="lg:col-span-4 xl:col-span-3 border-b lg:border-b-0 lg:border-r border-slate-200/90 bg-[#F8FAFC] p-4 sm:p-5">
+              <div className="mb-3 px-2 font-mono text-[10px] font-semibold uppercase tracking-wider text-[#64748B]">
                 Reference Sections
               </div>
               <nav className="flex flex-row lg:flex-col gap-1.5 overflow-x-auto pb-1 lg:pb-0">
@@ -79,14 +79,14 @@ export default function DocumentationHub() {
                       className={`relative flex shrink-0 items-center gap-2.5 rounded-xl px-3.5 py-2.5 text-left text-xs font-medium transition-colors ${
                         isActive
                           ? 'text-white'
-                          : 'text-[#52525B] hover:text-[#111111] hover:bg-black/[0.04]'
+                          : 'text-[#475569] hover:text-[#0F172A] hover:bg-slate-100/80'
                       }`}
                     >
                       {isActive && (
                         <motion.span
                           layoutId="docs-sidebar-active"
                           transition={SPRING}
-                          className="absolute inset-0 rounded-xl bg-[#111111]"
+                          className="absolute inset-0 rounded-xl bg-[#0F172A]"
                         />
                       )}
                       <Icon
@@ -99,22 +99,22 @@ export default function DocumentationHub() {
               </nav>
 
               {/* Quick Specs Box */}
-              <div className="mt-6 hidden lg:block rounded-xl bg-white border border-black/[0.08] p-3.5 space-y-2 text-[11px]">
-                <div className="flex items-center justify-between text-[#52525B]">
+              <div className="mt-6 hidden lg:block rounded-xl bg-white border border-slate-200/90 p-3.5 space-y-2 text-[11px]">
+                <div className="flex items-center justify-between text-[#475569]">
                   <span>Transport</span>
-                  <span className="font-mono font-medium text-[#111111]">Streamable HTTP</span>
+                  <span className="font-mono font-medium text-[#0F172A]">Streamable HTTP</span>
                 </div>
-                <div className="flex items-center justify-between text-[#52525B]">
+                <div className="flex items-center justify-between text-[#475569]">
                   <span>Runtime Deps</span>
-                  <span className="font-mono font-medium text-[#059669]">0 (Node Crypto)</span>
+                  <span className="font-mono font-medium text-[#1D4ED8]">0 (Node Crypto)</span>
                 </div>
-                <div className="flex items-center justify-between text-[#52525B]">
+                <div className="flex items-center justify-between text-[#475569]">
                   <span>Cipher</span>
-                  <span className="font-mono font-medium text-[#2563EB]">AES-256-GCM</span>
+                  <span className="font-mono font-medium text-[#1D4ED8]">AES-256-GCM</span>
                 </div>
-                <div className="flex items-center justify-between text-[#52525B]">
+                <div className="flex items-center justify-between text-[#475569]">
                   <span>Slot Quota</span>
-                  <span className="font-mono font-medium text-[#111111]">50 / user</span>
+                  <span className="font-mono font-medium text-[#0F172A]">50 / user</span>
                 </div>
               </div>
             </aside>
@@ -130,61 +130,61 @@ export default function DocumentationHub() {
                   className="space-y-6"
                 >
                   <div>
-                    <h3 className="text-xl font-semibold tracking-[-0.02em] text-[#111111]">
+                    <h3 className="text-xl font-semibold tracking-[-0.02em] text-[#0F172A]">
                       System Architecture &amp; Streamable HTTP MCP
                     </h3>
-                    <p className="mt-2 text-sm leading-relaxed text-[#52525B]">
+                    <p className="mt-2 text-sm leading-relaxed text-[#475569]">
                       SwitchConvo implements the Streamable HTTP MCP transport on{' '}
-                      <code className="font-mono font-medium text-[#2563EB]">/mcp</code>, supporting
-                      JSON-RPC 2.0 <code className="font-mono font-medium text-[#111111]">POST</code>,
+                      <code className="font-mono font-medium text-[#1D4ED8]">/mcp</code>, supporting
+                      JSON-RPC 2.0 <code className="font-mono font-medium text-[#0F172A]">POST</code>,
                       batch requests,{' '}
-                      <code className="font-mono font-medium text-[#111111]">Mcp-Session-Id</code>{' '}
-                      tracking, SSE <code className="font-mono font-medium text-[#111111]">GET</code>{' '}
-                      streams, and <code className="font-mono font-medium text-[#111111]">DELETE</code>{' '}
+                      <code className="font-mono font-medium text-[#0F172A]">Mcp-Session-Id</code>{' '}
+                      tracking, SSE <code className="font-mono font-medium text-[#0F172A]">GET</code>{' '}
+                      streams, and <code className="font-mono font-medium text-[#0F172A]">DELETE</code>{' '}
                       session teardown.
                     </p>
                   </div>
 
                   <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                    <div className="rounded-xl bg-[#FAFAF9] border border-black/[0.08] p-4">
-                      <div className="flex items-center gap-2 text-xs font-semibold text-[#2563EB]">
+                    <div className="rounded-xl bg-[#F8FAFC] border border-slate-200/90 p-4">
+                      <div className="flex items-center gap-2 text-xs font-semibold text-[#1D4ED8]">
                         <Server className="h-4 w-4" />
                         <span>1. Cloud Run / Node HTTP (server/server.js)</span>
                       </div>
-                      <p className="mt-1.5 text-xs leading-relaxed text-[#52525B]">
+                      <p className="mt-1.5 text-xs leading-relaxed text-[#475569]">
                         Zero-dependency Node HTTP server on Google Cloud Run (with Vercel
                         serverless support), sliding-window rate limiting, and hardened CSP headers.
                       </p>
                     </div>
 
-                    <div className="rounded-xl bg-[#FAFAF9] border border-black/[0.08] p-4">
-                      <div className="flex items-center gap-2 text-xs font-semibold text-[#059669]">
+                    <div className="rounded-xl bg-[#F8FAFC] border border-slate-200/90 p-4">
+                      <div className="flex items-center gap-2 text-xs font-semibold text-[#1D4ED8]">
                         <KeyRound className="h-4 w-4" />
                         <span>2. OAuth 2.1 + SSO (server/auth.js)</span>
                       </div>
-                      <p className="mt-1.5 text-xs leading-relaxed text-[#52525B]">
+                      <p className="mt-1.5 text-xs leading-relaxed text-[#475569]">
                         RFC 9728/8414 discovery, stateless HMAC DCR, PKCE S256, Google &amp; GitHub
                         OAuth 2.0 SSO, and rotating refresh tokens.
                       </p>
                     </div>
 
-                    <div className="rounded-xl bg-[#FAFAF9] border border-black/[0.08] p-4">
-                      <div className="flex items-center gap-2 text-xs font-semibold text-[#4F46E5]">
+                    <div className="rounded-xl bg-[#F8FAFC] border border-slate-200/90 p-4">
+                      <div className="flex items-center gap-2 text-xs font-semibold text-[#1D4ED8]">
                         <Cpu className="h-4 w-4" />
                         <span>3. Handoff Engine (handoff-core.js)</span>
                       </div>
-                      <p className="mt-1.5 text-xs leading-relaxed text-[#52525B]">
+                      <p className="mt-1.5 text-xs leading-relaxed text-[#475569]">
                         Builds strict conversation-only prompts, pins verbatim code artifacts,
                         merges multi-hop revisions, and enforces slot sanitization.
                       </p>
                     </div>
 
-                    <div className="rounded-xl bg-[#FAFAF9] border border-black/[0.08] p-4">
-                      <div className="flex items-center gap-2 text-xs font-semibold text-[#C2410C]">
+                    <div className="rounded-xl bg-[#F8FAFC] border border-slate-200/90 p-4">
+                      <div className="flex items-center gap-2 text-xs font-semibold text-[#1D4ED8]">
                         <Database className="h-4 w-4" />
                         <span>4. Encrypted Vault (server/store.js)</span>
                       </div>
-                      <p className="mt-1.5 text-xs leading-relaxed text-[#52525B]">
+                      <p className="mt-1.5 text-xs leading-relaxed text-[#475569]">
                         Per-user HKDF-SHA256 derived AES-256-GCM encryption stored in Upstash
                         Redis / Vercel KV with automatic local JSON fallback.
                       </p>
@@ -215,10 +215,10 @@ export default function DocumentationHub() {
                   className="space-y-5"
                 >
                   <div>
-                    <h3 className="text-xl font-semibold tracking-[-0.02em] text-[#111111]">
+                    <h3 className="text-xl font-semibold tracking-[-0.02em] text-[#0F172A]">
                       MCP Tools Reference ({MCP_TOOLS.length} Tools)
                     </h3>
-                    <p className="mt-1.5 text-sm text-[#52525B]">
+                    <p className="mt-1.5 text-sm text-[#475569]">
                       Select any tool below to inspect its natural trigger, input schema, and
                       JSON-RPC example.
                     </p>
@@ -233,8 +233,8 @@ export default function DocumentationHub() {
                         onClick={() => setActiveToolName(tool.name)}
                         className={`rounded-lg px-3 py-1.5 font-mono text-xs transition-colors border ${
                           selectedTool.name === tool.name
-                            ? 'bg-[#111111] border-[#111111] text-white'
-                            : 'bg-[#FAFAF9] border-black/[0.08] text-[#52525B] hover:text-[#111111]'
+                            ? 'bg-[#0F172A] border-[#0F172A] text-white'
+                            : 'bg-[#F8FAFC] border-slate-200/90 text-[#475569] hover:text-[#0F172A]'
                         }`}
                       >
                         {tool.name}
@@ -243,19 +243,19 @@ export default function DocumentationHub() {
                   </div>
 
                   {/* Selected Tool Details */}
-                  <div className="rounded-xl bg-[#FAFAF9] border border-black/[0.08] p-4 sm:p-5 space-y-4">
+                  <div className="rounded-xl bg-[#F8FAFC] border border-slate-200/90 p-4 sm:p-5 space-y-4">
                     <div>
                       <div className="flex flex-wrap items-center gap-2">
-                        <code className="font-mono text-sm font-semibold text-[#111111]">
+                        <code className="font-mono text-sm font-semibold text-[#0F172A]">
                           {selectedTool.name}
                         </code>
-                        <span className="rounded-full bg-[#2563EB]/10 px-2.5 py-0.5 text-[10px] font-medium text-[#2563EB]">
+                        <span className="rounded-full bg-[#1D4ED8]/10 px-2.5 py-0.5 text-[10px] font-medium text-[#1D4ED8]">
                           {selectedTool.badge}
                         </span>
                       </div>
-                      <div className="mt-1 text-xs text-[#52525B]">
+                      <div className="mt-1 text-xs text-[#475569]">
                         Natural trigger:{' '}
-                        <span className="font-medium text-[#111111]">{selectedTool.command}</span>
+                        <span className="font-medium text-[#0F172A]">{selectedTool.command}</span>
                       </div>
                     </div>
 
@@ -264,9 +264,9 @@ export default function DocumentationHub() {
                     </p>
 
                     {selectedTool.params.length > 0 ? (
-                      <div className="overflow-x-auto rounded-xl border border-black/[0.08] bg-white">
+                      <div className="overflow-x-auto rounded-xl border border-slate-200/90 bg-white">
                         <table className="w-full text-left text-xs">
-                          <thead className="border-b border-black/[0.08] bg-[#FAFAF9] text-[11px] uppercase tracking-wider text-[#71717A]">
+                          <thead className="border-b border-slate-200/90 bg-[#F8FAFC] text-[11px] uppercase tracking-wider text-[#64748B]">
                             <tr>
                               <th className="px-3.5 py-2.5">Parameter</th>
                               <th className="px-3.5 py-2.5">Type</th>
@@ -276,23 +276,23 @@ export default function DocumentationHub() {
                           <tbody className="divide-y divide-black/[0.06]">
                             {selectedTool.params.map((p) => (
                               <tr key={p.name}>
-                                <td className="px-3.5 py-2.5 font-mono font-medium text-[#2563EB] whitespace-nowrap">
+                                <td className="px-3.5 py-2.5 font-mono font-medium text-[#1D4ED8] whitespace-nowrap">
                                   {p.name}
                                   {p.required && (
-                                    <span className="ml-1.5 text-[10px] text-[#DC2626]">*</span>
+                                    <span className="ml-1.5 text-[10px] text-[#475569]">*</span>
                                   )}
                                 </td>
-                                <td className="px-3.5 py-2.5 font-mono text-[11px] text-[#4F46E5] whitespace-nowrap">
+                                <td className="px-3.5 py-2.5 font-mono text-[11px] text-[#1D4ED8] whitespace-nowrap">
                                   {p.type}
                                 </td>
-                                <td className="px-3.5 py-2.5 text-[#52525B]">{p.desc}</td>
+                                <td className="px-3.5 py-2.5 text-[#475569]">{p.desc}</td>
                               </tr>
                             ))}
                           </tbody>
                         </table>
                       </div>
                     ) : (
-                      <div className="rounded-xl bg-white border border-black/[0.08] px-4 py-3 text-xs text-[#52525B]">
+                      <div className="rounded-xl bg-white border border-slate-200/90 px-4 py-3 text-xs text-[#475569]">
                         Takes no required parameters. Returns all active slots scoped to the
                         authenticated vault.
                       </div>
@@ -316,12 +316,12 @@ export default function DocumentationHub() {
                   className="space-y-6"
                 >
                   <div>
-                    <h3 className="text-xl font-semibold tracking-[-0.02em] text-[#111111]">
+                    <h3 className="text-xl font-semibold tracking-[-0.02em] text-[#0F172A]">
                       MCP Prompts &amp; Native Resources
                     </h3>
-                    <p className="mt-1.5 text-sm text-[#52525B]">
+                    <p className="mt-1.5 text-sm text-[#475569]">
                       Beyond tool calls, SwitchConvo exposes slash prompts and directly attachable{' '}
-                      <code className="font-mono font-medium text-[#2563EB]">switchconvo://</code>{' '}
+                      <code className="font-mono font-medium text-[#1D4ED8]">switchconvo://</code>{' '}
                       resources for IDE and desktop MCP clients.
                     </p>
                   </div>
@@ -361,13 +361,13 @@ export default function DocumentationHub() {
                     ].map((prompt) => (
                       <div
                         key={prompt.name}
-                        className="rounded-xl bg-[#FAFAF9] border border-black/[0.08] p-4"
+                        className="rounded-xl bg-[#F8FAFC] border border-slate-200/90 p-4"
                       >
-                        <div className="font-mono text-sm font-semibold text-[#2563EB]">
+                        <div className="font-mono text-sm font-semibold text-[#1D4ED8]">
                           {prompt.name}{' '}
-                          <span className="text-xs font-normal text-[#71717A]">{prompt.arg}</span>
+                          <span className="text-xs font-normal text-[#64748B]">{prompt.arg}</span>
                         </div>
-                        <p className="mt-2 text-xs leading-relaxed text-[#52525B]">{prompt.desc}</p>
+                        <p className="mt-2 text-xs leading-relaxed text-[#475569]">{prompt.desc}</p>
                       </div>
                     ))}
                   </div>
@@ -397,22 +397,22 @@ export default function DocumentationHub() {
                   className="space-y-5"
                 >
                   <div>
-                    <h3 className="text-xl font-semibold tracking-[-0.02em] text-[#111111]">
+                    <h3 className="text-xl font-semibold tracking-[-0.02em] text-[#0F172A]">
                       OAuth 2.1, Discovery &amp; Cryptographic Hardening
                     </h3>
-                    <p className="mt-1.5 text-sm text-[#52525B]">
+                    <p className="mt-1.5 text-sm text-[#475569]">
                       Every unauthenticated request to{' '}
-                      <code className="font-mono font-medium text-[#111111]">/mcp</code> returns{' '}
-                      <code className="font-mono font-medium text-[#C2410C]">401 Unauthorized</code>{' '}
+                      <code className="font-mono font-medium text-[#0F172A]">/mcp</code> returns{' '}
+                      <code className="font-mono font-medium text-[#1D4ED8]">401 Unauthorized</code>{' '}
                       with an RFC 9728{' '}
-                      <code className="font-mono font-medium text-[#2563EB]">WWW-Authenticate</code>{' '}
+                      <code className="font-mono font-medium text-[#1D4ED8]">WWW-Authenticate</code>{' '}
                       header so MCP clients bootstrap OAuth 2.1 automatically.
                     </p>
                   </div>
 
-                  <div className="overflow-x-auto rounded-xl border border-black/[0.08] bg-white">
+                  <div className="overflow-x-auto rounded-xl border border-slate-200/90 bg-white">
                     <table className="w-full text-left text-xs">
-                      <thead className="border-b border-black/[0.08] bg-[#FAFAF9] text-[11px] uppercase tracking-wider text-[#71717A]">
+                      <thead className="border-b border-slate-200/90 bg-[#F8FAFC] text-[11px] uppercase tracking-wider text-[#64748B]">
                         <tr>
                           <th className="px-3.5 py-2.5">Method</th>
                           <th className="px-3.5 py-2.5">Endpoint</th>
@@ -423,18 +423,18 @@ export default function DocumentationHub() {
                       <tbody className="divide-y divide-black/[0.06]">
                         {OAUTH_ENDPOINTS.map((ep) => (
                           <tr key={ep.path}>
-                            <td className="px-3.5 py-2.5 font-mono text-[11px] font-medium text-[#059669] whitespace-nowrap">
+                            <td className="px-3.5 py-2.5 font-mono text-[11px] font-medium text-[#1D4ED8] whitespace-nowrap">
                               {ep.method}
                             </td>
-                            <td className="px-3.5 py-2.5 font-mono font-medium text-[#2563EB] whitespace-nowrap">
+                            <td className="px-3.5 py-2.5 font-mono font-medium text-[#1D4ED8] whitespace-nowrap">
                               {ep.path}
                             </td>
                             <td className="px-3.5 py-2.5 whitespace-nowrap">
-                              <span className="rounded-md bg-black/[0.05] px-2 py-0.5 text-[10px] font-medium text-[#111111]">
+                              <span className="rounded-md bg-slate-100 px-2 py-0.5 text-[10px] font-medium text-[#0F172A]">
                                 {ep.spec}
                               </span>
                             </td>
-                            <td className="px-3.5 py-2.5 text-[#52525B]">{ep.desc}</td>
+                            <td className="px-3.5 py-2.5 text-[#475569]">{ep.desc}</td>
                           </tr>
                         ))}
                       </tbody>
@@ -452,18 +452,18 @@ export default function DocumentationHub() {
                   className="space-y-5"
                 >
                   <div>
-                    <h3 className="text-xl font-semibold tracking-[-0.02em] text-[#111111]">
+                    <h3 className="text-xl font-semibold tracking-[-0.02em] text-[#0F172A]">
                       Environment Variables &amp; Local Development
                     </h3>
-                    <p className="mt-1.5 text-sm text-[#52525B]">
+                    <p className="mt-1.5 text-sm text-[#475569]">
                       Configure production variables in Google Cloud Run (or Vercel) or run locally
                       with Node 18+.
                     </p>
                   </div>
 
-                  <div className="overflow-x-auto rounded-xl border border-black/[0.08] bg-white">
+                  <div className="overflow-x-auto rounded-xl border border-slate-200/90 bg-white">
                     <table className="w-full text-left text-xs">
-                      <thead className="border-b border-black/[0.08] bg-[#FAFAF9] text-[11px] uppercase tracking-wider text-[#71717A]">
+                      <thead className="border-b border-slate-200/90 bg-[#F8FAFC] text-[11px] uppercase tracking-wider text-[#64748B]">
                         <tr>
                           <th className="px-3.5 py-2.5">Variable</th>
                           <th className="px-3.5 py-2.5">Default</th>
@@ -473,18 +473,18 @@ export default function DocumentationHub() {
                       <tbody className="divide-y divide-black/[0.06]">
                         {ENV_VARS.map((ev) => (
                           <tr key={ev.name}>
-                            <td className="px-3.5 py-2.5 font-mono font-medium text-[#2563EB] whitespace-nowrap">
+                            <td className="px-3.5 py-2.5 font-mono font-medium text-[#1D4ED8] whitespace-nowrap">
                               {ev.name}
                               {ev.required && (
-                                <span className="ml-1.5 rounded bg-[#DC2626]/10 px-1.5 py-0.5 text-[9px] font-semibold text-[#DC2626]">
+                                <span className="ml-1.5 rounded bg-[#475569]/10 px-1.5 py-0.5 text-[9px] font-semibold text-[#475569]">
                                   REQ
                                 </span>
                               )}
                             </td>
-                            <td className="px-3.5 py-2.5 font-mono text-[11px] text-[#71717A] whitespace-nowrap">
+                            <td className="px-3.5 py-2.5 font-mono text-[11px] text-[#64748B] whitespace-nowrap">
                               {ev.defaultVal}
                             </td>
-                            <td className="px-3.5 py-2.5 text-[#52525B]">{ev.purpose}</td>
+                            <td className="px-3.5 py-2.5 text-[#475569]">{ev.purpose}</td>
                           </tr>
                         ))}
                       </tbody>

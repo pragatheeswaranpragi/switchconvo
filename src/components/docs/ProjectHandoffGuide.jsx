@@ -204,19 +204,19 @@ const RESUME_BRANCHES = [
   {
     title: 'Mode A · Same Machine',
     badge: 'Skip Patch',
-    color: 'text-[#059669] bg-[#059669]/10 border-[#059669]/20',
+    color: 'text-[#1D4ED8] bg-[#1D4ED8]/10 border-[#1D4ED8]/20',
     desc: 'Local working tree already contains the uncommitted changes. Agent skips git apply and resumes coding immediately.'
   },
   {
     title: 'Mode B · Clean Repo on Base Commit',
     badge: 'Dry-Run → Confirm → Apply',
-    color: 'text-[#2563EB] bg-[#2563EB]/10 border-[#2563EB]/20',
+    color: 'text-[#1D4ED8] bg-[#1D4ED8]/10 border-[#1D4ED8]/20',
     desc: 'Agent fetches the encrypted patch, runs git apply --check, shows you the file summary, and applies only after confirmation.'
   },
   {
     title: 'Drift Guard · Different Commit / Dirty Tree',
     badge: 'Never Overwrites',
-    color: 'text-[#C2410C] bg-[#C2410C]/10 border-[#C2410C]/20',
+    color: 'text-[#1D4ED8] bg-[#1D4ED8]/10 border-[#1D4ED8]/20',
     desc: 'HEAD differs or unrelated edits exist. Agent refuses to overwrite and suggests git checkout -b switchconvo/<slot> <baseCommit>.'
   }
 ];
@@ -250,7 +250,7 @@ export default function ProjectHandoffGuide() {
   return (
     <section
       id="project-handoff"
-      className="scroll-mt-32 border-b border-black/[0.08] bg-[#FAFAF9] py-16 sm:py-20"
+      className="scroll-mt-32 border-b border-slate-200/90 bg-[#F8FAFC] py-16 lg:py-20"
     >
       <GridContainer>
         {/* Header */}
@@ -261,14 +261,14 @@ export default function ProjectHandoffGuide() {
           transition={{ duration: 0.45, ease: EASE }}
           className="mb-8 space-y-2.5 max-w-3xl"
         >
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-[#2563EB]/10 px-3 py-1 font-mono text-[11px] font-semibold uppercase tracking-wider text-[#2563EB]">
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-[#1D4ED8]/10 px-3 py-1 font-mono text-[11px] font-semibold uppercase tracking-wider text-[#1D4ED8]">
             <GitBranch className="h-3.5 w-3.5" />
             <span>IDE &amp; CLI Project Handoff</span>
           </span>
-          <h2 className="text-3xl sm:text-4xl font-semibold tracking-[-0.03em] text-[#111111]">
+          <h2 className="text-2xl sm:text-3xl lg:text-[34px] font-semibold tracking-[-0.025em] leading-[1.18] text-[#0F172A]">
             Continue project work on another IDE, CLI, or teammate&apos;s machine.
           </h2>
-          <p className="text-base text-[#52525B] leading-relaxed">
+          <p className="text-base text-[#475569] leading-relaxed">
             Move seamlessly between Cursor, Claude Code, Antigravity, and OpenCode — transferring
             not just chat history, but live git context, encrypted diffs, and burn-after-read
             teammate shares.
@@ -276,9 +276,9 @@ export default function ProjectHandoffGuide() {
         </motion.div>
 
         {/* Interactive 3-Mode Tabbed Flow */}
-        <div className="overflow-hidden rounded-2xl border border-black/[0.08] bg-white shadow-[0_2px_10px_rgba(0,0,0,0.02)]">
+        <div className="overflow-hidden rounded-xl border border-slate-200/90 bg-white shadow-[0_2px_10px_rgba(0,0,0,0.02)]">
           {/* Tab Bar */}
-          <div className="flex flex-wrap items-center gap-2 border-b border-black/[0.08] bg-[#FAFAF9] p-3 sm:p-4">
+          <div className="flex flex-wrap items-center gap-2 border-b border-slate-200/90 bg-[#F8FAFC] p-3 sm:p-4">
             {MODES.map((mode) => {
               const Icon = mode.icon;
               const isActive = mode.id === activeModeId;
@@ -290,23 +290,23 @@ export default function ProjectHandoffGuide() {
                   className={`relative inline-flex items-center gap-2 rounded-xl px-3.5 py-2 text-xs font-medium transition-colors ${
                     isActive
                       ? 'text-white'
-                      : 'text-[#52525B] hover:bg-black/[0.04] hover:text-[#111111]'
+                      : 'text-[#475569] hover:bg-slate-100/80 hover:text-[#0F172A]'
                   }`}
                 >
                   {isActive && (
                     <motion.span
                       layoutId="project-handoff-tab"
                       transition={SPRING}
-                      className="absolute inset-0 rounded-xl bg-[#111111]"
+                      className="absolute inset-0 rounded-xl bg-[#0F172A]"
                     />
                   )}
                   <Icon
-                    className={`relative z-10 h-3.5 w-3.5 ${isActive ? 'text-[#60A5FA]' : 'text-[#71717A]'}`}
+                    className={`relative z-10 h-3.5 w-3.5 ${isActive ? 'text-[#60A5FA]' : 'text-[#64748B]'}`}
                   />
                   <span className="relative z-10">{mode.label}</span>
                   <span
                     className={`relative z-10 hidden sm:inline-block rounded-md px-1.5 py-0.5 font-mono text-[10px] ${
-                      isActive ? 'bg-white/15 text-white/90' : 'bg-black/[0.05] text-[#71717A]'
+                      isActive ? 'bg-white/15 text-white/90' : 'bg-slate-100 text-[#64748B]'
                     }`}
                   >
                     {mode.badge}
@@ -326,19 +326,19 @@ export default function ProjectHandoffGuide() {
           >
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
               <div className="lg:col-span-7 space-y-2">
-                <h3 className="text-xl font-semibold tracking-[-0.02em] text-[#111111]">
+                <h3 className="text-xl font-semibold tracking-[-0.02em] text-[#0F172A]">
                   {current.headline}
                 </h3>
-                <p className="text-sm leading-relaxed text-[#52525B]">{current.summary}</p>
+                <p className="text-sm leading-relaxed text-[#475569]">{current.summary}</p>
               </div>
 
               {/* Quick Copyable Commands */}
-              <div className="lg:col-span-5 rounded-xl border border-black/[0.08] bg-[#FAFAF9] p-3.5 space-y-2.5">
-                <div className="font-mono text-[10px] font-semibold uppercase tracking-wider text-[#71717A]">
+              <div className="lg:col-span-5 rounded-xl border border-slate-200/90 bg-[#F8FAFC] p-3.5 space-y-2.5">
+                <div className="font-mono text-[10px] font-semibold uppercase tracking-wider text-[#64748B]">
                   Quick Chat Commands
                 </div>
-                <div className="flex items-center justify-between gap-2 rounded-lg border border-black/[0.08] bg-white px-3 py-1.5">
-                  <code className="truncate font-mono text-xs text-[#111111]">
+                <div className="flex items-center justify-between gap-2 rounded-lg border border-slate-200/90 bg-white px-3 py-1.5">
+                  <code className="truncate font-mono text-xs text-[#0F172A]">
                     {current.promptCommand}
                   </code>
                   <CopyButton
@@ -348,8 +348,8 @@ export default function ProjectHandoffGuide() {
                     className="py-0.5 px-2 text-[10px] shrink-0"
                   />
                 </div>
-                <div className="flex items-center justify-between gap-2 rounded-lg border border-black/[0.08] bg-white px-3 py-1.5">
-                  <code className="truncate font-mono text-xs text-[#2563EB]">
+                <div className="flex items-center justify-between gap-2 rounded-lg border border-slate-200/90 bg-white px-3 py-1.5">
+                  <code className="truncate font-mono text-xs text-[#1D4ED8]">
                     {current.resumeCommand}
                   </code>
                   <CopyButton
@@ -367,17 +367,17 @@ export default function ProjectHandoffGuide() {
               {current.steps.map((step, idx) => (
                 <div
                   key={step.num}
-                  className="relative rounded-xl border border-black/[0.08] bg-[#FAFAF9] p-4 space-y-2"
+                  className="relative rounded-xl border border-slate-200/90 bg-[#F8FAFC] p-4 space-y-2"
                 >
                   <div className="flex items-center gap-2">
-                    <span className="flex h-6 w-6 items-center justify-center rounded-lg bg-[#111111] font-mono text-[11px] font-semibold text-white">
+                    <span className="flex h-6 w-6 items-center justify-center rounded-lg bg-[#0F172A] font-mono text-[11px] font-semibold text-white">
                       {step.num}
                     </span>
-                    <h4 className="text-sm font-semibold text-[#111111]">{step.title}</h4>
+                    <h4 className="text-sm font-semibold text-[#0F172A]">{step.title}</h4>
                   </div>
-                  <p className="text-xs leading-relaxed text-[#52525B]">{step.desc}</p>
+                  <p className="text-xs leading-relaxed text-[#475569]">{step.desc}</p>
                   {idx < current.steps.length - 1 && (
-                    <ArrowRight className="hidden md:block absolute -right-2.5 top-1/2 -translate-y-1/2 z-10 h-4 w-4 rounded-full bg-white text-[#A1A1AA]" />
+                    <ArrowRight className="hidden md:block absolute -right-2.5 top-1/2 -translate-y-1/2 z-10 h-4 w-4 rounded-full bg-white text-[#94A3B8]" />
                   )}
                 </div>
               ))}
@@ -395,15 +395,15 @@ export default function ProjectHandoffGuide() {
         {/* Safe Resume Protocol + Secret Redaction Firewall */}
         <div className="mt-6 grid grid-cols-1 lg:grid-cols-12 gap-5">
           {/* Safe Resume Protocol */}
-          <div className="lg:col-span-7 rounded-2xl border border-black/[0.08] bg-white p-5 sm:p-6 space-y-4">
+          <div className="lg:col-span-7 rounded-xl border border-slate-200/90 bg-white p-5 sm:p-6 space-y-4">
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2">
-                <Terminal className="h-4 w-4 text-[#2563EB]" />
-                <h3 className="text-base font-semibold text-[#111111]">
+                <Terminal className="h-4 w-4 text-[#1D4ED8]" />
+                <h3 className="text-base font-semibold text-[#0F172A]">
                   Safe Resume Protocol (Auto-Detected on Continue)
                 </h3>
               </div>
-              <span className="rounded-full bg-black/[0.05] px-2.5 py-0.5 font-mono text-[10px] font-medium text-[#52525B]">
+              <span className="rounded-full bg-slate-100 px-2.5 py-0.5 font-mono text-[10px] font-medium text-[#475569]">
                 Zero blind overwrites
               </span>
             </div>
@@ -412,39 +412,39 @@ export default function ProjectHandoffGuide() {
               {RESUME_BRANCHES.map((branch) => (
                 <div
                   key={branch.title}
-                  className="rounded-xl border border-black/[0.07] bg-[#FAFAF9] p-3.5 space-y-1.5"
+                  className="rounded-xl border border-black/[0.07] bg-[#F8FAFC] p-3.5 space-y-1.5"
                 >
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="text-xs font-semibold text-[#111111]">{branch.title}</span>
+                    <span className="text-xs font-semibold text-[#0F172A]">{branch.title}</span>
                     <span
                       className={`rounded-md border px-2 py-0.5 font-mono text-[10px] font-medium ${branch.color}`}
                     >
                       {branch.badge}
                     </span>
                   </div>
-                  <p className="text-xs leading-relaxed text-[#52525B]">{branch.desc}</p>
+                  <p className="text-xs leading-relaxed text-[#475569]">{branch.desc}</p>
                 </div>
               ))}
             </div>
           </div>
 
           {/* Automatic Secret & Sensitive-File Firewall */}
-          <div className="lg:col-span-5 rounded-2xl border border-black/[0.08] bg-white p-5 sm:p-6 space-y-4">
+          <div className="lg:col-span-5 rounded-xl border border-slate-200/90 bg-white p-5 sm:p-6 space-y-4">
             <div className="flex items-center gap-2">
-              <ShieldCheck className="h-4 w-4 text-[#059669]" />
-              <h3 className="text-base font-semibold text-[#111111]">
+              <ShieldCheck className="h-4 w-4 text-[#1D4ED8]" />
+              <h3 className="text-base font-semibold text-[#0F172A]">
                 Zero-Leak Security Firewall
               </h3>
             </div>
-            <p className="text-xs leading-relaxed text-[#52525B]">
-              Runs automatically on every <code className="font-mono text-[#111111]">grab_conversation</code>{' '}
-              and <code className="font-mono text-[#111111]">POST /api/patches</code> before
+            <p className="text-xs leading-relaxed text-[#475569]">
+              Runs automatically on every <code className="font-mono text-[#0F172A]">grab_conversation</code>{' '}
+              and <code className="font-mono text-[#0F172A]">POST /api/patches</code> before
               AES-256-GCM encryption.
             </p>
 
             <div className="space-y-3">
               <div>
-                <div className="mb-1.5 flex items-center gap-1.5 font-mono text-[10px] font-semibold uppercase tracking-wider text-[#C2410C]">
+                <div className="mb-1.5 flex items-center gap-1.5 font-mono text-[10px] font-semibold uppercase tracking-wider text-[#1D4ED8]">
                   <ShieldAlert className="h-3.5 w-3.5" />
                   <span>Stripped Sensitive Paths (.env.example allowed)</span>
                 </div>
@@ -452,7 +452,7 @@ export default function ProjectHandoffGuide() {
                   {BLOCKED_PATHS.map((p) => (
                     <span
                       key={p}
-                      className="rounded-md border border-[#C2410C]/20 bg-[#C2410C]/5 px-2 py-0.5 font-mono text-[10px] text-[#9A3412]"
+                      className="rounded-md border border-[#1D4ED8]/20 bg-[#1D4ED8]/5 px-2 py-0.5 font-mono text-[10px] text-[#9A3412]"
                     >
                       {p}
                     </span>
@@ -461,7 +461,7 @@ export default function ProjectHandoffGuide() {
               </div>
 
               <div>
-                <div className="mb-1.5 flex items-center gap-1.5 font-mono text-[10px] font-semibold uppercase tracking-wider text-[#059669]">
+                <div className="mb-1.5 flex items-center gap-1.5 font-mono text-[10px] font-semibold uppercase tracking-wider text-[#1D4ED8]">
                   <Lock className="h-3.5 w-3.5" />
                   <span>Auto-Redacted Secrets (&lt;REDACTED_*&gt;)</span>
                 </div>
@@ -469,7 +469,7 @@ export default function ProjectHandoffGuide() {
                   {REDACTED_SECRETS.map((s) => (
                     <span
                       key={s}
-                      className="rounded-md border border-[#059669]/20 bg-[#059669]/5 px-2 py-0.5 font-mono text-[10px] text-[#065F46]"
+                      className="rounded-md border border-[#1D4ED8]/20 bg-[#1D4ED8]/5 px-2 py-0.5 font-mono text-[10px] text-[#0F172A]"
                     >
                       {s}
                     </span>
@@ -477,8 +477,8 @@ export default function ProjectHandoffGuide() {
                 </div>
               </div>
 
-              <div className="flex items-start gap-2 rounded-xl border border-black/[0.07] bg-[#FAFAF9] p-3 text-[11px] text-[#52525B]">
-                <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#059669]" />
+              <div className="flex items-start gap-2 rounded-xl border border-black/[0.07] bg-[#F8FAFC] p-3 text-[11px] text-[#475569]">
+                <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#1D4ED8]" />
                 <span>
                   Team shares use independent per-share encryption keys and burn automatically after
                   1 context read + 1 patch download.

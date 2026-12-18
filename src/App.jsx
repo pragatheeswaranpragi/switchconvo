@@ -90,7 +90,7 @@ export default function App() {
 
   return (
     <ErrorBoundary>
-      <div className="min-h-screen bg-[#FAFAF9] text-[#111111] relative selection:bg-[#2563EB]/15 selection:text-[#1D4ED8]">
+      <div className="min-h-screen bg-white text-slate-900 relative selection:bg-[#1D4ED8]/15 selection:text-[#1D4ED8]">
         <Navbar currentPage={currentPage} onNavigate={navigate} />
 
         <main>

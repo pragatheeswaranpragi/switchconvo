@@ -57,12 +57,12 @@ export default function CopyButton({
 
   const styles =
     variant === 'primary'
-      ? 'bg-[#007AFF] hover:bg-[#0066D6] text-white shadow-[0_8px_22px_rgba(0,122,255,0.28)] border border-white/25'
+      ? 'bg-[#0F172A] hover:bg-[#1E293B] text-white shadow-[0_1px_2px_rgba(15,23,42,0.12)] border border-slate-800'
       : variant === 'dark'
         ? 'bg-white/10 hover:bg-white/20 text-white border border-white/20 shadow-[0_1px_3px_rgba(0,0,0,0.25)]'
-        : 'bg-white/85 hover:bg-white text-[#1D1D1F] border border-black/[0.09] shadow-[0_1px_3px_rgba(15,23,42,0.06)]';
+        : 'bg-white/85 hover:bg-white text-[#0F172A] border border-slate-200 shadow-[0_1px_3px_rgba(15,23,42,0.06)]';
 
-  const copiedColor = variant === 'dark' ? 'text-[#34D399]' : 'text-[#1E7E34]';
+  const copiedColor = variant === 'dark' ? 'text-[#34D399]' : 'text-[#1D4ED8]';
   const failedColor = variant === 'dark' ? 'text-[#F87171]' : 'text-[#D70015]';
 
   return (

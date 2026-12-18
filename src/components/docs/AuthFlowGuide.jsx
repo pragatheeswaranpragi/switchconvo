@@ -88,7 +88,7 @@ export default function AuthFlowGuide() {
   return (
     <section
       id="auth-flow"
-      className="scroll-mt-32 py-16 sm:py-20 bg-[#FAFAF9] border-b border-black/[0.08]"
+      className="scroll-mt-32 py-16 lg:py-20 bg-[#F8FAFC] border-b border-slate-200/90"
     >
       <GridContainer className="space-y-12">
         {/* Header */}
@@ -99,14 +99,14 @@ export default function AuthFlowGuide() {
           transition={{ duration: 0.5, ease: EASE }}
           className="space-y-3 max-w-2xl"
         >
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-[#059669]/10 px-3 py-1 font-mono text-[11px] font-semibold uppercase tracking-wider text-[#059669]">
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-[#1D4ED8]/10 px-3 py-1 font-mono text-[11px] font-semibold uppercase tracking-wider text-[#1D4ED8]">
             <ShieldCheck className="h-3.5 w-3.5" />
             <span>Authentication Flow</span>
           </span>
-          <h2 className="text-3xl sm:text-4xl font-semibold tracking-[-0.03em] text-[#111111]">
+          <h2 className="text-2xl sm:text-3xl lg:text-[34px] font-semibold tracking-[-0.025em] leading-[1.18] text-[#0F172A]">
             How sign-in &amp; vault isolation work.
           </h2>
-          <p className="text-base text-[#52525B]">
+          <p className="text-base text-[#475569]">
             Sign in once per tool with OAuth 2.1. Every client signed in with the same email
             unlocks the exact same encrypted vault.
           </p>
@@ -121,33 +121,33 @@ export default function AuthFlowGuide() {
               whileInView={{ opacity: 1, y: 0 }}
               viewport={VIEWPORT}
               transition={{ duration: 0.4, delay: idx * 0.05, ease: EASE }}
-              className="rounded-2xl border border-black/[0.08] bg-white p-5 flex flex-col justify-between gap-4"
+              className="rounded-xl border border-slate-200/90 bg-white p-5 flex flex-col justify-between gap-4"
             >
               <div className="space-y-3">
                 <div className="flex items-center justify-between">
-                  <span className="inline-flex h-7 w-7 items-center justify-center rounded-lg bg-[#111111] font-mono text-xs font-semibold text-white">
+                  <span className="inline-flex h-7 w-7 items-center justify-center rounded-lg bg-[#0F172A] font-mono text-xs font-semibold text-white">
                     {step.num}
                   </span>
                   {idx < AUTH_STEPS.length - 1 && (
-                    <ArrowRight className="hidden lg:block h-4 w-4 text-[#A1A1AA]" />
+                    <ArrowRight className="hidden lg:block h-4 w-4 text-[#94A3B8]" />
                   )}
                 </div>
-                <h3 className="text-sm font-semibold text-[#111111]">{step.title}</h3>
-                <p className="text-xs leading-relaxed text-[#52525B]">{step.desc}</p>
+                <h3 className="text-sm font-semibold text-[#0F172A]">{step.title}</h3>
+                <p className="text-xs leading-relaxed text-[#475569]">{step.desc}</p>
               </div>
             </motion.div>
           ))}
         </div>
 
         {/* Identity -> Vault Visual Banner */}
-        <div className="rounded-2xl border border-black/[0.08] bg-[#111215] bg-dark-grid p-5 sm:p-6 text-white">
+        <div className="rounded-xl border border-slate-200/90 bg-[#0B0F19] bg-dark-grid p-5 sm:p-6 text-white">
           <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
             <div className="space-y-1">
-              <div className="inline-flex items-center gap-1.5 font-mono text-[11px] font-semibold uppercase tracking-wider text-[#6EE7B7]">
+              <div className="inline-flex items-center gap-1.5 font-mono text-[11px] font-semibold uppercase tracking-wider text-[#93C5FD]">
                 <Lock className="h-3.5 w-3.5" />
                 <span>Same Email = Same Vault</span>
               </div>
-              <p className="text-sm text-[#D4D4D8]">
+              <p className="text-sm text-[#CBD5E1]">
                 Your email is hashed into a private vault ID and paired with a unique HKDF-derived
                 AES-256-GCM key.
               </p>
@@ -157,12 +157,12 @@ export default function AuthFlowGuide() {
               <span className="rounded-lg bg-white/[0.08] border border-white/[0.10] px-3 py-1.5 text-white">
                 you@email.com
               </span>
-              <ArrowRight className="h-3.5 w-3.5 text-[#71717A]" />
-              <span className="rounded-lg bg-[#2563EB]/20 border border-[#2563EB]/40 px-3 py-1.5 text-[#93C5FD]">
+              <ArrowRight className="h-3.5 w-3.5 text-[#64748B]" />
+              <span className="rounded-lg bg-[#1D4ED8]/20 border border-[#1D4ED8]/40 px-3 py-1.5 text-[#93C5FD]">
                 acct_&lt;sha256&gt;
               </span>
-              <ArrowRight className="h-3.5 w-3.5 text-[#71717A]" />
-              <span className="rounded-lg bg-[#059669]/20 border border-[#059669]/40 px-3 py-1.5 text-[#6EE7B7]">
+              <ArrowRight className="h-3.5 w-3.5 text-[#64748B]" />
+              <span className="rounded-lg bg-[#1D4ED8]/20 border border-[#1D4ED8]/40 px-3 py-1.5 text-[#93C5FD]">
                 AES-256-GCM Vault
               </span>
             </div>
@@ -170,9 +170,9 @@ export default function AuthFlowGuide() {
         </div>
 
         {/* Interactive 3-Method Auth Picker */}
-        <div className="rounded-2xl border border-black/[0.08] bg-white overflow-hidden">
+        <div className="rounded-xl border border-slate-200/90 bg-white overflow-hidden">
           {/* Method Tabs */}
-          <div className="flex flex-wrap gap-1.5 border-b border-black/[0.08] bg-[#FAFAF9] p-3">
+          <div className="flex flex-wrap gap-1.5 border-b border-slate-200/90 bg-[#F8FAFC] p-3">
             {AUTH_METHODS.map((m) => {
               const Icon = m.icon;
               const isActive = m.id === methodId;
@@ -182,14 +182,14 @@ export default function AuthFlowGuide() {
                   type="button"
                   onClick={() => setMethodId(m.id)}
                   className={`relative inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs sm:text-sm font-medium transition-colors ${
-                    isActive ? 'text-white' : 'text-[#52525B] hover:text-[#111111]'
+                    isActive ? 'text-white' : 'text-[#475569] hover:text-[#0F172A]'
                   }`}
                 >
                   {isActive && (
                     <motion.span
                       layoutId="auth-method-pill"
                       transition={SPRING}
-                      className="absolute inset-0 rounded-xl bg-[#111111]"
+                      className="absolute inset-0 rounded-xl bg-[#0F172A]"
                     />
                   )}
                   <Icon className="relative z-10 h-4 w-4" />
@@ -213,18 +213,18 @@ export default function AuthFlowGuide() {
                 <div className="flex flex-wrap items-start justify-between gap-4">
                   <div className="space-y-1.5 max-w-2xl">
                     <div className="flex items-center gap-2.5">
-                      <MethodIcon className="h-5 w-5 text-[#2563EB]" />
-                      <h3 className="text-lg font-semibold text-[#111111]">{activeMethod.label}</h3>
-                      <span className="rounded-full bg-[#2563EB]/10 px-2.5 py-0.5 font-mono text-[11px] font-semibold text-[#2563EB]">
+                      <MethodIcon className="h-5 w-5 text-[#1D4ED8]" />
+                      <h3 className="text-lg font-semibold text-[#0F172A]">{activeMethod.label}</h3>
+                      <span className="rounded-full bg-[#1D4ED8]/10 px-2.5 py-0.5 font-mono text-[11px] font-semibold text-[#1D4ED8]">
                         {activeMethod.badge}
                       </span>
                     </div>
-                    <p className="text-sm text-[#52525B]">{activeMethod.summary}</p>
+                    <p className="text-sm text-[#475569]">{activeMethod.summary}</p>
                   </div>
 
-                  <div className="rounded-xl bg-[#FAFAF9] border border-black/[0.08] px-3.5 py-2 text-xs">
-                    <span className="text-[#71717A]">Best for: </span>
-                    <span className="font-medium text-[#111111]">{activeMethod.bestFor}</span>
+                  <div className="rounded-xl bg-[#F8FAFC] border border-slate-200/90 px-3.5 py-2 text-xs">
+                    <span className="text-[#64748B]">Best for: </span>
+                    <span className="font-medium text-[#0F172A]">{activeMethod.bestFor}</span>
                   </div>
                 </div>
 
@@ -232,9 +232,9 @@ export default function AuthFlowGuide() {
                   {activeMethod.points.map((point) => (
                     <div
                       key={point}
-                      className="flex items-start gap-2.5 rounded-xl border border-black/[0.06] bg-[#FAFAF9] p-3.5 text-xs text-[#3F3F46]"
+                      className="flex items-start gap-2.5 rounded-xl border border-slate-200/70 bg-[#F8FAFC] p-3.5 text-xs text-[#3F3F46]"
                     >
-                      <CheckCircle2 className="h-4 w-4 text-[#059669] shrink-0 mt-0.5" />
+                      <CheckCircle2 className="h-4 w-4 text-[#1D4ED8] shrink-0 mt-0.5" />
                       <span className="leading-relaxed">{point}</span>
                     </div>
                   ))}
@@ -248,7 +248,7 @@ export default function AuthFlowGuide() {
                   />
                 )}
 
-                <div className="rounded-xl border border-[#2563EB]/15 bg-[#EFF6FF]/60 px-4 py-3 text-xs text-[#1E3A8A]">
+                <div className="rounded-xl border border-[#1D4ED8]/15 bg-[#EFF6FF]/60 px-4 py-3 text-xs text-[#1E3A8A]">
                   <strong className="font-semibold">Note: </strong>
                   {activeMethod.note}
                 </div>

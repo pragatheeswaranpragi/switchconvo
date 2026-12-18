@@ -92,7 +92,7 @@ export default function HowItWorksVisual() {
   const mode = WORKFLOW_MODES.find((m) => m.id === modeId) || WORKFLOW_MODES[0];
 
   return (
-    <section id="how-it-works" className="py-20 sm:py-28 bg-white border-b border-black/[0.08]">
+    <section id="how-it-works" className="py-20 lg:py-24 bg-white border-b border-slate-200/90">
       <GridContainer className="space-y-10">
         {/* Header + Interactive Mode & Tool Controls */}
         <motion.div
@@ -104,23 +104,23 @@ export default function HowItWorksVisual() {
         >
           <div className="flex flex-col gap-6 lg:flex-row lg:items-end lg:justify-between">
             <div className="space-y-3 max-w-2xl">
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-[#2563EB]/10 px-3 py-1 font-mono text-[11px] font-semibold uppercase tracking-wider text-[#2563EB]">
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-[#1D4ED8]/10 px-3 py-1 font-mono text-[11px] font-semibold uppercase tracking-wider text-[#1D4ED8]">
                 How It Works
               </span>
-              <h2 className="text-3xl sm:text-4xl font-semibold tracking-[-0.03em] text-[#111111]">
+              <h2 className="text-2xl sm:text-3xl lg:text-[34px] font-semibold tracking-[-0.025em] leading-[1.18] text-[#0F172A]">
                 Three steps. Three workflows. Zero friction.
               </h2>
-              <p className="text-base text-[#52525B]">
-                Switch between <strong className="font-medium text-[#111111]">Chat Handoff</strong>,{' '}
-                <strong className="font-medium text-[#111111]">IDE Project Patches</strong>, and{' '}
-                <strong className="font-medium text-[#111111]">Teammate Shares</strong> below to see
+              <p className="text-base text-[#475569]">
+                Switch between <strong className="font-medium text-[#0F172A]">Chat Handoff</strong>,{' '}
+                <strong className="font-medium text-[#0F172A]">IDE Project Patches</strong>, and{' '}
+                <strong className="font-medium text-[#0F172A]">Teammate Shares</strong> below to see
                 exactly what happens at every step.
               </p>
             </div>
 
             {/* Interactive From -> To Switcher */}
-            <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-black/[0.08] bg-[#FAFAF9] p-2 self-start">
-              <div className="inline-flex rounded-xl bg-white p-1 border border-black/[0.06]">
+            <div className="flex flex-wrap items-center gap-2 rounded-xl border border-slate-200/90 bg-[#F8FAFC] p-2 self-start">
+              <div className="inline-flex rounded-xl bg-white p-1 border border-slate-200/70">
                 {SOURCES.map((ai) => {
                   const active = sourceAi === ai;
                   return (
@@ -129,14 +129,14 @@ export default function HowItWorksVisual() {
                       type="button"
                       onClick={() => setSourceAi(ai)}
                       className={`relative inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium transition-colors ${
-                        active ? 'text-white' : 'text-[#52525B] hover:text-[#111111]'
+                        active ? 'text-white' : 'text-[#475569] hover:text-[#0F172A]'
                       }`}
                     >
                       {active && (
                         <motion.span
                           layoutId="how-source-pill"
                           transition={SPRING}
-                          className="absolute inset-0 rounded-lg bg-[#111111]"
+                          className="absolute inset-0 rounded-lg bg-[#0F172A]"
                         />
                       )}
                       <span className="relative z-10 inline-flex items-center gap-1.5">
@@ -148,9 +148,9 @@ export default function HowItWorksVisual() {
                 })}
               </div>
 
-              <ArrowRight className="h-4 w-4 text-[#71717A] mx-0.5" />
+              <ArrowRight className="h-4 w-4 text-[#64748B] mx-0.5" />
 
-              <div className="inline-flex rounded-xl bg-white p-1 border border-black/[0.06]">
+              <div className="inline-flex rounded-xl bg-white p-1 border border-slate-200/70">
                 {TARGETS.map((ai) => {
                   const active = targetAi === ai;
                   return (
@@ -159,14 +159,14 @@ export default function HowItWorksVisual() {
                       type="button"
                       onClick={() => setTargetAi(ai)}
                       className={`relative inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium transition-colors ${
-                        active ? 'text-white' : 'text-[#52525B] hover:text-[#111111]'
+                        active ? 'text-white' : 'text-[#475569] hover:text-[#0F172A]'
                       }`}
                     >
                       {active && (
                         <motion.span
                           layoutId="how-target-pill"
                           transition={SPRING}
-                          className="absolute inset-0 rounded-lg bg-[#2563EB]"
+                          className="absolute inset-0 rounded-lg bg-[#1D4ED8]"
                         />
                       )}
                       <span className="relative z-10 inline-flex items-center gap-1.5">
@@ -181,7 +181,7 @@ export default function HowItWorksVisual() {
           </div>
 
           {/* 3-Workflow Mode Selector Bar */}
-          <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-black/[0.08] bg-[#FAFAF9] p-2">
+          <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-slate-200/90 bg-[#F8FAFC] p-2">
             <div className="flex flex-wrap items-center gap-1.5">
               {WORKFLOW_MODES.map((m) => {
                 const Icon = m.icon;
@@ -192,14 +192,14 @@ export default function HowItWorksVisual() {
                     type="button"
                     onClick={() => setModeId(m.id)}
                     className={`relative inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-semibold transition-colors ${
-                      active ? 'text-white' : 'text-[#52525B] hover:text-[#111111]'
+                      active ? 'text-white' : 'text-[#475569] hover:text-[#0F172A]'
                     }`}
                   >
                     {active && (
                       <motion.span
                         layoutId="how-workflow-mode-pill"
                         transition={SPRING}
-                        className="absolute inset-0 rounded-xl bg-[#111111] shadow-sm"
+                        className="absolute inset-0 rounded-xl bg-[#0F172A] shadow-sm"
                       />
                     )}
                     <span className="relative z-10 inline-flex items-center gap-2">
@@ -210,8 +210,8 @@ export default function HowItWorksVisual() {
                 );
               })}
             </div>
-            <span className="hidden md:inline-flex items-center gap-1.5 px-3 text-xs text-[#52525B]">
-              <ShieldCheck className="h-3.5 w-3.5 text-[#059669]" />
+            <span className="hidden md:inline-flex items-center gap-1.5 px-3 text-xs text-[#475569]">
+              <ShieldCheck className="h-3.5 w-3.5 text-[#1D4ED8]" />
               <span>{mode.subtitle}</span>
             </span>
           </div>
@@ -228,84 +228,84 @@ export default function HowItWorksVisual() {
             className="grid grid-cols-1 md:grid-cols-3 gap-6 relative"
           >
             {/* STEP 1 */}
-            <div className="rounded-2xl border border-black/[0.08] bg-[#FAFAF9] p-6 flex flex-col justify-between gap-5 hover:border-black/[0.16] transition-colors">
+            <div className="rounded-xl border border-slate-200/90 bg-[#F8FAFC] p-6 flex flex-col justify-between gap-5 hover:border-black/[0.16] transition-colors">
               <div className="space-y-4">
                 <div className="flex items-center justify-between">
-                  <span className="inline-flex h-7 w-7 items-center justify-center rounded-lg bg-[#111111] font-mono text-xs font-semibold text-white">
+                  <span className="inline-flex h-7 w-7 items-center justify-center rounded-lg bg-[#0F172A] font-mono text-xs font-semibold text-white">
                     01
                   </span>
-                  <span className="font-mono text-[11px] text-[#71717A]">{mode.step1Tool}</span>
+                  <span className="font-mono text-[11px] text-[#64748B]">{mode.step1Tool}</span>
                 </div>
 
-                <div className="flex items-center gap-2 text-lg font-semibold text-[#111111]">
+                <div className="flex items-center gap-2 text-lg font-semibold text-[#0F172A]">
                   <BrandIcon name={sourceAi} className="h-5 w-5" />
                   <span>
                     {mode.id === 'share' ? `Share from ${sourceAi}` : `Save in ${sourceAi}`}
                   </span>
                 </div>
 
-                <div className="rounded-xl bg-[#111215] px-4 py-3 font-mono text-xs text-[#F4F4F5] flex items-center gap-2 shadow-inner">
+                <div className="rounded-xl bg-[#0B0F19] px-4 py-3 font-mono text-xs text-[#F1F5F9] flex items-center gap-2 shadow-inner">
                   <Terminal className="h-3.5 w-3.5 text-[#60A5FA] shrink-0" />
                   <span className="truncate">{mode.step1Cmd}</span>
                 </div>
               </div>
 
-              <p className="text-sm leading-relaxed text-[#52525B]">{mode.step1Desc}</p>
+              <p className="text-sm leading-relaxed text-[#475569]">{mode.step1Desc}</p>
             </div>
 
             {/* STEP 2 */}
-            <div className="rounded-2xl border border-[#059669]/20 bg-[#ECFDF5]/35 p-6 flex flex-col justify-between gap-5 hover:border-[#059669]/35 transition-colors">
+            <div className="rounded-xl border border-[#1D4ED8]/20 bg-[#F8FAFC]/35 p-6 flex flex-col justify-between gap-5 hover:border-[#1D4ED8]/35 transition-colors">
               <div className="space-y-4">
                 <div className="flex items-center justify-between">
-                  <span className="inline-flex h-7 w-7 items-center justify-center rounded-lg bg-[#059669] font-mono text-xs font-semibold text-white">
+                  <span className="inline-flex h-7 w-7 items-center justify-center rounded-lg bg-[#1D4ED8] font-mono text-xs font-semibold text-white">
                     02
                   </span>
-                  <span className="font-mono text-[11px] text-[#059669] font-medium">
+                  <span className="font-mono text-[11px] text-[#1D4ED8] font-medium">
                     {mode.step2Badge}
                   </span>
                 </div>
 
-                <div className="flex items-center gap-2 text-lg font-semibold text-[#111111]">
-                  <Lock className="h-5 w-5 text-[#059669]" />
+                <div className="flex items-center gap-2 text-lg font-semibold text-[#0F172A]">
+                  <Lock className="h-5 w-5 text-[#1D4ED8]" />
                   <span>{mode.step2Title}</span>
                 </div>
 
-                <div className="rounded-xl bg-white border border-[#059669]/20 px-4 py-3 font-mono text-xs text-[#111111] space-y-1 shadow-[0_2px_8px_rgba(5,150,105,0.05)]">
+                <div className="rounded-xl bg-white border border-[#1D4ED8]/20 px-4 py-3 font-mono text-xs text-[#0F172A] space-y-1 shadow-[0_2px_8px_rgba(5,150,105,0.05)]">
                   <div className="flex items-center gap-1.5 font-semibold">
-                    <KeyRound className="h-3.5 w-3.5 text-[#059669] shrink-0" />
+                    <KeyRound className="h-3.5 w-3.5 text-[#1D4ED8] shrink-0" />
                     <span className="truncate">{mode.step2Line1}</span>
                   </div>
-                  <div className="text-[11px] text-[#52525B] truncate">{mode.step2Line2}</div>
+                  <div className="text-[11px] text-[#475569] truncate">{mode.step2Line2}</div>
                 </div>
               </div>
 
-              <p className="text-sm leading-relaxed text-[#52525B]">{mode.step2Desc}</p>
+              <p className="text-sm leading-relaxed text-[#475569]">{mode.step2Desc}</p>
             </div>
 
             {/* STEP 3 */}
-            <div className="rounded-2xl border border-[#2563EB]/25 bg-[#EFF6FF]/55 p-6 flex flex-col justify-between gap-5 hover:border-[#2563EB]/40 transition-colors">
+            <div className="rounded-xl border border-[#1D4ED8]/25 bg-[#EFF6FF]/55 p-6 flex flex-col justify-between gap-5 hover:border-[#1D4ED8]/40 transition-colors">
               <div className="space-y-4">
                 <div className="flex items-center justify-between">
-                  <span className="inline-flex h-7 w-7 items-center justify-center rounded-lg bg-[#2563EB] font-mono text-xs font-semibold text-white">
+                  <span className="inline-flex h-7 w-7 items-center justify-center rounded-lg bg-[#1D4ED8] font-mono text-xs font-semibold text-white">
                     03
                   </span>
-                  <span className="font-mono text-[11px] text-[#2563EB] font-medium">
+                  <span className="font-mono text-[11px] text-[#1D4ED8] font-medium">
                     {mode.step3Tool}
                   </span>
                 </div>
 
-                <div className="flex items-center gap-2 text-lg font-semibold text-[#111111]">
+                <div className="flex items-center gap-2 text-lg font-semibold text-[#0F172A]">
                   <BrandIcon name={targetAi} className="h-5 w-5" />
                   <span>Continue in {targetAi}</span>
                 </div>
 
-                <div className="rounded-xl bg-white border border-[#2563EB]/25 px-4 py-3 font-mono text-xs text-[#111111] flex items-center gap-2 shadow-[0_2px_8px_rgba(37,99,235,0.06)]">
-                  <Layers className="h-3.5 w-3.5 text-[#2563EB] shrink-0" />
+                <div className="rounded-xl bg-white border border-[#1D4ED8]/25 px-4 py-3 font-mono text-xs text-[#0F172A] flex items-center gap-2 shadow-[0_2px_8px_rgba(37,99,235,0.06)]">
+                  <Layers className="h-3.5 w-3.5 text-[#1D4ED8] shrink-0" />
                   <span className="truncate font-medium text-[#1D4ED8]">{mode.step3Cmd}</span>
                 </div>
               </div>
 
-              <p className="text-sm leading-relaxed text-[#52525B]">{mode.step3Desc}</p>
+              <p className="text-sm leading-relaxed text-[#475569]">{mode.step3Desc}</p>
             </div>
           </motion.div>
         </AnimatePresence>

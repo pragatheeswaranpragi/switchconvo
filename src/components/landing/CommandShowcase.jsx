@@ -137,7 +137,7 @@ export default function CommandShowcase({ onNavigate }) {
   const ActiveIcon = active.icon;
 
   return (
-    <section id="commands" className="py-20 sm:py-28 bg-[#FAFAF9] border-b border-black/[0.08]">
+    <section id="commands" className="py-20 lg:py-24 bg-[#F8FAFC] border-b border-slate-200/90">
       <GridContainer className="space-y-12">
         {/* Header */}
         <motion.div
@@ -148,13 +148,13 @@ export default function CommandShowcase({ onNavigate }) {
           className="flex flex-col gap-4 md:flex-row md:items-end md:justify-between"
         >
           <div className="space-y-3 max-w-2xl">
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-[#111111] px-3 py-1 font-mono text-[11px] font-semibold uppercase tracking-wider text-white">
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-[#0F172A] px-3 py-1 font-mono text-[11px] font-semibold uppercase tracking-wider text-white">
               Universal Commands
             </span>
-            <h2 className="text-3xl sm:text-4xl font-semibold tracking-[-0.03em] text-[#111111]">
+            <h2 className="text-2xl sm:text-3xl lg:text-[34px] font-semibold tracking-[-0.025em] leading-[1.18] text-[#0F172A]">
               Just type plain English. Works identically everywhere.
             </h2>
-            <p className="text-base text-[#52525B]">
+            <p className="text-base text-[#475569]">
               No syntax to memorize and no extensions to install. Click any command below to see
               what SwitchConvo executes behind the scenes.
             </p>
@@ -163,7 +163,7 @@ export default function CommandShowcase({ onNavigate }) {
           <button
             type="button"
             onClick={() => onNavigate('/docs', 'workflow-guide')}
-            className="inline-flex items-center gap-1.5 self-start md:self-end text-xs font-semibold text-[#2563EB] hover:text-[#1D4ED8] transition-colors"
+            className="inline-flex items-center gap-1.5 self-start md:self-end text-xs font-semibold text-[#1D4ED8] hover:text-[#1D4ED8] transition-colors"
           >
             <span>Open full command manual</span>
             <ArrowRight className="h-3.5 w-3.5" />
@@ -184,25 +184,25 @@ export default function CommandShowcase({ onNavigate }) {
                   onClick={() => setSelectedId(cmd.id)}
                   className={`w-full flex items-center justify-between gap-3 rounded-xl px-4 py-3 text-left transition-all border ${
                     isSelected
-                      ? 'bg-white border-[#2563EB]/35 shadow-[0_6px_20px_rgba(37,99,235,0.08)]'
-                      : 'bg-white/60 border-black/[0.06] hover:bg-white hover:border-black/[0.14]'
+                      ? 'bg-white border-[#1D4ED8]/35 shadow-[0_6px_20px_rgba(37,99,235,0.08)]'
+                      : 'bg-white/60 border-slate-200/70 hover:bg-white hover:border-black/[0.14]'
                   }`}
                 >
                   <div className="flex items-center gap-3 min-w-0">
                     <div
                       className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg transition-colors ${
                         isSelected
-                          ? 'bg-[#2563EB] text-white'
-                          : 'bg-[#FAFAF9] border border-black/[0.08] text-[#52525B]'
+                          ? 'bg-[#1D4ED8] text-white'
+                          : 'bg-[#F8FAFC] border border-slate-200/90 text-[#475569]'
                       }`}
                     >
                       <Icon className="h-4 w-4" />
                     </div>
                     <div className="min-w-0">
-                      <div className="font-mono text-xs font-semibold text-[#111111] truncate">
+                      <div className="font-mono text-xs font-semibold text-[#0F172A] truncate">
                         {cmd.phrase}
                       </div>
-                      <div className="text-[11px] text-[#71717A] truncate mt-0.5">
+                      <div className="text-[11px] text-[#64748B] truncate mt-0.5">
                         {cmd.tool}
                       </div>
                     </div>
@@ -210,8 +210,8 @@ export default function CommandShowcase({ onNavigate }) {
                   <span
                     className={`rounded-md px-2 py-0.5 text-[10px] font-semibold shrink-0 ${
                       isSelected
-                        ? 'bg-[#EFF6FF] text-[#2563EB]'
-                        : 'bg-black/[0.04] text-[#71717A]'
+                        ? 'bg-[#EFF6FF] text-[#1D4ED8]'
+                        : 'bg-slate-100/80 text-[#64748B]'
                     }`}
                   >
                     {cmd.badge}
@@ -222,7 +222,7 @@ export default function CommandShowcase({ onNavigate }) {
           </div>
 
           {/* Right: Live Command Inspector (7 cols) */}
-          <div className="lg:col-span-7 rounded-2xl border border-black/[0.10] bg-[#0F1014] bg-dark-grid p-6 sm:p-8 text-white dark-card-glow">
+          <div className="lg:col-span-7 rounded-xl border border-slate-200 bg-[#0B0F19] bg-dark-grid p-6 sm:p-8 text-white dark-card-glow">
             <AnimatePresence mode="wait">
               <motion.div
                 key={active.id}
@@ -235,7 +235,7 @@ export default function CommandShowcase({ onNavigate }) {
                 {/* Top Header */}
                 <div className="flex flex-wrap items-start justify-between gap-4 border-b border-white/[0.08] pb-5">
                   <div className="flex items-center gap-3">
-                    <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#2563EB]/20 border border-[#2563EB]/40 text-[#93C5FD]">
+                    <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#1D4ED8]/20 border border-[#1D4ED8]/40 text-[#93C5FD]">
                       <ActiveIcon className="h-5 w-5" />
                     </div>
                     <div>
@@ -244,8 +244,8 @@ export default function CommandShowcase({ onNavigate }) {
                           "{active.phrase}"
                         </h3>
                       </div>
-                      <div className="font-mono text-xs text-[#A1A1AA] mt-0.5">
-                        MCP Tool: <span className="text-[#6EE7B7]">{active.tool}</span>
+                      <div className="font-mono text-xs text-[#94A3B8] mt-0.5">
+                        MCP Tool: <span className="text-[#93C5FD]">{active.tool}</span>
                       </div>
                     </div>
                   </div>
@@ -265,13 +265,13 @@ export default function CommandShowcase({ onNavigate }) {
                     <div className="font-mono text-[10px] uppercase tracking-wider text-[#93C5FD]">
                       What It Does
                     </div>
-                    <p className="text-sm leading-relaxed text-[#E4E4E7]">{active.summary}</p>
+                    <p className="text-sm leading-relaxed text-[#E2E8F0]">{active.summary}</p>
                   </div>
                   <div className="rounded-xl bg-white/[0.04] border border-white/[0.08] p-4 space-y-1.5">
-                    <div className="font-mono text-[10px] uppercase tracking-wider text-[#6EE7B7]">
+                    <div className="font-mono text-[10px] uppercase tracking-wider text-[#93C5FD]">
                       When To Use
                     </div>
-                    <p className="text-sm leading-relaxed text-[#D4D4D8]">{active.whenToUse}</p>
+                    <p className="text-sm leading-relaxed text-[#CBD5E1]">{active.whenToUse}</p>
                   </div>
                 </div>
 
@@ -282,7 +282,7 @@ export default function CommandShowcase({ onNavigate }) {
                       <Terminal className="h-3.5 w-3.5 text-[#60A5FA]" />
                       <span>{active.alias}</span>
                     </span>
-                    <span className="inline-flex items-center gap-1 font-mono text-[10px] text-[#6EE7B7]">
+                    <span className="inline-flex items-center gap-1 font-mono text-[10px] text-[#93C5FD]">
                       <Check className="h-3 w-3" /> 200 OK
                     </span>
                   </div>
@@ -292,10 +292,10 @@ export default function CommandShowcase({ onNavigate }) {
                         key={idx}
                         className={
                           line.startsWith('✓')
-                            ? 'text-[#6EE7B7]'
+                            ? 'text-[#93C5FD]'
                             : line.startsWith('→')
                               ? 'text-[#93C5FD]'
-                              : 'text-[#D4D4D8]'
+                              : 'text-[#CBD5E1]'
                         }
                       >
                         {line}
@@ -305,8 +305,8 @@ export default function CommandShowcase({ onNavigate }) {
                 </div>
 
                 {/* Safety Note */}
-                <div className="flex items-center gap-2 text-xs text-[#A1A1AA]">
-                  <ShieldOff className="h-3.5 w-3.5 text-[#6EE7B7] shrink-0" />
+                <div className="flex items-center gap-2 text-xs text-[#94A3B8]">
+                  <ShieldOff className="h-3.5 w-3.5 text-[#93C5FD] shrink-0" />
                   <span>
                     Every command runs inside your OAuth 2.1 per-email vault with automatic secret
                     redaction enabled by default.
