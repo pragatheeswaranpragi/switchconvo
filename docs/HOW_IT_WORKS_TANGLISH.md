@@ -225,6 +225,8 @@ Zero external backend dependencies — pure Node.js (`>= 18`) built-in modules (
 | Specific slot resume panna | `"switchconvo continue auth-bug"` |
 | Teammate-ku encrypted share code create panna | `"switchconvo share auth-bug"` |
 | Teammate share code resume panna | `"switchconvo continue share:<code>"` |
+| Team Vault-la auto-synced work paaka / continue panna | `"switchconvo list team:<slug>"` / `"switchconvo continue team:<slug>"` |
+| File save pannaale auto-sync start panna (Zero `grab`!) | `npm run sync -- --url <server> --token <tok> --team <slug>` |
 | Active share code cancel/revoke panna | `"switchconvo revoke <code>"` |
 | Saved slots search panna | `"switchconvo search <keyword>"` |
 | Ella saved slots paaka | `"switchconvo list"` |
@@ -235,7 +237,7 @@ Zero external backend dependencies — pure Node.js (`>= 18`) built-in modules (
 ## 7. Local Run, Test & Cloud Run Deploy
 
 ```powershell
-# 1. Run all 39 automated tests
+# 1. Run all 50 automated tests
 npm test
 
 # 2. Run locally (dev / production)
@@ -252,6 +254,6 @@ gcloud run deploy switchconvo `
 
 * **Live Endpoint:** `https://switchconvo.cloud.run/mcp`
 * **Health Check:** `https://switchconvo.cloud.run/api/health`
-* **Full Technical Docs:** [DOCUMENTATION.md](./DOCUMENTATION.md) · **Setup Guide:** [INSTALLATION.md](./INSTALLATION.md)
+* **Full Technical Docs:** [DOCUMENTATION.md](./DOCUMENTATION.md) · **Setup Guide:** [INSTALLATION.md](./INSTALLATION.md) · **Team Auto-Sync (Tanglish):** [TEAM_AUTOSYNC_TANGLISH.md](./TEAM_AUTOSYNC_TANGLISH.md)
 
 Happy switching, nanba! 🚀

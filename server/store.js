@@ -1,6 +1,7 @@
 const crypto = require('crypto');
 const zlib = require('zlib');
 const Core = require('../shared/handoff-core');
+const { CircuitBreaker, BoundedTTLCache, computeJitteredBackoffMs } = require('./resilience');
 
 const DEFAULT_TTL_MS = 24 * 60 * 60 * 1000; // 24 hours
 const MAX_TTL_MS = 7 * 24 * 60 * 60 * 1000; // 7 days
@@ -304,6 +305,13 @@ class SlotStore {
     this.revokedJtis = new Map(); // jti -> expiresAtMs
     this.patches = new Map(); // `${userId}:${patchId}` -> { userId, patchId, expiresAtMs, stored }
     this.shares = new Map(); // shareId -> { ownerId, slot, burnAfterRead, maxReads, contextReads, patchReads, hasPatch, createdAt, expiresAtMs, enc }
+    this.idempotency = new Map(); // scopedKey -> { value, expiresAtMs }
+    this.rateLimits = new Map(); // key -> { count, expiresAtMs }
+    this.terminatedSessions = new Map(); // sessionId -> expiresAtMs
+    this.teams = new Map(); // teamId -> { teamId, slug, name, ownerId, inviteCode, members: [{ userId, role, joinedAt }], createdAt }
+    this.teamSlugs = new Map(); // slug -> teamId
+    this.teamInvites = new Map(); // inviteCode -> teamId
+    this.userTeams = new Map(); // userId -> Set<teamId>
     this.maxPatches = Number(options.maxPatches) > 0 ? Number(options.maxPatches) : DEFAULT_MAX_PATCHES;
     this.maxShares = Number(options.maxShares) > 0 ? Number(options.maxShares) : DEFAULT_MAX_SHARES;
     this._lastGlobalPruneMs = 0;
@@ -315,6 +323,42 @@ class SlotStore {
       persistent: false,
       encryptedAtRest: Boolean(this.encryptionSecret)
     };
+  }
+
+  async getIdempotency(scopedKey) {
+    const raw = await this._cmd(['GET', `switchconvo:idem:${String(scopedKey)}`]);
+    if (!raw) return null;
+    try {
+      return typeof raw === 'string' ? JSON.parse(raw) : raw;
+    } catch (_err) {
+      return null;
+    }
+  }
+
+  async setIdempotency(scopedKey, value, ttlSec = 600) {
+    const serialized = JSON.stringify(value);
+    if (Buffer.byteLength(serialized, 'utf8') > 256 * 1024) return; // Skip caching oversized responses
+    await this._cmd(['SET', `switchconvo:idem:${String(scopedKey)}`, serialized, 'EX', Math.max(10, Math.ceil(ttlSec))]);
+  }
+
+  async incrementRateLimit(key, windowSec = 60) {
+    const redisKey = `switchconvo:rl:${String(key)}`;
+    const count = Number(await this._cmd(['INCR', redisKey]));
+    if (count === 1) {
+      await this._cmd(['EXPIRE', redisKey, Math.max(1, Math.ceil(windowSec))]);
+    }
+    return count;
+  }
+
+  async markSessionTerminated(sessionId, ttlSec = 86400) {
+    if (!sessionId) return;
+    await this._cmd(['SET', `switchconvo:term:${String(sessionId)}`, '1', 'EX', Math.max(60, Math.ceil(ttlSec))]);
+  }
+
+  async isSessionTerminated(sessionId) {
+    if (!sessionId) return false;
+    const res = await this._cmd(['GET', `switchconvo:term:${String(sessionId)}`]);
+    return Boolean(res);
   }
 
   async ping() {
@@ -421,6 +465,15 @@ class SlotStore {
     for (const [k, entry] of this.shares.entries()) {
       if (entry.expiresAtMs && entry.expiresAtMs <= now) this.shares.delete(k);
     }
+    for (const [k, entry] of this.idempotency.entries()) {
+      if (entry.expiresAtMs && entry.expiresAtMs <= now) this.idempotency.delete(k);
+    }
+    for (const [k, entry] of this.rateLimits.entries()) {
+      if (entry.expiresAtMs && entry.expiresAtMs <= now) this.rateLimits.delete(k);
+    }
+    for (const [sid, exp] of this.terminatedSessions.entries()) {
+      if (exp <= now) this.terminatedSessions.delete(sid);
+    }
   }
 
   saveSlot(userId, input, saveOptions = {}) {
@@ -430,7 +483,18 @@ class SlotStore {
     const bucket = this._getBucket(userId);
     const targetSlot = Core.sanitizeSlotName(input && input.slot);
     const mode = String(saveOptions.mode || (input && input.mode) || 'overwrite').toLowerCase();
-    const existing = mode === 'append' ? bucket.slots.get(targetSlot) : null;
+    const currentSlotRec = bucket.slots.get(targetSlot) || null;
+    const expectedRevision = saveOptions.expectedRevision !== undefined ? saveOptions.expectedRevision : undefined;
+    if (expectedRevision !== undefined && expectedRevision !== null) {
+      const currentRev = currentSlotRec ? (currentSlotRec.revision || 1) : 0;
+      if (currentRev !== Number(expectedRevision)) {
+        throw new StorageError(
+          'STORAGE_REVISION_CONFLICT',
+          `Revision conflict on slot "${targetSlot}": expected v${expectedRevision}, found v${currentRev}.`
+        );
+      }
+    }
+    const existing = mode === 'append' ? currentSlotRec : null;
 
     const payload = existing
       ? Core.mergeHandoffPayload(existing, input)
@@ -722,6 +786,199 @@ class SlotStore {
     this.shares.delete(shareId);
     return true;
   }
+
+  async getIdempotency(scopedKey) {
+    const entry = this.idempotency.get(String(scopedKey));
+    if (!entry) return null;
+    if (entry.expiresAtMs <= Date.now()) {
+      this.idempotency.delete(String(scopedKey));
+      return null;
+    }
+    return entry.value;
+  }
+
+  async setIdempotency(scopedKey, value, ttlSec = 600) {
+    const now = Date.now();
+    if (this.idempotency.size >= 2000) {
+      this.pruneExpired(now);
+    }
+    this.idempotency.set(String(scopedKey), {
+      value,
+      expiresAtMs: now + Math.max(10, Number(ttlSec) || 600) * 1000
+    });
+  }
+
+  async incrementRateLimit(key, windowSec = 60) {
+    const now = Date.now();
+    const k = String(key);
+    const entry = this.rateLimits.get(k);
+    if (!entry || entry.expiresAtMs <= now) {
+      this.rateLimits.set(k, { count: 1, expiresAtMs: now + Math.max(1, windowSec) * 1000 });
+      return 1;
+    }
+    entry.count += 1;
+    return entry.count;
+  }
+
+  async markSessionTerminated(sessionId, ttlSec = 86400) {
+    if (!sessionId) return;
+    this._enforceExpiryMapCap(this.terminatedSessions, 5000, Date.now());
+    this.terminatedSessions.set(String(sessionId), Date.now() + Math.max(60, ttlSec) * 1000);
+  }
+
+  async isSessionTerminated(sessionId) {
+    if (!sessionId) return false;
+    const exp = this.terminatedSessions.get(String(sessionId));
+    if (!exp) return false;
+    if (exp <= Date.now()) {
+      this.terminatedSessions.delete(String(sessionId));
+      return false;
+    }
+    return true;
+  }
+
+  async createTeam(userId, { name = '', slug = '' } = {}) {
+    const uid = String(userId || 'default');
+    const cleanName = Core.cleanText(name || slug || 'Team Workspace', 80) || 'Team Workspace';
+    const rawSlug = Core.sanitizeTeamSlug(slug || cleanName);
+    const finalSlug = rawSlug || `team-${crypto.randomBytes(3).toString('hex')}`;
+    if (this.teamSlugs.has(finalSlug)) {
+      throw new StorageError('STORAGE_TEAM_EXISTS', `Team slug "${finalSlug}" is already taken.`);
+    }
+    const teamId = 'tm_' + crypto.randomBytes(8).toString('hex');
+    const inviteCode = 'sct_' + crypto.randomBytes(12).toString('hex');
+    const nowIso = new Date().toISOString();
+    const team = {
+      teamId,
+      slug: finalSlug,
+      name: cleanName,
+      ownerId: uid,
+      inviteCode,
+      members: [{ userId: uid, role: 'owner', joinedAt: nowIso }],
+      createdAt: nowIso
+    };
+    this.teams.set(teamId, team);
+    this.teamSlugs.set(finalSlug, teamId);
+    this.teamInvites.set(inviteCode, teamId);
+    if (!this.userTeams.has(uid)) this.userTeams.set(uid, new Set());
+    this.userTeams.get(uid).add(teamId);
+    return {
+      teamId,
+      slug: finalSlug,
+      name: cleanName,
+      role: 'owner',
+      inviteCode,
+      memberCount: 1,
+      vaultId: `team:${teamId}`,
+      createdAt: nowIso
+    };
+  }
+
+  async joinTeam(userId, inviteCode) {
+    const uid = String(userId || 'default');
+    const code = String(inviteCode || '').trim();
+    if (!code) return null;
+    const teamId = this.teamInvites.get(code);
+    if (!teamId) return null;
+    const team = this.teams.get(teamId);
+    if (!team) return null;
+    let member = team.members.find((m) => m.userId === uid);
+    if (!member) {
+      member = { userId: uid, role: 'member', joinedAt: new Date().toISOString() };
+      team.members.push(member);
+    }
+    if (!this.userTeams.has(uid)) this.userTeams.set(uid, new Set());
+    this.userTeams.get(uid).add(teamId);
+    return {
+      teamId: team.teamId,
+      slug: team.slug,
+      name: team.name,
+      role: member.role,
+      memberCount: team.members.length,
+      vaultId: `team:${team.teamId}`,
+      createdAt: team.createdAt
+    };
+  }
+
+  async getTeam(teamIdOrSlug) {
+    const raw = String(teamIdOrSlug || '').trim();
+    if (!raw) return null;
+    if (this.teams.has(raw)) return this.teams.get(raw);
+    const slug = Core.sanitizeTeamSlug(raw);
+    const teamId = slug ? this.teamSlugs.get(slug) : null;
+    return teamId ? this.teams.get(teamId) || null : null;
+  }
+
+  async resolveTeamVault(userId, teamIdOrSlug) {
+    const uid = String(userId || 'default');
+    const team = await this.getTeam(teamIdOrSlug);
+    if (!team) return { ok: false, reason: 'not_found' };
+    const member = team.members.find((m) => m.userId === uid);
+    if (!member) {
+      return {
+        ok: false,
+        reason: 'forbidden',
+        team: { teamId: team.teamId, slug: team.slug, name: team.name }
+      };
+    }
+    return {
+      ok: true,
+      team: {
+        teamId: team.teamId,
+        slug: team.slug,
+        name: team.name,
+        role: member.role,
+        memberCount: team.members.length
+      },
+      vaultId: `team:${team.teamId}`
+    };
+  }
+
+  async listUserTeams(userId) {
+    const uid = String(userId || 'default');
+    const ids = this.userTeams.get(uid);
+    if (!ids || ids.size === 0) return [];
+    const out = [];
+    for (const teamId of ids) {
+      const team = this.teams.get(teamId);
+      if (!team) continue;
+      const member = team.members.find((m) => m.userId === uid);
+      if (!member) continue;
+      out.push({
+        teamId: team.teamId,
+        slug: team.slug,
+        name: team.name,
+        role: member.role,
+        memberCount: team.members.length,
+        inviteCode: member.role === 'owner' ? team.inviteCode : undefined,
+        vaultId: `team:${team.teamId}`,
+        createdAt: team.createdAt
+      });
+    }
+    return out;
+  }
+
+  async leaveTeam(userId, teamIdOrSlug) {
+    const uid = String(userId || 'default');
+    const team = await this.getTeam(teamIdOrSlug);
+    if (!team) return { ok: false, reason: 'not_found' };
+    const idx = team.members.findIndex((m) => m.userId === uid);
+    if (idx === -1) return { ok: false, reason: 'forbidden' };
+    team.members.splice(idx, 1);
+    const set = this.userTeams.get(uid);
+    if (set) {
+      set.delete(team.teamId);
+      if (set.size === 0) this.userTeams.delete(uid);
+    }
+    if (team.members.length === 0) {
+      this.teams.delete(team.teamId);
+      this.teamSlugs.delete(team.slug);
+      this.teamInvites.delete(team.inviteCode);
+      this.users.delete(`team:${team.teamId}`);
+      return { ok: true, deletedTeam: true, slug: team.slug };
+    }
+    return { ok: true, deletedTeam: false, slug: team.slug };
+  }
 }
 
 /**
@@ -775,13 +1032,36 @@ class RedisSlotStore {
     this.lockWaitMs =
       Number(options.lockWaitMs) > 0 ? Number(options.lockWaitMs) : REDIS_LOCK_MAX_WAIT_MS;
     this._localLocks = new Map();
+    const rawCacheTtl =
+      options.cacheTtlMs !== undefined
+        ? options.cacheTtlMs
+        : process.env.SWITCHCONVO_CACHE_TTL_MS !== undefined
+          ? process.env.SWITCHCONVO_CACHE_TTL_MS
+          : 0;
+    const cacheTtlMs = Number.isFinite(Number(rawCacheTtl)) ? Math.max(0, Number(rawCacheTtl)) : 0;
+    this.cacheTtlMs = cacheTtlMs;
+    this.bucketCache =
+      cacheTtlMs > 0
+        ? new BoundedTTLCache({
+            maxEntries: Number(options.cacheMaxEntries) > 0 ? Number(options.cacheMaxEntries) : 256,
+            ttlMs: cacheTtlMs
+          })
+        : null;
+    this.circuitBreaker = new CircuitBreaker({
+      name: 'redis-store',
+      failureThreshold: Number(options.circuitFailureThreshold) > 0 ? Number(options.circuitFailureThreshold) : 5,
+      resetTimeoutMs: Number(options.circuitResetTimeoutMs) > 0 ? Number(options.circuitResetTimeoutMs) : 15_000,
+      onStateChange: typeof options.onCircuitStateChange === 'function' ? options.onCircuitStateChange : null
+    });
   }
 
   getDiagnostics() {
     return {
       backend: 'redis',
       persistent: true,
-      encryptedAtRest: Boolean(this.encryptionSecret)
+      encryptedAtRest: Boolean(this.encryptionSecret),
+      cache: this.bucketCache ? this.bucketCache.getStats() : null,
+      circuitBreaker: this.circuitBreaker.getSnapshot()
     };
   }
 
@@ -848,6 +1128,10 @@ class RedisSlotStore {
   }
 
   async _cmd(args) {
+    if (!this.circuitBreaker.canExecute()) {
+      throw new StorageError('STORAGE_UNAVAILABLE', 'Redis circuit breaker is OPEN; failing fast.');
+    }
+
     const op = String(args && args[0] ? args[0] : '').toUpperCase();
     const isRead = op === 'GET';
     const maxAttempts = this.maxRetries + 1;
@@ -876,9 +1160,10 @@ class RedisSlotStore {
           { cause: err }
         );
         if (isRead && attempt + 1 < maxAttempts) {
-          await sleepMs(this.retryBaseMs * Math.pow(2, attempt));
+          await sleepMs(computeJitteredBackoffMs(attempt, this.retryBaseMs));
           continue;
         }
+        this.circuitBreaker.recordFailure();
         throw storageErr;
       }
 
@@ -893,8 +1178,17 @@ class RedisSlotStore {
         const isTransient = status === 429 || status === 502 || status === 503 || status === 504 || status === 500;
         const canRetry = isTransient && (isRead || status === 429 || status === 503);
         if (canRetry && attempt + 1 < maxAttempts) {
-          await sleepMs(this.retryBaseMs * Math.pow(2, attempt));
+          const retryAfterHdr = res.headers && typeof res.headers.get === 'function' ? res.headers.get('retry-after') : null;
+          const retryAfterSec = retryAfterHdr ? Number(retryAfterHdr) : NaN;
+          const delayMs =
+            Number.isFinite(retryAfterSec) && retryAfterSec > 0
+              ? Math.min(3000, retryAfterSec * 1000)
+              : computeJitteredBackoffMs(attempt, this.retryBaseMs);
+          await sleepMs(delayMs);
           continue;
+        }
+        if (isTransient) {
+          this.circuitBreaker.recordFailure();
         }
         const code =
           status === 429
@@ -909,11 +1203,13 @@ class RedisSlotStore {
       try {
         data = await res.json();
       } catch (err) {
+        this.circuitBreaker.recordFailure();
         throw new StorageError('STORAGE_UPSTREAM_ERROR', 'Redis returned non-JSON response', { cause: err });
       }
       if (data && data.error) {
         throw new StorageError('STORAGE_COMMAND_ERROR', `Redis error: ${data.error}`);
       }
+      this.circuitBreaker.recordSuccess();
       return data ? data.result : null;
     }
     return null;
@@ -946,7 +1242,7 @@ class RedisSlotStore {
     return { lastSlot, slots, changed };
   }
 
-  async _loadBucket(userId) {
+  async _loadBucketUncached(userId) {
     const raw = await this._cmd(['GET', this._key(userId)]);
     if (!raw) return { lastSlot: null, slots: {} };
 
@@ -980,10 +1276,20 @@ class RedisSlotStore {
     return { lastSlot: pruned.lastSlot, slots: pruned.slots };
   }
 
+  async _loadBucket(userId, { bypassCache = false } = {}) {
+    const uid = String(userId || 'default');
+    if (bypassCache || !this.bucketCache) {
+      return this._loadBucketUncached(uid);
+    }
+    return this.bucketCache.getOrLoad(uid, () => this._loadBucketUncached(uid), this.cacheTtlMs);
+  }
+
   async _saveBucket(userId, bucket) {
+    const uid = String(userId || 'default');
     const entries = Object.values(bucket.slots || {});
     if (entries.length === 0) {
-      await this._cmd(['DEL', this._key(userId)]);
+      await this._cmd(['DEL', this._key(uid)]);
+      if (this.bucketCache) this.bucketCache.delete(uid);
       return;
     }
     let maxExpiryMs = Date.now() + this.ttlMs;
@@ -994,7 +1300,7 @@ class RedisSlotStore {
     }
     const ttlSec = Math.max(60, Math.ceil((maxExpiryMs - Date.now()) / 1000));
     const plain = { lastSlot: bucket.lastSlot, slots: bucket.slots };
-    const stored = encryptBucketPayload(plain, this.encryptionSecret, userId);
+    const stored = encryptBucketPayload(plain, this.encryptionSecret, uid);
     const serialized = JSON.stringify(stored);
     if (Buffer.byteLength(serialized, 'utf8') > this.maxValueBytes) {
       throw new StorageError(
@@ -1002,15 +1308,29 @@ class RedisSlotStore {
         'Vault payload exceeds maximum storage size limit. Drop older slots or reduce conversation size.'
       );
     }
-    await this._cmd(['SET', this._key(userId), serialized, 'EX', ttlSec]);
+    await this._cmd(['SET', this._key(uid), serialized, 'EX', ttlSec]);
+    if (this.bucketCache) {
+      this.bucketCache.set(uid, { lastSlot: bucket.lastSlot, slots: { ...bucket.slots } }, this.cacheTtlMs);
+    }
   }
 
   async saveSlot(userId, input, saveOptions = {}) {
     return this._withUserLock(userId, async () => {
-      const bucket = await this._loadBucket(userId);
+      const bucket = await this._loadBucket(userId, { bypassCache: true });
       const targetSlot = Core.sanitizeSlotName(input && input.slot);
       const mode = String(saveOptions.mode || (input && input.mode) || 'overwrite').toLowerCase();
-      const existing = mode === 'append' ? bucket.slots[targetSlot] : null;
+      const currentSlotRec = bucket.slots[targetSlot] || null;
+      const expectedRevision = saveOptions.expectedRevision !== undefined ? saveOptions.expectedRevision : undefined;
+      if (expectedRevision !== undefined && expectedRevision !== null) {
+        const currentRev = currentSlotRec ? (currentSlotRec.revision || 1) : 0;
+        if (currentRev !== Number(expectedRevision)) {
+          throw new StorageError(
+            'STORAGE_REVISION_CONFLICT',
+            `Revision conflict on slot "${targetSlot}": expected v${expectedRevision}, found v${currentRev}.`
+          );
+        }
+      }
+      const existing = mode === 'append' ? currentSlotRec : null;
 
       const payload = existing
         ? Core.mergeHandoffPayload(existing, input)
@@ -1067,7 +1387,7 @@ class RedisSlotStore {
 
   async getAndConsumeSlot(userId, requestedSlot) {
     return this._withUserLock(userId, async () => {
-      const bucket = await this._loadBucket(userId);
+      const bucket = await this._loadBucket(userId, { bypassCache: true });
       const rec = this._pickSlotFromBucket(bucket, requestedSlot);
       if (!rec) return null;
       delete bucket.slots[rec.slot];
@@ -1093,7 +1413,7 @@ class RedisSlotStore {
 
   async dropSlot(userId, requestedSlot) {
     return this._withUserLock(userId, async () => {
-      const bucket = await this._loadBucket(userId);
+      const bucket = await this._loadBucket(userId, { bypassCache: true });
       const raw = String(requestedSlot || '').trim().toLowerCase();
       if (raw === 'all' || raw === '*') {
         const count = Object.keys(bucket.slots).length;
@@ -1331,6 +1651,266 @@ class RedisSlotStore {
     return true;
   }
 
+  async getIdempotency(scopedKey) {
+    const raw = await this._cmd(['GET', `switchconvo:idem:${String(scopedKey)}`]);
+    if (!raw) return null;
+    try {
+      return typeof raw === 'string' ? JSON.parse(raw) : raw;
+    } catch (_err) {
+      return null;
+    }
+  }
+
+  async setIdempotency(scopedKey, value, ttlSec = 600) {
+    const serialized = JSON.stringify(value);
+    if (Buffer.byteLength(serialized, 'utf8') > 256 * 1024) return; // Skip caching oversized responses
+    await this._cmd(['SET', `switchconvo:idem:${String(scopedKey)}`, serialized, 'EX', Math.max(10, Math.ceil(ttlSec))]);
+  }
+
+  async incrementRateLimit(key, windowSec = 60) {
+    const redisKey = `switchconvo:rl:${String(key)}`;
+    const count = Number(await this._cmd(['INCR', redisKey]));
+    if (count === 1) {
+      await this._cmd(['EXPIRE', redisKey, Math.max(1, Math.ceil(windowSec))]);
+    }
+    return count;
+  }
+
+  async markSessionTerminated(sessionId, ttlSec = 86400) {
+    if (!sessionId) return;
+    await this._cmd(['SET', `switchconvo:term:${String(sessionId)}`, '1', 'EX', Math.max(60, Math.ceil(ttlSec))]);
+  }
+
+  async isSessionTerminated(sessionId) {
+    if (!sessionId) return false;
+    const res = await this._cmd(['GET', `switchconvo:term:${String(sessionId)}`]);
+    return Boolean(res);
+  }
+
+  _teamKey(teamId) {
+    return `switchconvo:team:${String(teamId)}`;
+  }
+
+  _teamSlugKey(slug) {
+    return `switchconvo:team_slug:${String(slug)}`;
+  }
+
+  _teamInviteKey(code) {
+    return `switchconvo:team_invite:${String(code)}`;
+  }
+
+  _userTeamsKey(userId) {
+    return `switchconvo:user_teams:${String(userId || 'default')}`;
+  }
+
+  async _loadTeamRecord(teamId) {
+    if (!teamId) return null;
+    const raw = await this._cmd(['GET', this._teamKey(teamId)]);
+    if (!raw) return null;
+    try {
+      const parsed = typeof raw === 'string' ? JSON.parse(raw) : raw;
+      return decryptBucketPayload(parsed, this.encryptionSecret, `team_meta:${teamId}`);
+    } catch (_err) {
+      return null;
+    }
+  }
+
+  async _saveTeamRecord(team) {
+    const stored = encryptBucketPayload(team, this.encryptionSecret, `team_meta:${team.teamId}`);
+    await this._cmd(['SET', this._teamKey(team.teamId), JSON.stringify(stored)]);
+  }
+
+  async createTeam(userId, { name = '', slug = '' } = {}) {
+    const uid = String(userId || 'default');
+    const cleanName = Core.cleanText(name || slug || 'Team Workspace', 80) || 'Team Workspace';
+    const rawSlug = Core.sanitizeTeamSlug(slug || cleanName);
+    const finalSlug = rawSlug || `team-${crypto.randomBytes(3).toString('hex')}`;
+    const existingId = await this._cmd(['GET', this._teamSlugKey(finalSlug)]);
+    if (existingId) {
+      throw new StorageError('STORAGE_TEAM_EXISTS', `Team slug "${finalSlug}" is already taken.`);
+    }
+    const teamId = 'tm_' + crypto.randomBytes(8).toString('hex');
+    const inviteCode = 'sct_' + crypto.randomBytes(12).toString('hex');
+    const nowIso = new Date().toISOString();
+    const team = {
+      teamId,
+      slug: finalSlug,
+      name: cleanName,
+      ownerId: uid,
+      inviteCode,
+      members: [{ userId: uid, role: 'owner', joinedAt: nowIso }],
+      createdAt: nowIso
+    };
+    const claimed = await this._cmd(['SET', this._teamSlugKey(finalSlug), teamId, 'NX']);
+    if (claimed !== 'OK') {
+      throw new StorageError('STORAGE_TEAM_EXISTS', `Team slug "${finalSlug}" is already taken.`);
+    }
+    await this._saveTeamRecord(team);
+    await this._cmd(['SET', this._teamInviteKey(inviteCode), teamId]);
+    const userTeamsRaw = await this._cmd(['GET', this._userTeamsKey(uid)]);
+    let list = [];
+    try {
+      list = userTeamsRaw ? JSON.parse(typeof userTeamsRaw === 'string' ? userTeamsRaw : JSON.stringify(userTeamsRaw)) : [];
+    } catch (_err) {
+      list = [];
+    }
+    if (!Array.isArray(list)) list = [];
+    if (!list.includes(teamId)) list.push(teamId);
+    await this._cmd(['SET', this._userTeamsKey(uid), JSON.stringify(list)]);
+    return {
+      teamId,
+      slug: finalSlug,
+      name: cleanName,
+      role: 'owner',
+      inviteCode,
+      memberCount: 1,
+      vaultId: `team:${teamId}`,
+      createdAt: nowIso
+    };
+  }
+
+  async joinTeam(userId, inviteCode) {
+    const uid = String(userId || 'default');
+    const code = String(inviteCode || '').trim();
+    if (!code) return null;
+    const teamId = await this._cmd(['GET', this._teamInviteKey(code)]);
+    if (!teamId) return null;
+    return this._withUserLock(`team_meta:${teamId}`, async () => {
+      const team = await this._loadTeamRecord(teamId);
+      if (!team) return null;
+      let member = team.members.find((m) => m.userId === uid);
+      if (!member) {
+        member = { userId: uid, role: 'member', joinedAt: new Date().toISOString() };
+        team.members.push(member);
+        await this._saveTeamRecord(team);
+      }
+      const userTeamsRaw = await this._cmd(['GET', this._userTeamsKey(uid)]);
+      let list = [];
+      try {
+        list = userTeamsRaw ? JSON.parse(typeof userTeamsRaw === 'string' ? userTeamsRaw : JSON.stringify(userTeamsRaw)) : [];
+      } catch (_err) {
+        list = [];
+      }
+      if (!Array.isArray(list)) list = [];
+      if (!list.includes(teamId)) {
+        list.push(teamId);
+        await this._cmd(['SET', this._userTeamsKey(uid), JSON.stringify(list)]);
+      }
+      return {
+        teamId: team.teamId,
+        slug: team.slug,
+        name: team.name,
+        role: member.role,
+        memberCount: team.members.length,
+        vaultId: `team:${team.teamId}`,
+        createdAt: team.createdAt
+      };
+    });
+  }
+
+  async getTeam(teamIdOrSlug) {
+    const raw = String(teamIdOrSlug || '').trim();
+    if (!raw) return null;
+    if (raw.startsWith('tm_')) {
+      const direct = await this._loadTeamRecord(raw);
+      if (direct) return direct;
+    }
+    const slug = Core.sanitizeTeamSlug(raw);
+    if (!slug) return null;
+    const teamId = await this._cmd(['GET', this._teamSlugKey(slug)]);
+    if (!teamId) return null;
+    return this._loadTeamRecord(teamId);
+  }
+
+  async resolveTeamVault(userId, teamIdOrSlug) {
+    const uid = String(userId || 'default');
+    const team = await this.getTeam(teamIdOrSlug);
+    if (!team) return { ok: false, reason: 'not_found' };
+    const member = team.members.find((m) => m.userId === uid);
+    if (!member) {
+      return {
+        ok: false,
+        reason: 'forbidden',
+        team: { teamId: team.teamId, slug: team.slug, name: team.name }
+      };
+    }
+    return {
+      ok: true,
+      team: {
+        teamId: team.teamId,
+        slug: team.slug,
+        name: team.name,
+        role: member.role,
+        memberCount: team.members.length
+      },
+      vaultId: `team:${team.teamId}`
+    };
+  }
+
+  async listUserTeams(userId) {
+    const uid = String(userId || 'default');
+    const raw = await this._cmd(['GET', this._userTeamsKey(uid)]);
+    if (!raw) return [];
+    let ids = [];
+    try {
+      ids = JSON.parse(typeof raw === 'string' ? raw : JSON.stringify(raw));
+    } catch (_err) {
+      ids = [];
+    }
+    if (!Array.isArray(ids) || ids.length === 0) return [];
+    const out = [];
+    for (const teamId of ids) {
+      const team = await this._loadTeamRecord(teamId);
+      if (!team) continue;
+      const member = team.members.find((m) => m.userId === uid);
+      if (!member) continue;
+      out.push({
+        teamId: team.teamId,
+        slug: team.slug,
+        name: team.name,
+        role: member.role,
+        memberCount: team.members.length,
+        inviteCode: member.role === 'owner' ? team.inviteCode : undefined,
+        vaultId: `team:${team.teamId}`,
+        createdAt: team.createdAt
+      });
+    }
+    return out;
+  }
+
+  async leaveTeam(userId, teamIdOrSlug) {
+    const uid = String(userId || 'default');
+    const team = await this.getTeam(teamIdOrSlug);
+    if (!team) return { ok: false, reason: 'not_found' };
+    return this._withUserLock(`team_meta:${team.teamId}`, async () => {
+      const fresh = await this._loadTeamRecord(team.teamId);
+      if (!fresh) return { ok: false, reason: 'not_found' };
+      const idx = fresh.members.findIndex((m) => m.userId === uid);
+      if (idx === -1) return { ok: false, reason: 'forbidden' };
+      fresh.members.splice(idx, 1);
+      const raw = await this._cmd(['GET', this._userTeamsKey(uid)]);
+      let ids = [];
+      try {
+        ids = raw ? JSON.parse(typeof raw === 'string' ? raw : JSON.stringify(raw)) : [];
+      } catch (_err) {
+        ids = [];
+      }
+      if (Array.isArray(ids)) {
+        const nextIds = ids.filter((id) => id !== fresh.teamId);
+        await this._cmd(['SET', this._userTeamsKey(uid), JSON.stringify(nextIds)]);
+      }
+      if (fresh.members.length === 0) {
+        await this._cmd(['DEL', this._teamKey(fresh.teamId)]);
+        await this._cmd(['DEL', this._teamSlugKey(fresh.slug)]);
+        await this._cmd(['DEL', this._teamInviteKey(fresh.inviteCode)]);
+        await this._cmd(['DEL', this._key(`team:${fresh.teamId}`)]);
+        return { ok: true, deletedTeam: true, slug: fresh.slug };
+      }
+      await this._saveTeamRecord(fresh);
+      return { ok: true, deletedTeam: false, slug: fresh.slug };
+    });
+  }
+
   async ping() {
     const start = Date.now();
     const res = await this._cmd(['PING']);
@@ -1352,7 +1932,13 @@ function createSlotStore(options = {}) {
     process.env.UPSTASH_REDIS_REST_TOKEN;
 
   if (restUrl && restToken) {
-    return new RedisSlotStore({ ...options, restUrl, restToken });
+    const defaultCacheTtl =
+      options.cacheTtlMs !== undefined
+        ? options.cacheTtlMs
+        : process.env.SWITCHCONVO_CACHE_TTL_MS !== undefined
+          ? Number(process.env.SWITCHCONVO_CACHE_TTL_MS)
+          : 5_000;
+    return new RedisSlotStore({ cacheTtlMs: defaultCacheTtl, ...options, restUrl, restToken });
   }
   return new SlotStore(options);
 }

@@ -1,10 +1,14 @@
 const http = require('http');
+const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 const { URL, URLSearchParams } = require('url');
+const Core = require('../shared/handoff-core');
 const { createSlotStore } = require('./store');
 const { AuthManager } = require('./auth');
 const { McpHandler, SUPPORTED_VERSIONS } = require('./mcp-handler');
+const { TieredRateLimiter, LoadShedder, IdempotencyManager } = require('./resilience');
+const { StructuredLogger, MetricsRegistry, formatServerTiming, normalizeMetricRoute } = require('./observability');
 
 const DIST_CANDIDATES = [
   path.resolve(__dirname, '..', 'dist'),
@@ -137,7 +141,8 @@ const BODY_READ_TIMEOUT_MS = 15_000; // 15 seconds
 const BASE_SECURITY_HEADERS = {
   'X-Content-Type-Options': 'nosniff',
   'X-Frame-Options': 'DENY',
-  'Referrer-Policy': 'no-referrer'
+  'Referrer-Policy': 'no-referrer',
+  'Permissions-Policy': 'camera=(), microphone=(), geolocation=()'
 };
 
 function sendJson(res, statusCode, data, extraHeaders = {}) {
@@ -190,7 +195,7 @@ function isTransientStorageError(err) {
   );
 }
 
-function sendRateLimited(res, retryAfterSec) {
+function sendRateLimited(res, retryAfterSec, extraHeaders = {}) {
   sendJson(
     res,
     429,
@@ -198,7 +203,7 @@ function sendRateLimited(res, retryAfterSec) {
       error: 'too_many_requests',
       message: `Rate limit exceeded. Retry in ${retryAfterSec}s.`
     },
-    { 'Retry-After': String(retryAfterSec) }
+    { 'Retry-After': String(retryAfterSec), ...extraHeaders }
   );
 }
 
@@ -424,9 +429,46 @@ function createRequestHandler(options = {}) {
   const store = options.store || createSlotStore();
   const auth = options.auth || new AuthManager({ store, ...(options.authOptions || {}) });
   if (!auth.store) auth.store = store;
-  const mcp = new McpHandler({ store });
 
-  return async function handleRequest(req, res) {
+  const logger = options.logger || new StructuredLogger(options.loggerOptions || {});
+  const metrics = options.metrics || new MetricsRegistry({ instanceId: logger.instanceId });
+  const rateLimiter = options.rateLimiter || new TieredRateLimiter({ store, ...(options.rateLimitOptions || {}) });
+  const loadShedder = options.loadShedder || new LoadShedder(options.loadShedOptions || {});
+  const idempotency = options.idempotency || new IdempotencyManager({ store, ...(options.idempotencyOptions || {}) });
+  const mcp = new McpHandler({
+    store,
+    metrics,
+    logger,
+    idempotency,
+    toolTimeoutMs: options.toolTimeoutMs,
+    maxGrabTokens: options.maxGrabTokens
+  });
+
+  if (store && store.circuitBreaker && !store.circuitBreaker.onStateChange) {
+    store.circuitBreaker.onStateChange = (name, prev, next) => {
+      if (next === 'OPEN') metrics.increment('circuitBreakerTrips');
+      logger.warn('circuit_breaker.transition', { breaker: name, from: prev, to: next });
+    };
+  }
+
+  async function handleRequest(req, res) {
+    const startHr = process.hrtime.bigint();
+    const incomingReqId = req.headers && req.headers['x-request-id'];
+    const requestId =
+      incomingReqId && /^[A-Za-z0-9._-]{4,128}$/.test(String(incomingReqId))
+        ? String(incomingReqId)
+        : crypto.randomUUID();
+
+    if (typeof res.setHeader === 'function') {
+      res.setHeader('X-Request-Id', requestId);
+      res.setHeader('Permissions-Policy', BASE_SECURITY_HEADERS['Permissions-Policy']);
+      res.setHeader('Referrer-Policy', BASE_SECURITY_HEADERS['Referrer-Policy']);
+      const fwdProto = String((req.headers && req.headers['x-forwarded-proto']) || '').split(',')[0].trim().toLowerCase();
+      if (fwdProto === 'https') {
+        res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+      }
+    }
+
     let urlObj;
     try {
       urlObj = new URL(req.url || '/', `http://${req.headers.host || 'localhost'}`);
@@ -435,15 +477,38 @@ function createRequestHandler(options = {}) {
       return;
     }
     const pathname = urlObj.pathname;
+    const metricRoute = normalizeMetricRoute(pathname);
 
-    try {
+    let finishedRecorded = false;
+    const recordFinish = () => {
+      if (finishedRecorded) return;
+      finishedRecorded = true;
+      const elapsedMs = Number(process.hrtime.bigint() - startHr) / 1e6;
+      metrics.recordHttp(req.method || 'GET', metricRoute, res.statusCode || 200, elapsedMs);
+    };
+    if (typeof res.on === 'function') {
+      res.on('finish', recordFinish);
+      res.on('close', recordFinish);
+    }
+
+    // Attach Server-Timing right before headers are flushed
+    const origWriteHead = typeof res.writeHead === 'function' ? res.writeHead.bind(res) : null;
+    if (origWriteHead) {
+      res.writeHead = (statusCode, ...rest) => {
+        const elapsedMs = Number(process.hrtime.bigint() - startHr) / 1e6;
+        if (!res.headersSent) {
+          res.setHeader('Server-Timing', formatServerTiming(elapsedMs));
+        }
+        return origWriteHead(statusCode, ...rest);
+      };
+    }
 
     if (req.method === 'OPTIONS') {
       res.writeHead(204, {
         'Access-Control-Allow-Origin': '*',
         'Access-Control-Allow-Methods': 'GET, POST, DELETE, OPTIONS',
-        'Access-Control-Allow-Headers': 'Content-Type, Authorization, Mcp-Session-Id, Mcp-Protocol-Version',
-        'Access-Control-Expose-Headers': 'Mcp-Session-Id, Mcp-Protocol-Version, WWW-Authenticate',
+        'Access-Control-Allow-Headers': 'Content-Type, Authorization, Mcp-Session-Id, Mcp-Protocol-Version, Idempotency-Key, X-Request-Id',
+        'Access-Control-Expose-Headers': 'Mcp-Session-Id, Mcp-Protocol-Version, WWW-Authenticate, X-Request-Id, X-RateLimit-Limit, X-RateLimit-Remaining, X-RateLimit-Reset, X-SwitchConvo-Tokens, X-Idempotency-Replayed, Server-Timing',
         'Access-Control-Max-Age': '86400',
         ...BASE_SECURITY_HEADERS
       });
@@ -451,12 +516,59 @@ function createRequestHandler(options = {}) {
       return;
     }
 
-    // Health & production readiness check
+    // Health & production readiness check (exempt from load shedding so orchestrators can probe draining)
     if (req.method === 'GET' && pathname === '/api/health') {
       const report = await buildHealthReportAsync(auth, store);
-      sendJson(res, report.ok ? 200 : 503, report);
+      const loadSnap = loadShedder.getSnapshot();
+      report.load = loadSnap;
+      report.instanceId = logger.instanceId;
+      if (loadSnap.draining) {
+        report.ok = false;
+        report.status = 'draining';
+      }
+      sendJson(res, report.ok ? 200 : 503, report, { 'Cache-Control': 'no-store' });
       return;
     }
+
+    // Observability metrics endpoint (JSON default, Prometheus text via ?format=prometheus or Accept: text/plain)
+    if (req.method === 'GET' && pathname === '/api/metrics') {
+      const storeDiag = typeof store.getDiagnostics === 'function' ? store.getDiagnostics() : null;
+      const extras = { load: loadShedder.getSnapshot(), storage: storeDiag };
+      const accept = String((req.headers && req.headers.accept) || '').toLowerCase();
+      const wantProm =
+        urlObj.searchParams.get('format') === 'prometheus' ||
+        (accept.includes('text/plain') && !accept.includes('application/json'));
+      if (wantProm) {
+        res.writeHead(200, {
+          'Content-Type': 'text/plain; version=0.0.4; charset=utf-8',
+          'Cache-Control': 'no-store',
+          ...BASE_SECURITY_HEADERS
+        });
+        res.end(metrics.toPrometheusText(extras));
+        return;
+      }
+      sendJson(res, 200, metrics.getSnapshot(extras), { 'Cache-Control': 'no-store' });
+      return;
+    }
+
+    // Load shedding / backpressure guard for all non-probe traffic
+    const acquired = loadShedder.tryAcquire();
+    if (!acquired.acquired) {
+      metrics.increment('loadShedRejected');
+      sendJson(
+        res,
+        503,
+        {
+          error: 'service_overloaded',
+          reason: acquired.reason,
+          message: acquired.reason === 'draining' ? 'Server is draining for shutdown. Please retry.' : 'Server is temporarily overloaded. Please retry.'
+        },
+        { 'Retry-After': String(acquired.retryAfterSec), 'Cache-Control': 'no-store' }
+      );
+      return;
+    }
+
+    try {
 
     // OAuth 2.1 + RFC 9728 Protected Resource Discovery
     if (
@@ -465,7 +577,7 @@ function createRequestHandler(options = {}) {
         pathname === '/.well-known/oauth-protected-resource/mcp')
     ) {
       const meta = auth.handleProtectedResourceMetadata(req);
-      sendJson(res, meta.status, meta.body);
+      sendJson(res, meta.status, meta.body, { 'Cache-Control': 'public, max-age=300' });
       return;
     }
 
@@ -476,7 +588,7 @@ function createRequestHandler(options = {}) {
         pathname === '/.well-known/openid-configuration')
     ) {
       const meta = auth.handleAuthServerMetadata(req);
-      sendJson(res, meta.status, meta.body);
+      sendJson(res, meta.status, meta.body, { 'Cache-Control': 'public, max-age=300' });
       return;
     }
 
@@ -689,7 +801,15 @@ function createRequestHandler(options = {}) {
     if (pathname === '/api/patches' && req.method === 'POST') {
       const authResult = await auth.authenticateRequestAsync(req);
       if (!authResult.ok) {
+        metrics.increment('authFailures');
         auth.sendUnauthorized(req, res);
+        return;
+      }
+      const rl = await rateLimiter.check('patch_upload', `${authResult.userId}:${auth.getClientIp(req)}`);
+      const rlHeaders = rateLimiter.toHeaders(rl);
+      if (!rl.allowed) {
+        metrics.increment('rateLimitRejected');
+        sendRateLimited(res, rl.retryAfterSec, rlHeaders);
         return;
       }
       const contentType = String((req.headers && req.headers['content-type']) || '').toLowerCase();
@@ -715,23 +835,44 @@ function createRequestHandler(options = {}) {
         return;
       }
 
+      const idemHeader = req.headers && req.headers['idempotency-key'];
       try {
-        const saved = await store.savePatch(authResult.userId, patchInput, { ttlHours });
-        sendJson(
-          res,
-          201,
-          {
-            patch_id: saved.patchId,
-            sha256: saved.sha256,
-            byte_size: saved.byteSize,
-            file_count: saved.fileCount,
-            skipped_sensitive_files: saved.skippedSensitiveFiles,
-            redacted_count: saved.redactedCount,
-            redacted_categories: saved.redactedCategories,
-            expires_at: new Date(saved.expiresAtMs).toISOString()
-          },
-          { 'Cache-Control': 'no-store' }
+        const exec = await idempotency.execute(
+          authResult.userId,
+          idemHeader ? `http:patch:${idemHeader}` : '',
+          { patchInput, ttlHours },
+          async () => {
+            const saved = await store.savePatch(authResult.userId, patchInput, { ttlHours });
+            metrics.recordTokens(authResult.userId, { patchBytes: saved.byteSize });
+            if (saved.redactedCount > 0) metrics.increment('secretsRedacted', saved.redactedCount);
+            return {
+              patch_id: saved.patchId,
+              sha256: saved.sha256,
+              byte_size: saved.byteSize,
+              file_count: saved.fileCount,
+              skipped_sensitive_files: saved.skippedSensitiveFiles,
+              redacted_count: saved.redactedCount,
+              redacted_categories: saved.redactedCategories,
+              expires_at: new Date(saved.expiresAtMs).toISOString()
+            };
+          }
         );
+        if (exec.conflict) {
+          metrics.increment('idempotencyConflicts');
+          sendJson(
+            res,
+            409,
+            { error: 'idempotency_conflict', message: 'Idempotency-Key was already used with a different patch payload.' },
+            { 'Cache-Control': 'no-store', ...rlHeaders }
+          );
+          return;
+        }
+        const extraRespHeaders = { 'Cache-Control': 'no-store', ...rlHeaders };
+        if (exec.replayed) {
+          metrics.increment('idempotencyReplayed');
+          extraRespHeaders['X-Idempotency-Replayed'] = 'true';
+        }
+        sendJson(res, 201, exec.result, extraRespHeaders);
       } catch (err) {
         if (err && err.name === 'StorageError' && err.code === 'STORAGE_PAYLOAD_TOO_LARGE') {
           sendJson(res, 413, { error: 'payload_too_large', message: err.message });
@@ -760,21 +901,36 @@ function createRequestHandler(options = {}) {
           sendJson(res, 404, { error: 'patch_not_found', message: 'Patch not found or expired.' });
           return;
         }
+        const etag = patch.sha256 ? `"${patch.sha256}"` : '';
+        const ifNoneMatch = String((req.headers && req.headers['if-none-match']) || '').trim();
+        if (etag && ifNoneMatch && (ifNoneMatch === etag || ifNoneMatch === `W/${etag}`)) {
+          res.writeHead(304, {
+            ETag: etag,
+            'Cache-Control': 'private, max-age=60',
+            ...BASE_SECURITY_HEADERS
+          });
+          res.end();
+          return;
+        }
         const accept = String((req.headers && req.headers.accept) || '').toLowerCase();
         const wantRaw =
           urlObj.searchParams.get('format') === 'raw' ||
           accept.includes('text/x-diff') ||
           (accept.includes('text/plain') && !accept.includes('application/json'));
         if (wantRaw) {
-          res.writeHead(200, {
+          const rawHeaders = {
             'Content-Type': 'text/x-diff; charset=utf-8',
-            'Cache-Control': 'no-store',
+            'Cache-Control': 'private, no-cache',
             'X-Patch-SHA256': patch.sha256 || '',
             ...BASE_SECURITY_HEADERS
-          });
+          };
+          if (etag) rawHeaders.ETag = etag;
+          res.writeHead(200, rawHeaders);
           res.end(patch.diff || '');
           return;
         }
+        const jsonHeaders = { 'Cache-Control': 'private, no-cache' };
+        if (etag) jsonHeaders.ETag = etag;
         sendJson(
           res,
           200,
@@ -791,7 +947,7 @@ function createRequestHandler(options = {}) {
             created_at: patch.createdAt,
             expires_at: patch.expiresAtMs ? new Date(patch.expiresAtMs).toISOString() : undefined
           },
-          { 'Cache-Control': 'no-store' }
+          jsonHeaders
         );
         return;
       }
@@ -808,7 +964,15 @@ function createRequestHandler(options = {}) {
     if (sharePatchMatch && req.method === 'GET') {
       const authResult = await auth.authenticateRequestAsync(req);
       if (!authResult.ok) {
+        metrics.increment('authFailures');
         auth.sendUnauthorized(req, res);
+        return;
+      }
+      const rl = await rateLimiter.check('share_consume', `${authResult.userId}:${auth.getClientIp(req)}`);
+      const rlHeaders = rateLimiter.toHeaders(rl);
+      if (!rl.allowed) {
+        metrics.increment('rateLimitRejected');
+        sendRateLimited(res, rl.retryAfterSec, rlHeaders);
         return;
       }
       let shareCode;
@@ -860,10 +1024,491 @@ function createRequestHandler(options = {}) {
       return;
     }
 
+    // Shared Team Vault Endpoints: create, list, join, list slots, download team patch
+    if (pathname === '/api/teams' && req.method === 'POST') {
+      const authResult = await auth.authenticateRequestAsync(req);
+      if (!authResult.ok) {
+        metrics.increment('authFailures');
+        auth.sendUnauthorized(req, res);
+        return;
+      }
+      let body;
+      try {
+        body = (await readJsonBody(req)) || {};
+      } catch (err) {
+        sendBodyReadError(res, err, 'invalid_team_body');
+        return;
+      }
+      try {
+        const team = await store.createTeam(authResult.userId, {
+          name: body.name || '',
+          slug: body.slug || ''
+        });
+        logger.audit('team_created', {
+          requestId,
+          teamId: team.teamId,
+          slug: team.slug
+        });
+        sendJson(
+          res,
+          201,
+          {
+            team_id: team.teamId,
+            slug: team.slug,
+            name: team.name,
+            role: team.role,
+            invite_code: team.inviteCode,
+            member_count: team.memberCount,
+            created_at: team.createdAt
+          },
+          { 'Cache-Control': 'no-store' }
+        );
+      } catch (err) {
+        if (err && err.name === 'StorageError' && err.code === 'STORAGE_TEAM_EXISTS') {
+          sendJson(res, 409, { error: 'team_exists', message: err.message });
+          return;
+        }
+        throw err;
+      }
+      return;
+    }
+
+    if (pathname === '/api/teams' && req.method === 'GET') {
+      const authResult = await auth.authenticateRequestAsync(req);
+      if (!authResult.ok) {
+        metrics.increment('authFailures');
+        auth.sendUnauthorized(req, res);
+        return;
+      }
+      const teams = await store.listUserTeams(authResult.userId);
+      sendJson(
+        res,
+        200,
+        {
+          teams: teams.map((t) => ({
+            team_id: t.teamId,
+            slug: t.slug,
+            name: t.name,
+            role: t.role,
+            member_count: t.memberCount,
+            invite_code: t.inviteCode,
+            created_at: t.createdAt
+          }))
+        },
+        { 'Cache-Control': 'no-store' }
+      );
+      return;
+    }
+
+    if (pathname === '/api/teams/join' && req.method === 'POST') {
+      const authResult = await auth.authenticateRequestAsync(req);
+      if (!authResult.ok) {
+        metrics.increment('authFailures');
+        auth.sendUnauthorized(req, res);
+        return;
+      }
+      let body;
+      try {
+        body = (await readJsonBody(req)) || {};
+      } catch (err) {
+        sendBodyReadError(res, err, 'invalid_join_body');
+        return;
+      }
+      const inviteCode = String(body.invite_code || body.inviteCode || '').trim();
+      if (!inviteCode) {
+        sendJson(res, 400, { error: 'missing_invite_code', message: 'invite_code is required.' });
+        return;
+      }
+      const joined = await store.joinTeam(authResult.userId, inviteCode);
+      if (!joined) {
+        sendJson(res, 404, { error: 'invalid_invite_code', message: 'Team invite code not found.' });
+        return;
+      }
+      logger.audit('team_joined', {
+        requestId,
+        teamId: joined.teamId,
+        slug: joined.slug
+      });
+      sendJson(
+        res,
+        200,
+        {
+          team_id: joined.teamId,
+          slug: joined.slug,
+          name: joined.name,
+          role: joined.role,
+          member_count: joined.memberCount
+        },
+        { 'Cache-Control': 'no-store' }
+      );
+      return;
+    }
+
+    const teamSlotsMatch = pathname.match(/^\/api\/teams\/([A-Za-z0-9_-]{1,64})\/slots$/);
+    if (teamSlotsMatch && req.method === 'GET') {
+      const authResult = await auth.authenticateRequestAsync(req);
+      if (!authResult.ok) {
+        metrics.increment('authFailures');
+        auth.sendUnauthorized(req, res);
+        return;
+      }
+      const resolved = await store.resolveTeamVault(authResult.userId, teamSlotsMatch[1]);
+      if (!resolved.ok) {
+        sendJson(res, resolved.reason === 'forbidden' ? 403 : 404, {
+          error: resolved.reason === 'forbidden' ? 'team_access_denied' : 'team_not_found',
+          message:
+            resolved.reason === 'forbidden'
+              ? 'You are not a member of this team.'
+              : 'Team not found.'
+        });
+        return;
+      }
+      const slots = await store.listSlots(resolved.vaultId);
+      sendJson(
+        res,
+        200,
+        {
+          team: resolved.team.slug,
+          slots: slots.map((s) => ({
+            slot: s.slot,
+            title: s.title,
+            revision: s.revision || 1,
+            source_platform: s.sourcePlatform,
+            message_count: s.messageCount,
+            branch: s.workspace && s.workspace.repo ? s.workspace.repo.branch : '',
+            workspace_name: s.workspace && s.workspace.repo ? s.workspace.repo.workspaceName : '',
+            touched_file_count: s.workspace && Array.isArray(s.workspace.touchedFiles) ? s.workspace.touchedFiles.length : 0,
+            has_patch: Boolean(s.workspace && s.workspace.patch),
+            last_synced_by: s.syncMeta ? s.syncMeta.lastSyncedBy : undefined,
+            last_synced_at: s.syncMeta ? s.syncMeta.lastSyncedAt : undefined,
+            changed_file: s.syncMeta ? s.syncMeta.changedFile : undefined,
+            grabbed_at: s.grabbedAt
+          }))
+        },
+        { 'Cache-Control': 'no-store' }
+      );
+      return;
+    }
+
+    const teamPatchMatch = pathname.match(/^\/api\/teams\/([A-Za-z0-9_-]{1,64})\/patches\/([A-Za-z0-9_-]{6,80})$/);
+    if (teamPatchMatch && req.method === 'GET') {
+      const authResult = await auth.authenticateRequestAsync(req);
+      if (!authResult.ok) {
+        metrics.increment('authFailures');
+        auth.sendUnauthorized(req, res);
+        return;
+      }
+      const resolved = await store.resolveTeamVault(authResult.userId, teamPatchMatch[1]);
+      if (!resolved.ok) {
+        sendJson(res, resolved.reason === 'forbidden' ? 403 : 404, {
+          error: resolved.reason === 'forbidden' ? 'team_access_denied' : 'team_not_found',
+          message:
+            resolved.reason === 'forbidden'
+              ? 'You are not a member of this team.'
+              : 'Team not found.'
+        });
+        return;
+      }
+      const patch = await store.getPatch(resolved.vaultId, teamPatchMatch[2]);
+      if (!patch) {
+        sendJson(res, 404, { error: 'patch_not_found', message: 'Team patch not found or expired.' });
+        return;
+      }
+      const etag = patch.sha256 ? `"${patch.sha256}"` : '';
+      const ifNoneMatch = String((req.headers && req.headers['if-none-match']) || '').trim();
+      if (etag && ifNoneMatch && (ifNoneMatch === etag || ifNoneMatch === `W/${etag}`)) {
+        res.writeHead(304, {
+          ETag: etag,
+          'Cache-Control': 'private, max-age=60',
+          ...BASE_SECURITY_HEADERS
+        });
+        res.end();
+        return;
+      }
+      const accept = String((req.headers && req.headers.accept) || '').toLowerCase();
+      const wantRaw =
+        urlObj.searchParams.get('format') === 'raw' ||
+        accept.includes('text/x-diff') ||
+        (accept.includes('text/plain') && !accept.includes('application/json'));
+      if (wantRaw) {
+        const rawHeaders = {
+          'Content-Type': 'text/x-diff; charset=utf-8',
+          'Cache-Control': 'private, no-cache',
+          'X-Patch-SHA256': patch.sha256 || '',
+          ...BASE_SECURITY_HEADERS
+        };
+        if (etag) rawHeaders.ETag = etag;
+        res.writeHead(200, rawHeaders);
+        res.end(patch.diff || '');
+        return;
+      }
+      const jsonHeaders = { 'Cache-Control': 'private, no-cache' };
+      if (etag) jsonHeaders.ETag = etag;
+      sendJson(
+        res,
+        200,
+        {
+          team: resolved.team.slug,
+          patch_id: patch.patchId,
+          diff: patch.diff,
+          untracked_files: patch.untrackedFiles || [],
+          base_commit: patch.baseCommit || '',
+          branch: patch.branch || '',
+          workspace_name: patch.workspaceName || '',
+          sha256: patch.sha256,
+          byte_size: patch.byteSize,
+          file_count: patch.fileCount,
+          created_at: patch.createdAt,
+          expires_at: patch.expiresAtMs ? new Date(patch.expiresAtMs).toISOString() : undefined
+        },
+        jsonHeaders
+      );
+      return;
+    }
+
+    // File-Save Auto-Sync Endpoint: continuously checkpoints workspace changes into a personal or shared team slot
+    if (pathname === '/api/sync' && req.method === 'POST') {
+      const authResult = await auth.authenticateRequestAsync(req);
+      if (!authResult.ok) {
+        metrics.increment('authFailures');
+        auth.sendUnauthorized(req, res);
+        return;
+      }
+      const rl = await rateLimiter.check('patch_upload', `${authResult.userId}:${auth.getClientIp(req)}`);
+      const rlHeaders = rateLimiter.toHeaders(rl);
+      if (!rl.allowed) {
+        metrics.increment('rateLimitRejected');
+        sendRateLimited(res, rl.retryAfterSec, rlHeaders);
+        return;
+      }
+      let body;
+      try {
+        body = (await readJsonBody(req)) || {};
+      } catch (err) {
+        sendBodyReadError(res, err, 'invalid_sync_body');
+        return;
+      }
+
+      const rawTeam = String(body.team || '').trim();
+      let targetVaultId = authResult.userId;
+      let resolvedTeam = null;
+      if (rawTeam) {
+        const resolved = await store.resolveTeamVault(authResult.userId, rawTeam);
+        if (!resolved.ok) {
+          sendJson(
+            res,
+            resolved.reason === 'forbidden' ? 403 : 404,
+            {
+              error: resolved.reason === 'forbidden' ? 'team_access_denied' : 'team_not_found',
+              message:
+                resolved.reason === 'forbidden'
+                  ? `You are not a member of team "${rawTeam}". Join it first with an invite code.`
+                  : `Team "${rawTeam}" not found.`
+            },
+            { 'Cache-Control': 'no-store', ...rlHeaders }
+          );
+          return;
+        }
+        targetVaultId = resolved.vaultId;
+        resolvedTeam = resolved.team;
+      }
+
+      const repoObj = body.repo && typeof body.repo === 'object' && !Array.isArray(body.repo) ? body.repo : {};
+      const workspaceName = String(repoObj.workspace_name || repoObj.workspaceName || body.workspace_name || '').trim();
+      const branch = String(repoObj.branch || body.branch || '').trim();
+      const autoSlotRaw =
+        body.slot ||
+        (workspaceName && branch ? `${workspaceName}-${branch}` : branch || workspaceName || Core.DEFAULT_SLOT);
+      const slotName = Core.sanitizeSlotName(autoSlotRaw);
+
+      const rawDiff = typeof body.diff === 'string' ? body.diff : '';
+      const rawUntracked = Array.isArray(body.untracked_files || body.untrackedFiles)
+        ? (body.untracked_files || body.untrackedFiles)
+        : [];
+      const rawTouched = Array.isArray(body.touched_files || body.touchedFiles)
+        ? (body.touched_files || body.touchedFiles)
+        : [];
+      const changedFile = Core.normalizeRepoPath(body.changed_file || body.changedFile || '');
+
+      const computedHash =
+        String(body.content_hash || body.contentHash || '').trim() ||
+        crypto
+          .createHash('sha256')
+          .update(
+            JSON.stringify({
+              branch,
+              baseCommit: repoObj.base_commit || repoObj.baseCommit || '',
+              diff: rawDiff,
+              touched: rawTouched,
+              untracked: rawUntracked
+            })
+          )
+          .digest('hex');
+
+      const existingSlot = await store.getSlot(targetVaultId, slotName);
+      if (
+        existingSlot &&
+        existingSlot.syncMeta &&
+        existingSlot.syncMeta.contentHash &&
+        existingSlot.syncMeta.contentHash === computedHash
+      ) {
+        sendJson(
+          res,
+          200,
+          {
+            ok: true,
+            unchanged: true,
+            team: resolvedTeam ? resolvedTeam.slug : undefined,
+            slot: existingSlot.slot,
+            revision: existingSlot.revision || 1,
+            continue_command: resolvedTeam
+              ? `switchconvo continue team:${resolvedTeam.slug}/${existingSlot.slot}`
+              : `switchconvo continue ${existingSlot.slot}`
+          },
+          { 'Cache-Control': 'no-store', ...rlHeaders }
+        );
+        return;
+      }
+
+      const ttlHours = body.ttl_hours !== undefined ? body.ttl_hours : body.ttlHours;
+      const INLINE_DIFF_THRESHOLD = 32 * 1024;
+      let patchPayload = null;
+      let savedPatchMeta = null;
+
+      if (rawDiff.trim() || rawUntracked.length > 0) {
+        const shouldStoreExternalPatch =
+          body.store_as_patch === true || Buffer.byteLength(rawDiff, 'utf8') > INLINE_DIFF_THRESHOLD;
+        if (shouldStoreExternalPatch && typeof store.savePatch === 'function') {
+          try {
+            savedPatchMeta = await store.savePatch(
+              targetVaultId,
+              {
+                diff: rawDiff,
+                untrackedFiles: rawUntracked,
+                branch,
+                baseCommit: repoObj.base_commit || repoObj.baseCommit || '',
+                workspaceName
+              },
+              { ttlHours }
+            );
+            metrics.recordTokens(authResult.userId, { patchBytes: savedPatchMeta.byteSize });
+            if (savedPatchMeta.redactedCount > 0) {
+              metrics.increment('secretsRedacted', savedPatchMeta.redactedCount);
+            }
+            patchPayload = {
+              patchId: savedPatchMeta.patchId,
+              sha256: savedPatchMeta.sha256,
+              byteSize: savedPatchMeta.byteSize,
+              fileCount: savedPatchMeta.fileCount
+            };
+          } catch (err) {
+            if (err && err.name === 'StorageError' && err.code === 'STORAGE_EMPTY_PATCH') {
+              patchPayload = null;
+            } else if (err && err.name === 'StorageError' && err.code === 'STORAGE_PAYLOAD_TOO_LARGE') {
+              sendJson(res, 413, { error: 'payload_too_large', message: err.message }, { ...rlHeaders });
+              return;
+            } else {
+              throw err;
+            }
+          }
+        } else {
+          patchPayload = {
+            inlineDiff: rawDiff,
+            untrackedFiles: rawUntracked
+          };
+        }
+      }
+
+      const actorLabel = authResult.displayName || authResult.email || authResult.userId;
+      const nowIso = new Date().toISOString();
+      const autoTitle =
+        body.title ||
+        (existingSlot && existingSlot.title) ||
+        `Auto-synced workspace${workspaceName ? `: ${workspaceName}` : ''}${branch ? ` (${branch})` : ''}`;
+      const autoState =
+        body.current_state ||
+        body.currentState ||
+        `Auto-synced on file save by ${actorLabel}${changedFile ? ` (${changedFile})` : ''}${branch ? ` on branch "${branch}"` : ''}.`;
+      const tags = Array.isArray(body.tags) && body.tags.length > 0 ? body.tags : ['auto-sync'];
+
+      const workspaceInput = {
+        repo: {
+          remoteUrl: repoObj.remote_url || repoObj.remoteUrl || '',
+          branch,
+          baseCommit: repoObj.base_commit || repoObj.baseCommit || '',
+          workspaceName,
+          rootPath: repoObj.root_path || repoObj.rootPath || ''
+        },
+        touchedFiles: rawTouched,
+        taskPlan: body.task_plan || body.taskPlan || undefined,
+        diagnostics: body.diagnostics || undefined,
+        patch: patchPayload || undefined
+      };
+
+      const saved = await store.saveSlot(
+        targetVaultId,
+        {
+          sourcePlatform: body.source_ai || body.sourcePlatform || 'file-sync',
+          title: autoTitle,
+          currentState: autoState,
+          tags,
+          slot: slotName,
+          workspace: workspaceInput,
+          syncMeta: {
+            mode: 'file-save',
+            lastSyncedBy: actorLabel,
+            lastSyncedAt: nowIso,
+            changedFile,
+            contentHash: computedHash
+          }
+        },
+        {
+          mode: 'append',
+          ttlHours
+        }
+      );
+
+      if (saved.security && saved.security.redactedCount > 0) {
+        metrics.increment('secretsRedacted', saved.security.redactedCount);
+      }
+
+      sendJson(
+        res,
+        200,
+        {
+          ok: true,
+          unchanged: false,
+          team: resolvedTeam ? resolvedTeam.slug : undefined,
+          slot: saved.slot,
+          revision: saved.revision || 1,
+          patch_id: savedPatchMeta ? savedPatchMeta.patchId : undefined,
+          file_count:
+            (saved.workspace && Array.isArray(saved.workspace.touchedFiles) && saved.workspace.touchedFiles.length) || 0,
+          redacted_count:
+            ((saved.security && saved.security.redactedCount) || 0) +
+            ((savedPatchMeta && savedPatchMeta.redactedCount) || 0),
+          skipped_sensitive_files: Array.from(
+            new Set([
+              ...((saved.security && saved.security.skippedSensitiveFiles) || []),
+              ...((savedPatchMeta && savedPatchMeta.skippedSensitiveFiles) || [])
+            ])
+          ),
+          last_synced_by: actorLabel,
+          last_synced_at: nowIso,
+          continue_command: resolvedTeam
+            ? `switchconvo continue team:${resolvedTeam.slug}/${saved.slot}`
+            : `switchconvo continue ${saved.slot}`
+        },
+        { 'Cache-Control': 'no-store', ...rlHeaders }
+      );
+      return;
+    }
+
     // Streamable HTTP MCP Endpoint: /mcp
     if (pathname === '/mcp') {
       const authResult = await auth.authenticateRequestAsync(req);
       if (!authResult.ok) {
+        metrics.increment('authFailures');
         auth.sendUnauthorized(req, res);
         return;
       }
@@ -888,8 +1533,97 @@ function createRequestHandler(options = {}) {
           return;
         }
 
+        const isWriteCall = (() => {
+          const list = Array.isArray(body) ? body : [body];
+          return list.some(
+            (m) =>
+              m &&
+              m.method === 'tools/call' &&
+              m.params &&
+              ['grab_conversation', 'drop_conversation', 'share_conversation', 'revoke_share'].includes(m.params.name)
+          );
+        })();
+
+        const rlTier = isWriteCall ? 'mcp_write' : 'mcp_read';
+        const rl = await rateLimiter.check(rlTier, `${authResult.userId}:${auth.getClientIp(req)}`);
+        const rlHeaders = rateLimiter.toHeaders(rl);
+        if (!rl.allowed) {
+          metrics.increment('rateLimitRejected');
+          sendRateLimited(res, rl.retryAfterSec, rlHeaders);
+          return;
+        }
+
+        const idemHeader = req.headers && req.headers['idempotency-key'];
+        if (idemHeader && isWriteCall) {
+          // Capture response for HTTP-level Idempotency-Key replay on mutating MCP calls
+          const exec = await idempotency.execute(
+            authResult.userId,
+            `http:mcp:${idemHeader}`,
+            body,
+            async () => {
+              let capturedStatus = 200;
+              let capturedHeaders = {};
+              const chunks = [];
+              const fakeRes = {
+                headersSent: false,
+                writableEnded: false,
+                setHeader(k, v) {
+                  capturedHeaders[k] = v;
+                },
+                writeHead(code, hdrs = {}) {
+                  capturedStatus = code;
+                  capturedHeaders = { ...capturedHeaders, ...hdrs };
+                  this.headersSent = true;
+                },
+                end(chunk) {
+                  if (chunk !== undefined) chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(String(chunk)));
+                  this.writableEnded = true;
+                }
+              };
+              const fakeReq = { headers: { ...req.headers, 'accept-encoding': '' } };
+              await mcp.handlePost(fakeReq, fakeRes, body, authResult, auth.getBaseUrl(req), {
+                requestId,
+                extraHeaders: rlHeaders
+              });
+              return {
+                status: capturedStatus,
+                headers: capturedHeaders,
+                bodyText: Buffer.concat(chunks).toString('utf8')
+              };
+            }
+          );
+          if (exec.conflict) {
+            metrics.increment('idempotencyConflicts');
+            sendJson(
+              res,
+              409,
+              {
+                jsonrpc: '2.0',
+                id: null,
+                error: { code: -32009, message: 'Idempotency-Key conflict: key already used with a different request payload.' }
+              },
+              rlHeaders
+            );
+            return;
+          }
+          const respHeaders = { ...exec.result.headers, ...rlHeaders };
+          if (exec.replayed) {
+            metrics.increment('idempotencyReplayed');
+            respHeaders['X-Idempotency-Replayed'] = 'true';
+          }
+          delete respHeaders['Content-Length'];
+          const buf = Buffer.from(exec.result.bodyText || '', 'utf8');
+          respHeaders['Content-Length'] = buf.length;
+          res.writeHead(exec.result.status, respHeaders);
+          res.end(buf);
+          return;
+        }
+
         try {
-          await mcp.handlePost(req, res, body, authResult, auth.getBaseUrl(req));
+          await mcp.handlePost(req, res, body, authResult, auth.getBaseUrl(req), {
+            requestId,
+            extraHeaders: rlHeaders
+          });
         } catch (err) {
           console.error('[switchconvo] MCP POST error:', err && err.code ? `${err.code}: ${err.message}` : err);
           if (!res.headersSent) {
@@ -911,7 +1645,7 @@ function createRequestHandler(options = {}) {
       }
 
       if (req.method === 'DELETE') {
-        mcp.handleDelete(req, res, authResult);
+        await mcp.handleDelete(req, res, authResult);
         return;
       }
 
@@ -964,12 +1698,23 @@ function createRequestHandler(options = {}) {
         error: 'internal_server_error',
         message: 'An unexpected server error occurred.'
       });
+    } finally {
+      loadShedder.release();
     }
-  };
+  }
+
+  handleRequest.startDraining = () => loadShedder.startDraining();
+  handleRequest.metrics = metrics;
+  handleRequest.loadShedder = loadShedder;
+  return handleRequest;
 }
 
 function createSwitchConvoServer(options = {}) {
-  const server = http.createServer(createRequestHandler(options));
+  const handler = createRequestHandler(options);
+  const server = http.createServer(handler);
+  server.startDraining = handler.startDraining;
+  server.metrics = handler.metrics;
+  server.loadShedder = handler.loadShedder;
   // Match Cloud Run / ALB 60s idle timeouts cleanly to prevent 502 keep-alive races
   server.keepAliveTimeout = 65_000;
   server.headersTimeout = 66_000;
@@ -999,7 +1744,8 @@ if (require.main === module) {
   const shutdown = (signal, exitCode = 0) => {
     if (shuttingDown) return;
     shuttingDown = true;
-    console.log(`Received ${signal}, shutting down SwitchConvo MCP gracefully...`);
+    if (typeof server.startDraining === 'function') server.startDraining();
+    console.log(`Received ${signal}, draining and shutting down SwitchConvo MCP gracefully...`);
     server.close(() => process.exit(exitCode));
     setTimeout(() => process.exit(exitCode), 5000).unref();
   };

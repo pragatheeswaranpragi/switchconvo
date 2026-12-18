@@ -20,6 +20,24 @@ const VIEWPORT = { once: true, amount: 0.12 };
 
 const TEAM_PROBLEMS = [
   {
+    id: 'file-save-autosync',
+    badge: 'Team Vault · Zero Manual Grab',
+    title: 'Teammate continues your work automatically—without you ever typing grab or share',
+    shortDesc: 'Save a file in your IDE and SwitchConvo auto-syncs your git diff to your Shared Team Vault.',
+    before:
+      'A teammate needs to take over your feature branch while you are away or in meetings. You forgot to run a manual grab/share command, so they have no idea what uncommitted changes you were editing.',
+    after:
+      'Run the zero-dependency file-save watcher (npm run sync -- --team backend). Every Ctrl+S debounces, scrubs secrets/.env, and syncs your git branch + diff to the encrypted Team Vault. Any team member runs "switchconvo continue team:backend" anytime—no grab or share code needed.',
+    senderCmd: 'npm run sync -- --team backend --token $SWITCHCONVO_TOKEN',
+    receiverCmd: 'switchconvo continue team:backend',
+    lifecycle: [
+      'Alice creates team "backend" (create_team) & Bob joins once with sct_... invite code (join_team)',
+      'Alice edits & saves src/payments.js → switchconvo-sync.js debounces 1.5s & POSTs to /api/sync',
+      'Secret Firewall strips .env/keys, redacts API keys, and encrypts into team:tm_... vault (AES-256-GCM)',
+      'Bob runs "switchconvo continue team:backend" → gets Alice’s live diff + branch + Safe Resume Protocol (outsiders get 403)'
+    ]
+  },
+  {
     id: 'shift-handoff',
     badge: 'On-Call · Shift Handoff',
     title: 'Handing off a P1 production bug at the end of your shift',
@@ -116,20 +134,20 @@ export default function TeamShareShowcase({ onNavigate }) {
           <div className="space-y-3 max-w-2xl">
             <span className="inline-flex items-center gap-1.5 rounded-full bg-[#EA580C]/10 px-3 py-1 font-mono text-[11px] font-semibold uppercase tracking-wider text-[#C2410C]">
               <Users className="h-3.5 w-3.5" />
-              <span>Team Share · Cross-Account</span>
+              <span>Team Vault Auto-Sync &amp; Burn-After-Read Share</span>
             </span>
             <h2 className="text-3xl sm:text-4xl font-semibold tracking-[-0.03em] text-[#111111]">
-              Share a live AI session &amp; patch with any teammate—safely.
+              Continue a teammate&apos;s work automatically on file save—or share a 1-time code.
             </h2>
             <p className="text-base text-[#52525B] leading-relaxed">
-              Say{' '}
+              Use a{' '}
               <code className="rounded bg-black/[0.06] px-1.5 py-0.5 font-mono text-sm font-semibold text-[#111111]">
-                switchconvo share
+                Shared Team Vault
               </code>{' '}
-              to mint an encrypted, expiring, burn-after-read share code (
-              <code className="font-mono text-sm text-[#111111]">sc_...</code>). Your teammate runs
-              one command on their own account and picks up the exact conversation and Mode B git
-              patch—without ever touching your private vault.
+              with file-save auto-sync so teammates can run{' '}
+              <code className="font-mono text-sm text-[#111111]">switchconvo continue team:&lt;slug&gt;</code>{' '}
+              without manual grab/share—or mint an expiring burn-after-read{' '}
+              <code className="font-mono text-sm text-[#111111]">sc_...</code> code for one-off handoffs.
             </p>
           </div>
 

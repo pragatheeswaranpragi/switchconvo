@@ -93,7 +93,10 @@ test('Streamable HTTP MCP full lifecycle: initialize -> grab -> append -> search
     'revoke_share',
     'search_conversations',
     'list_grabbed_conversations',
-    'drop_conversation'
+    'drop_conversation',
+    'create_team',
+    'join_team',
+    'list_teams'
   ]);
 
   // 4. grab_conversation from Claude with code artifact & tags
