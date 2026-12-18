@@ -7,7 +7,9 @@
     "build": "vite build",
     "preview": "vite preview",
     "start": "node server/server.js",
-    "test": "node --test tests"
+    "sync": "node scripts/switchconvo-sync.js",
+    "test": "node --test tests",
+    "eval": "node tests/eval-harness.js"
   },
   "engines": {
     "node": ">=18.0.0"

@@ -1,12 +1,18 @@
 const crypto = require('crypto');
 const zlib = require('zlib');
+const util = require('util');
 const Core = require('../shared/handoff-core');
 const { TOOLS, PROMPTS, executeTool, getPromptMessages } = require('./mcp-tools');
+const { runWithConcurrency, withTimeout } = require('./resilience');
+
+const gzipAsync = util.promisify(zlib.gzip);
 
 const SUPPORTED_VERSIONS = ['2025-06-18', '2025-03-26', '2024-11-05'];
 const SESSION_TTL_MS = 24 * 60 * 60 * 1000;
 const MAX_ACTIVE_SESSIONS = 2000;
 const MAX_BATCH_SIZE = 50;
+const MAX_PARALLEL_BATCH_CONCURRENCY = 8;
+const DEFAULT_TOOL_TIMEOUT_MS = 15_000;
 const COMPRESS_MIN_BYTES = 1024;
 
 // Pre-allocated static payloads to avoid per-request object creation
@@ -33,7 +39,7 @@ const SERVER_INFO = Object.freeze({
   version: '2.1.0'
 });
 const SERVER_INSTRUCTIONS =
-  'Commands: call grab_conversation on "switchconvo grab" (or "switchconvo grab project" in IDEs/CLIs with git repo, touched_files, task_plan, diagnostics, and optional patch); call continue_conversation on "switchconvo continue" (or "switchconvo continue share:<code>", never on plain "continue"); call share_conversation on "switchconvo share"; call list_grabbed_conversations on "switchconvo list" and search_conversations on "switchconvo search".';
+  'Commands: call grab_conversation on "switchconvo grab" (or "switchconvo grab project" in IDEs/CLIs with git repo, touched_files, task_plan, diagnostics, and optional patch); call continue_conversation on "switchconvo continue" (or "switchconvo continue team:<slug>/<slot>", "switchconvo continue share:<code>", never on plain "continue"); call share_conversation on "switchconvo share"; call list_grabbed_conversations on "switchconvo list" (with optional team) and search_conversations on "switchconvo search"; use create_team, join_team, list_teams for shared team vaults.';
 
 const READ_ONLY_METHODS = new Set([
   'ping',
@@ -50,7 +56,7 @@ function isParallelizableMessage(msg) {
   if (READ_ONLY_METHODS.has(msg.method)) return true;
   if (msg.method === 'tools/call') {
     const name = msg.params && msg.params.name;
-    if (name === 'list_grabbed_conversations' || name === 'search_conversations') return true;
+    if (name === 'list_grabbed_conversations' || name === 'search_conversations' || name === 'list_teams') return true;
     if (name === 'continue_conversation') {
       const a = msg.params && msg.params.arguments;
       const slotStr = String((a && a.slot) || '').trim();
@@ -68,11 +74,12 @@ function isParallelizableMessage(msg) {
   return false;
 }
 
-function sendJsonPayload(req, res, statusCode, headers, payloadObj) {
+async function sendJsonPayload(req, res, statusCode, headers, payloadObj) {
   const jsonStr = JSON.stringify(payloadObj);
   const acceptEnc = String((req && req.headers && req.headers['accept-encoding']) || '');
   if (jsonStr.length >= COMPRESS_MIN_BYTES && acceptEnc.includes('gzip')) {
-    const compressed = zlib.gzipSync(Buffer.from(jsonStr, 'utf8'), { level: 6 });
+    const compressed = await gzipAsync(Buffer.from(jsonStr, 'utf8'), { level: 6 });
+    if (res.headersSent || res.writableEnded) return;
     res.writeHead(statusCode, {
       ...headers,
       'Content-Encoding': 'gzip',
@@ -83,11 +90,31 @@ function sendJsonPayload(req, res, statusCode, headers, payloadObj) {
     return;
   }
   const buf = Buffer.from(jsonStr, 'utf8');
+  if (res.headersSent || res.writableEnded) return;
   res.writeHead(statusCode, {
     ...headers,
     'Content-Length': buf.length
   });
   res.end(buf);
+}
+
+function requiredScopeForMethod(method) {
+  if (typeof method !== 'string') return null;
+  if (method.startsWith('tools/')) return 'mcp:tools';
+  if (method.startsWith('prompts/')) return 'mcp:prompts';
+  if (method.startsWith('resources/')) return 'mcp:resources';
+  return null;
+}
+
+function hasRequiredScope(authInfo, neededScope) {
+  if (!neededScope) return true;
+  if (!authInfo || !authInfo.scope) return true; // Backward compatible when token carries no explicit scope
+  const scopes = String(authInfo.scope)
+    .split(/\s+/)
+    .map((s) => s.trim())
+    .filter(Boolean);
+  if (scopes.length === 0 || scopes.includes('*') || scopes.includes('mcp:*')) return true;
+  return scopes.includes(neededScope);
 }
 
 function jsonRpcResult(id, result) {
@@ -101,8 +128,13 @@ function jsonRpcError(id, code, message, data) {
 }
 
 class McpHandler {
-  constructor({ store }) {
+  constructor({ store, metrics = null, logger = null, idempotency = null, toolTimeoutMs = DEFAULT_TOOL_TIMEOUT_MS, maxGrabTokens = 0 } = {}) {
     this.store = store;
+    this.metrics = metrics;
+    this.logger = logger;
+    this.idempotency = idempotency;
+    this.toolTimeoutMs = Number(toolTimeoutMs) > 0 ? Number(toolTimeoutMs) : DEFAULT_TOOL_TIMEOUT_MS;
+    this.maxGrabTokens = Number(maxGrabTokens) > 0 ? Number(maxGrabTokens) : 0;
     this.sessions = new Map(); // sessionId -> { userId, protocolVersion, createdAt, terminated }
   }
 
@@ -149,6 +181,14 @@ class McpHandler {
     }
 
     const params = msg.params || {};
+
+    const neededScope = requiredScopeForMethod(msg.method);
+    if (!hasRequiredScope(sessionCtx.authInfo, neededScope)) {
+      return {
+        isNotification,
+        response: jsonRpcError(msg.id, -32003, `Insufficient scope: requires "${neededScope}"`)
+      };
+    }
 
     switch (msg.method) {
       case 'initialize': {
@@ -201,11 +241,37 @@ class McpHandler {
           };
         }
         const toolArgs = params.arguments || {};
-        const result = await executeTool(this.store, userId, toolName, toolArgs, {
-          baseUrl: sessionCtx.baseUrl || ''
-        });
+        const startMs = Date.now();
+        let result;
+        try {
+          result = await withTimeout(
+            executeTool(this.store, userId, toolName, toolArgs, {
+              baseUrl: sessionCtx.baseUrl || '',
+              metrics: this.metrics,
+              logger: this.logger,
+              idempotency: this.idempotency,
+              requestId: sessionCtx.requestId || '',
+              maxGrabTokens: this.maxGrabTokens
+            }),
+            this.toolTimeoutMs,
+            `Tool "${toolName}" timed out after ${this.toolTimeoutMs}ms`
+          );
+        } catch (err) {
+          if (this.metrics) this.metrics.recordToolCall(String(toolName || 'unknown'), true, Date.now() - startMs);
+          if (err && err.code === 'OPERATION_TIMEOUT') {
+            return { isNotification, response: jsonRpcError(msg.id, -32004, err.message) };
+          }
+          throw err;
+        }
         if (!result) {
+          if (this.metrics) this.metrics.recordToolCall(String(toolName || 'unknown'), true, Date.now() - startMs);
           return { isNotification, response: jsonRpcError(msg.id, -32601, `Unknown tool: ${toolName}`) };
+        }
+        if (this.metrics) {
+          this.metrics.recordToolCall(String(toolName), Boolean(result.isError), Date.now() - startMs);
+        }
+        if (result.structuredContent && Number.isFinite(result.structuredContent.estimatedTokens)) {
+          sessionCtx.totalTokens = (sessionCtx.totalTokens || 0) + result.structuredContent.estimatedTokens;
         }
         return { isNotification, response: jsonRpcResult(msg.id, result) };
       }
@@ -305,16 +371,37 @@ class McpHandler {
     }
   }
 
-  async handlePost(req, res, body, authInfo, baseUrl = '') {
+  async handlePost(req, res, body, authInfo, baseUrl = '', extraContext = {}) {
     const incomingSessionId = req.headers['mcp-session-id'];
     let activeProtocolVersion = req.headers['mcp-protocol-version'] || null;
+
+    if (incomingSessionId) {
+      let terminatedRemotely = false;
+      if (this.store && typeof this.store.isSessionTerminated === 'function') {
+        try {
+          terminatedRemotely = await this.store.isSessionTerminated(incomingSessionId);
+        } catch (_err) {
+          terminatedRemotely = false;
+        }
+      }
+      if (terminatedRemotely) {
+        res.writeHead(404, {
+          'Content-Type': 'application/json; charset=utf-8',
+          'X-Content-Type-Options': 'nosniff',
+          ...(extraContext.extraHeaders || {})
+        });
+        res.end(JSON.stringify(jsonRpcError(null, -32001, 'Session terminated')));
+        return;
+      }
+    }
 
     if (incomingSessionId && this.sessions.has(incomingSessionId)) {
       const sess = this.sessions.get(incomingSessionId);
       if (sess.terminated || (sess.userId && authInfo.userId && sess.userId !== authInfo.userId)) {
         res.writeHead(404, {
           'Content-Type': 'application/json; charset=utf-8',
-          'X-Content-Type-Options': 'nosniff'
+          'X-Content-Type-Options': 'nosniff',
+          ...(extraContext.extraHeaders || {})
         });
         res.end(JSON.stringify(jsonRpcError(null, -32001, 'Session terminated')));
         return;
@@ -323,14 +410,22 @@ class McpHandler {
       activeProtocolVersion = sess.protocolVersion;
     }
 
-    const sessionCtx = { assignedSessionId: null, protocolVersion: activeProtocolVersion, baseUrl };
+    const sessionCtx = {
+      assignedSessionId: null,
+      protocolVersion: activeProtocolVersion,
+      baseUrl,
+      authInfo,
+      requestId: extraContext.requestId || '',
+      totalTokens: 0
+    };
     const isBatch = Array.isArray(body);
     const messages = isBatch ? body : [body];
 
     if (messages.length === 0) {
       res.writeHead(400, {
         'Content-Type': 'application/json; charset=utf-8',
-        'X-Content-Type-Options': 'nosniff'
+        'X-Content-Type-Options': 'nosniff',
+        ...(extraContext.extraHeaders || {})
       });
       res.end(JSON.stringify(jsonRpcError(null, -32600, 'Empty batch')));
       return;
@@ -339,7 +434,8 @@ class McpHandler {
     if (isBatch && messages.length > MAX_BATCH_SIZE) {
       res.writeHead(400, {
         'Content-Type': 'application/json; charset=utf-8',
-        'X-Content-Type-Options': 'nosniff'
+        'X-Content-Type-Options': 'nosniff',
+        ...(extraContext.extraHeaders || {})
       });
       res.end(JSON.stringify(jsonRpcError(null, -32600, `Batch size exceeds maximum limit of ${MAX_BATCH_SIZE}`)));
       return;
@@ -347,8 +443,10 @@ class McpHandler {
 
     const responses = [];
     if (isBatch && messages.length > 1 && messages.every(isParallelizableMessage)) {
-      const results = await Promise.all(
-        messages.map((msg) => this._safeHandleBatchMessage(msg, sessionCtx, authInfo.userId))
+      const results = await runWithConcurrency(
+        messages,
+        MAX_PARALLEL_BATCH_CONCURRENCY,
+        (msg) => this._safeHandleBatchMessage(msg, sessionCtx, authInfo.userId)
       );
       for (const { response, isNotification } of results) {
         if (!isNotification && response) responses.push(response);
@@ -370,8 +468,9 @@ class McpHandler {
     const headers = {
       'Content-Type': 'application/json; charset=utf-8',
       'Access-Control-Allow-Origin': '*',
-      'Access-Control-Expose-Headers': 'Mcp-Session-Id, Mcp-Protocol-Version',
-      'X-Content-Type-Options': 'nosniff'
+      'Access-Control-Expose-Headers': 'Mcp-Session-Id, Mcp-Protocol-Version, X-Request-Id, X-RateLimit-Limit, X-RateLimit-Remaining, X-RateLimit-Reset, X-SwitchConvo-Tokens, X-Idempotency-Replayed, Server-Timing',
+      'X-Content-Type-Options': 'nosniff',
+      ...(extraContext.extraHeaders || {})
     };
     if (sessionCtx.assignedSessionId) {
       headers['Mcp-Session-Id'] = sessionCtx.assignedSessionId;
@@ -381,6 +480,9 @@ class McpHandler {
     if (sessionCtx.protocolVersion) {
       headers['Mcp-Protocol-Version'] = sessionCtx.protocolVersion;
     }
+    if (sessionCtx.totalTokens > 0) {
+      headers['X-SwitchConvo-Tokens'] = String(sessionCtx.totalTokens);
+    }
 
     if (responses.length === 0) {
       res.writeHead(202, headers);
@@ -388,7 +490,7 @@ class McpHandler {
       return;
     }
 
-    sendJsonPayload(req, res, 200, headers, isBatch ? responses : responses[0]);
+    await sendJsonPayload(req, res, 200, headers, isBatch ? responses : responses[0]);
   }
 
   handleGet(req, res, authInfo = null) {
@@ -417,7 +519,7 @@ class McpHandler {
     res.end(JSON.stringify({ error: 'Method Not Allowed. This server uses stateless POST for MCP JSON-RPC.' }));
   }
 
-  handleDelete(req, res, authInfo = null) {
+  async handleDelete(req, res, authInfo = null) {
     const sessionId = req.headers['mcp-session-id'];
     if (!sessionId) {
       res.writeHead(400, {
@@ -437,6 +539,13 @@ class McpHandler {
       return;
     }
     sess.terminated = true;
+    if (this.store && typeof this.store.markSessionTerminated === 'function') {
+      try {
+        await this.store.markSessionTerminated(sessionId, Math.ceil(SESSION_TTL_MS / 1000));
+      } catch (_err) {
+        // Non-fatal
+      }
+    }
     res.writeHead(200, {
       'Content-Type': 'application/json; charset=utf-8',
       'X-Content-Type-Options': 'nosniff'

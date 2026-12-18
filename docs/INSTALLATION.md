@@ -154,13 +154,25 @@ Invoke-RestMethod -Method Post -Uri "https://switchconvo.cloud.run/oauth/persona
 2. Teammate resumes on their own account: **`"switchconvo continue share:sc_..."`** (and optionally downloads the bundled patch via `GET /api/shares/<code>/patch?format=raw`).
 3. Cancel anytime (owner-only): **`"switchconvo revoke sc_..."`**.
 
+### Team Vault + File-Save Auto-Sync (Zero Manual `grab` / `share`)
+1. Create a shared team vault in any AI/IDE (`create_team`, e.g. slug `backend`) → share the returned `sct_...` invite code with teammates (`join_team`).
+2. Start the zero-dependency file-save watcher in your project folder:
+   ```bash
+   npm run sync -- --url https://switchconvo.cloud.run --token YOUR_TOKEN --team backend
+   ```
+   *(Use `--once` for one-shot sync in IDE "Run on Save" or Git hooks.)*
+3. Every file save automatically debounces, redacts secrets, strips `.env`/keys, and syncs your git branch + diff to the encrypted team vault.
+4. Any teammate can continue immediately without you running `grab` or `share`:
+   * **`"switchconvo list team:backend"`**
+   * **`"switchconvo continue team:backend"`** (or **`"switchconvo continue team:backend/<slot>"`**)
+
 ---
 
 ## 6. Local Development & Full Verification
 
 ```powershell
 npm install
-npm test         # Runs all 39 automated MCP, OAuth, patch, share & firewall tests
+npm test         # Runs all 50 automated MCP, OAuth, team auto-sync, patch, share & firewall tests
 npm run build    # Builds landing (/), Why SwitchConvo (/problems), and Docs (/docs)
 npm start        # Serves MCP + built site on http://localhost:3847
 ```

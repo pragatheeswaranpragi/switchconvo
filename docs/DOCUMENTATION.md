@@ -114,14 +114,17 @@ flowchart LR
 * Automatically scrubs detected secrets (Anthropic `sk-ant-...`, OpenAI `sk-proj-...`/`sk-...`, GitHub `ghp_...`/`github_pat_...`, AWS keys, JWTs, Bearer tokens, PEM private keys) into `<REDACTED_...>` placeholders across messages, artifacts, and workspace patches (`redact_secrets: true` by default).
 * Automatically strips sensitive file paths and diff hunks (`.env`, `.env.production`, `*.pem`, `*.key`, `node_modules/...`) while preserving safe templates like `.env.example`.
 
-### 7 MCP Tools
-1. **`grab_conversation`** — Saves `messages`, verbatim `artifacts`, `decisions`, `tags`, `current_state`, `open_question`, `ttl_hours`, `mode` (`overwrite` | `append`), `redact_secrets`, and optional `workspace` (`repo`, `touched_files`, `task_plan`, `diagnostics`, `patch`).
-2. **`continue_conversation`** — Loads a slot or teammate share (`share_code` / `slot: "share:<code>"` / bare `sc_...`) and renders a strictly isolated continuation prompt with optional `max_turns`, `max_tokens`, `include_artifacts`, `include_patch`, `consume`, and the **Safe Resume Protocol** for workspace handoffs.
+### 10 MCP Tools
+1. **`grab_conversation`** — Saves `messages`, verbatim `artifacts`, `decisions`, `tags`, `current_state`, `open_question`, `ttl_hours`, `mode` (`overwrite` | `append`), `redact_secrets`, optional `team`, and optional `workspace` (`repo`, `touched_files`, `task_plan`, `diagnostics`, `patch`).
+2. **`continue_conversation`** — Loads a personal slot, shared team slot (`team` / `slot: "team:<slug>/<slot>"`), or teammate share (`share_code` / `slot: "share:<code>"` / bare `sc_...`) and renders a strictly isolated continuation prompt with optional `max_turns`, `max_tokens`, `include_artifacts`, `include_patch`, `consume`, and the **Safe Resume Protocol** for workspace handoffs.
 3. **`share_conversation`** — Creates an encrypted, expiring share code (`sc_...`) bundling a slot + optional Mode B patch (`burn_after_read: true` by default for 1 context read + 1 patch read, or `max_reads` up to 50, `ttl_minutes` up to 1440).
 4. **`revoke_share`** — Immediately and permanently invalidates an active share code (enforces owner-only authorization).
-5. **`search_conversations`** — Fast metadata-first keyword and `#tag` search without loading full transcripts.
-6. **`list_grabbed_conversations`** — Lists active slots with revision, source platform, message/artifact counts, and tags.
-7. **`drop_conversation`** — Deletes a named slot or `"all"`.
+5. **`search_conversations`** — Fast metadata-first keyword and `#tag` search (personal or `team` vault) without loading full transcripts.
+6. **`list_grabbed_conversations`** — Lists active or auto-synced slots (personal or `team` vault) with revision, source platform, `lastSyncedBy`, message/artifact counts, and tags.
+7. **`drop_conversation`** — Deletes a named slot or `"all"` (personal or `team` vault).
+8. **`create_team`** — Creates an encrypted shared team vault (`team:<teamId>`) and returns a shareable invite code (`sct_...`).
+9. **`join_team`** — Joins a shared team vault with an invite code so teammates can auto-sync and continue each other's work directly.
+10. **`list_teams`** — Lists all shared team vaults the authenticated user belongs to.
 
 ### 6 MCP Prompts
 * `/grab`, `/continue`, `/search`, `/grab-project`, `/continue-project`, `/share`
@@ -131,19 +134,23 @@ flowchart LR
 
 ---
 
-## 6. Direct Encrypted Patch & Share REST APIs (Mode B)
+## 6. Direct Encrypted Patch, Team Vault & File-Save Auto-Sync APIs
 
 * **`POST /api/patches`** — Accepts raw `text/x-diff` (e.g. piped from `git diff`) or JSON (`diff`, `untracked_files`, `branch`, `base_commit`, `workspace_name`). Strips sensitive files, redacts secrets, encrypts with AES-256-GCM, and returns `{ patch_id, sha256, byte_size, file_count, skipped_sensitive_files, redacted_count, expires_at }`.
 * **`GET /api/patches/:patchId`** — Downloads owner's patch as JSON or raw diff (`?format=raw` / `Accept: text/x-diff`) with `X-Patch-SHA256`.
 * **`DELETE /api/patches/:patchId`** — Permanently deletes owner's patch.
 * **`GET /api/shares/:code/patch`** — Authenticated teammate endpoint to download a bundled shared patch (`?format=raw` or JSON) with atomic burn-after-read enforcement.
+* **`POST /api/sync`** — File-save auto-sync checkpoint endpoint (used by `scripts/switchconvo-sync.js` / `npm run sync`). Deduplicates unchanged saves via SHA-256 `content_hash`, runs the Secret Redaction Firewall, auto-offloads diffs >32 KB to encrypted Mode B patches, and merges into a personal or shared team slot while preserving existing chat turns.
+* **`POST /api/teams` & `GET /api/teams`** — Create a shared team vault or list teams the user belongs to.
+* **`POST /api/teams/join`** — Join a team via `invite_code` (`sct_...`).
+* **`GET /api/teams/:team/slots` & `GET /api/teams/:team/patches/:patchId`** — Membership-verified (`403` for non-members) endpoints to list team slots and download team Mode B patches.
 
 ---
 
 ## 7. Web Interface & Automated Testing
 
 * **Frontend Routes (`src/`)**:
-  * `/` — Landing overview (Hero Simulator, 3-Workflow How It Works, Universal Commands Explorer, Project Grab Showcase, Team Share Showcase, Context Efficiency, Architecture).
+  * `/` — Landing overview (Hero Simulator, 3-Workflow How It Works, Universal Commands Explorer, Project Grab Showcase, Team Share & Auto-Sync Showcase, Context Efficiency, Architecture).
   * `/problems` — Dedicated animated **With vs Without SwitchConvo** showcase with interactive Secret Firewall, Safe Resume Protocol, and Burn-After-Read simulators.
   * `/docs` — Interactive Installation, Auth Flow, Project Handoff, Command Manual, and Reference Hub.
-* **Automated Test Suite (`npm test`)**: **39 tests** across 9 files (`auth.test.js`, `handoff-core.test.js`, `mcp-protocol.test.js`, `mcp-full-e2e.test.js`, `project-handoff.test.js`, and `priority1`–`priority4-errors.test.js`).
+* **Automated Test Suite (`npm test`)**: **50 tests** across 10 files (`auth.test.js`, `handoff-core.test.js`, `mcp-protocol.test.js`, `mcp-full-e2e.test.js`, `project-handoff.test.js`, `team-autosync.test.js`, `system-design.test.js`, and `priority1`–`priority4-errors.test.js`).

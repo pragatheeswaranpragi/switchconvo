@@ -26,11 +26,13 @@ A **production-grade Remote Streamable HTTP MCP server** (`v2.1.0`, zero externa
 * **Web Showcase & Interactive Guides**:
   * Landing overview (`/`), dedicated **With vs Without SwitchConvo** interactive comparison page (`/problems`), and full Docs Hub (`/docs`)
 * **MCP Tools, Prompts & Resources**:
-  * `grab_conversation` — captures messages, verbatim `artifacts`, `decisions`, `tags`, optional `workspace` context (git repo, touched files, task plan, diagnostics, Mode B patch), automatic secret redaction, and `mode: "append"` for multi-hop (`Claude → Gemini → Claude`) revision lineage
-  * `continue_conversation` — retrieves a slot or `share:<code>` and builds a strictly isolated continuation prompt + Safe Resume Protocol for IDEs/CLIs
+  * `grab_conversation` — captures messages, verbatim `artifacts`, `decisions`, `tags`, optional `workspace` context (git repo, touched files, task plan, diagnostics, Mode B patch), optional `team`, automatic secret redaction, and `mode: "append"` for multi-hop (`Claude → Gemini → Claude`) revision lineage
+  * `continue_conversation` — retrieves a slot, shared team slot (`team:<slug>/<slot>`), or `share:<code>` and builds a strictly isolated continuation prompt + Safe Resume Protocol for IDEs/CLIs
   * `share_conversation` & `revoke_share` — creates/revokes encrypted, expiring, burn-after-read share codes (`sc_...`) bundling conversation + optional Mode B workspace patch for teammates
-  * `search_conversations`, `list_grabbed_conversations`, & `drop_conversation`
-  * **Direct Encrypted Patch API (Mode B)**: `POST /api/patches`, `GET/DELETE /api/patches/:patchId` (`?format=raw` for `git apply` piping), and `GET /api/shares/:code/patch` — bypasses LLM token limits for byte-accurate diffs while stripping `.env*`/`*.pem`/`*.key` and redacting secrets
+  * `create_team`, `join_team`, & `list_teams` — encrypted **Shared Team Vaults** (`team:<teamId>`) with strict membership isolation so teammates can list and continue each other's work directly without share codes
+  * `search_conversations`, `list_grabbed_conversations`, & `drop_conversation` (all support optional `team`)
+  * **File-Save Auto-Sync (`POST /api/sync` + `npm run sync`)**: Zero-dependency watcher (`scripts/switchconvo-sync.js`) automatically debounces and syncs git branch, touched files, and diffs to a shared team vault whenever a user saves a file—so teammates can run `"switchconvo continue team:<slug>"` without manual `grab` or `share`
+  * **Direct Encrypted Patch & Team APIs (Mode B)**: `POST /api/patches`, `GET/DELETE /api/patches/:patchId` (`?format=raw` for `git apply` piping), `GET /api/shares/:code/patch`, `POST /api/sync`, `POST/GET /api/teams`, `POST /api/teams/join`, `GET /api/teams/:team/slots`, and `GET /api/teams/:team/patches/:patchId`
   * **MCP Prompts**: `/grab`, `/continue`, `/search`, `/grab-project`, `/continue-project`, `/share`
   * **MCP Resources**: `switchconvo://slots/{slot}` (`resources/list`, `resources/templates/list`, `resources/read`)
 
@@ -77,6 +79,8 @@ For complete architecture and deployment details:
 * [Full Engineering Documentation](docs/DOCUMENTATION.md)
 * [Cloud Run & OAuth Setup Guide](docs/INSTALLATION.md)
 * [Tanglish Architecture Walkthrough](docs/HOW_IT_WORKS_TANGLISH.md)
+* [Team Vault & File-Save Auto-Sync (Tanglish Guide)](docs/TEAM_AUTOSYNC_TANGLISH.md)
+* [Client Q&A Playbook (Tanglish)](docs/CLIENT_QA_TANGLISH.md)
 
 ---
 
@@ -84,8 +88,9 @@ For complete architecture and deployment details:
 
 ```powershell
 npm install
-npm test         # Runs all 39 automated MCP, OAuth, patch, share & firewall tests
+npm test         # Runs all 50 automated MCP, OAuth, team auto-sync, patch, share & firewall tests
 npm run build    # Builds Landing (/), Why SwitchConvo (/problems), and Docs (/docs)
 npm start        # Serves MCP server + built web app on http://localhost:3847
+npm run sync     # Starts file-save auto-sync watcher (pass --url, --token, --team)
 npm run dev      # Vite HMR frontend dev server on http://localhost:5173 (proxies /mcp, /oauth, /api)
 ```

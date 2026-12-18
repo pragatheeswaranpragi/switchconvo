@@ -169,6 +169,7 @@ export const MCP_TOOLS = [
       { name: 'artifacts', type: 'Array<{name, language, content}>', required: false, desc: 'Verbatim code files, SQL schemas, or diffs to pin.' },
       { name: 'decisions', type: 'string[]', required: false, desc: 'Concrete engineering or product decisions agreed in this chat.' },
       { name: 'slot', type: 'string', required: false, desc: 'Named slot (defaults to "latest", e.g. "auth-flow").' },
+      { name: 'team', type: 'string', required: false, desc: 'Optional shared team slug or ID to save directly into a team vault.' },
       { name: 'mode', type: '"overwrite" | "append"', required: false, desc: 'Use "append" for multi-hop Claude → Gemini → Claude lineage.' },
       { name: 'ttl_hours', type: 'number', required: false, desc: 'Auto-expiration TTL from 0.08h (5 min) up to 168h (7 days). Default 24h.' },
       { name: 'redact_secrets', type: 'boolean', required: false, desc: 'Auto-redact API keys, JWTs, Bearer tokens, and private keys before storage (default true).' },
@@ -204,7 +205,8 @@ export const MCP_TOOLS = [
       'Retrieves a grabbed conversation slot and constructs a strictly isolated continuation prompt with pinned artifacts, decisions, and lineage metadata.',
     params: [
       { name: 'target_ai', type: 'string', required: true, desc: 'Destination AI platform continuing the conversation.' },
-      { name: 'slot', type: 'string', required: false, desc: 'Slot name to resume (defaults to "latest"), or "share:<code>" for a teammate share.' },
+      { name: 'slot', type: 'string', required: false, desc: 'Slot name to resume (defaults to "latest"), "team:<slug>/<slot>" for a team vault, or "share:<code>" for a teammate share.' },
+      { name: 'team', type: 'string', required: false, desc: 'Optional shared team slug or ID to resume a teammate’s auto-synced or grabbed slot without a share code.' },
       { name: 'share_code', type: 'string', required: false, desc: 'Encrypted teammate share code (sc_...) to resume a shared chat or project.' },
       { name: 'max_turns', type: 'number', required: false, desc: 'Optional cap on recent messages returned (0 returns all).' },
       { name: 'max_tokens', type: 'number', required: false, desc: 'Optional approximate token budget; trims oldest turns first.' },
@@ -285,6 +287,7 @@ export const MCP_TOOLS = [
     params: [
       { name: 'query', type: 'string', required: false, desc: 'Keyword matched across titles, messages, artifacts, and state.' },
       { name: 'tag', type: 'string', required: false, desc: 'Filter slots by exact tag (e.g. "security").' },
+      { name: 'team', type: 'string', required: false, desc: 'Optional shared team slug or ID to search inside a team vault.' },
       { name: 'limit', type: 'number', required: false, desc: 'Max slots returned (default 10, max 50).' }
     ],
     example: `{
@@ -303,15 +306,17 @@ export const MCP_TOOLS = [
     badge: 'Read-Only',
     color: 'green',
     description:
-      'Lists all active conversation slots in your vault with revision counters, source platform lineage, artifact counts, and timestamps.',
-    params: [],
+      'Lists all active or auto-synced conversation slots in your personal vault or a shared team vault, including revision counters, lastSyncedBy, and source lineage.',
+    params: [
+      { name: 'team', type: 'string', required: false, desc: 'Optional shared team slug or ID (e.g. "backend") to list teammates’ synced slots.' }
+    ],
     example: `{
   "jsonrpc": "2.0",
   "id": 6,
   "method": "tools/call",
   "params": {
     "name": "list_grabbed_conversations",
-    "arguments": {}
+    "arguments": { "team": "backend" }
   }
 }`
   },
@@ -323,7 +328,8 @@ export const MCP_TOOLS = [
     description:
       'Permanently deletes a specific grabbed conversation slot or wipes every active slot in your vault by passing "all".',
     params: [
-      { name: 'slot', type: 'string', required: false, desc: 'Slot name to delete, or "all" to purge all slots. Defaults to "latest".' }
+      { name: 'slot', type: 'string', required: false, desc: 'Slot name to delete, or "all" to purge all slots. Defaults to "latest".' },
+      { name: 'team', type: 'string', required: false, desc: 'Optional shared team slug or ID.' }
     ],
     example: `{
   "jsonrpc": "2.0",
@@ -332,6 +338,65 @@ export const MCP_TOOLS = [
   "params": {
     "name": "drop_conversation",
     "arguments": { "slot": "auth-flow" }
+  }
+}`
+  },
+  {
+    name: 'create_team',
+    command: 'create_team',
+    badge: 'Team Vault',
+    color: 'blue',
+    description:
+      'Creates an encrypted Shared Team Vault (team:<teamId>) and returns an invite code (sct_...) so teammates can auto-sync on file save and continue each other’s work without manual grab or share.',
+    params: [
+      { name: 'name', type: 'string', required: false, desc: 'Human-readable team name (e.g. "Backend Team").' },
+      { name: 'slug', type: 'string', required: false, desc: 'Short URL-safe team slug (e.g. "backend").' }
+    ],
+    example: `{
+  "jsonrpc": "2.0",
+  "id": 8,
+  "method": "tools/call",
+  "params": {
+    "name": "create_team",
+    "arguments": { "name": "Backend Team", "slug": "backend" }
+  }
+}`
+  },
+  {
+    name: 'join_team',
+    command: 'join_team',
+    badge: 'Team Vault',
+    color: 'teal',
+    description:
+      'Joins a Shared Team Vault using an invite code (sct_...) so you can list and continue teammates’ auto-synced work directly.',
+    params: [
+      { name: 'invite_code', type: 'string', required: true, desc: 'Team invite code returned by create_team (sct_...).' }
+    ],
+    example: `{
+  "jsonrpc": "2.0",
+  "id": 9,
+  "method": "tools/call",
+  "params": {
+    "name": "join_team",
+    "arguments": { "invite_code": "sct_a1b2c3d4e5f6..." }
+  }
+}`
+  },
+  {
+    name: 'list_teams',
+    command: 'list_teams',
+    badge: 'Read-Only',
+    color: 'green',
+    description:
+      'Lists all Shared Team Vaults you belong to along with member counts, roles, and (for owners) invite codes.',
+    params: [],
+    example: `{
+  "jsonrpc": "2.0",
+  "id": 10,
+  "method": "tools/call",
+  "params": {
+    "name": "list_teams",
+    "arguments": {}
   }
 }`
   }
@@ -350,6 +415,11 @@ export const OAUTH_ENDPOINTS = [
   { method: 'POST', path: '/api/patches', spec: 'Mode B Patch', desc: 'Direct encrypted git diff upload (raw text/x-diff or JSON) bypassing LLM context limits.' },
   { method: 'GET/DEL', path: '/api/patches/{patchId}', spec: 'Mode B Patch', desc: 'Per-user isolated patch download (?format=raw for git apply piping) or deletion.' },
   { method: 'GET', path: '/api/shares/{code}/patch', spec: 'Team Share', desc: 'Authenticated download of a shared encrypted patch with burn-after-read tracking.' },
+  { method: 'POST', path: '/api/sync', spec: 'File-Save Sync', desc: 'Auto-syncs debounced workspace diffs on file save into a personal or shared team vault with SHA-256 dedupe.' },
+  { method: 'POST/GET', path: '/api/teams', spec: 'Team Vault', desc: 'Create an encrypted Shared Team Vault or list teams you belong to.' },
+  { method: 'POST', path: '/api/teams/join', spec: 'Team Vault', desc: 'Join a Shared Team Vault using an invite_code (sct_...).' },
+  { method: 'GET', path: '/api/teams/{team}/slots', spec: 'Team Vault', desc: 'List active & auto-synced slots in a team vault (member-only 403 guard).' },
+  { method: 'GET', path: '/api/teams/{team}/patches/{patchId}', spec: 'Team Vault', desc: 'Download a Mode B encrypted patch from a team vault (?format=raw supported).' },
   { method: 'GET', path: '/api/health', spec: 'Diagnostics', desc: 'Live JSON health report covering auth mode, storage backend, encryption, and warnings.' }
 ];
 
@@ -378,7 +448,7 @@ export const ARCHITECTURE_LAYERS = [
     specs: [
       { label: 'Transport', value: 'Streamable HTTP (JSON-RPC 2.0)' },
       { label: 'Streaming', value: 'POST · SSE GET · DELETE' },
-      { label: 'Primitives', value: '7 Tools · 6 Prompts · switchconvo:// Resources' }
+      { label: 'Primitives', value: '10 Tools · 6 Prompts · switchconvo:// Resources' }
     ]
   },
   {
@@ -414,12 +484,12 @@ export const ARCHITECTURE_LAYERS = [
   {
     id: 'vault',
     step: '04',
-    title: 'Encrypted Per-User Vault',
+    title: 'Encrypted Per-User & Team Vaults',
     subtitle: 'HKDF-SHA256 · AES-256-GCM · Upstash Redis',
     badge: 'Isolated at Rest',
     accent: '#1E7E34',
     summary:
-      'Every user gets an isolated vault encrypted at rest with a unique HKDF-derived 256-bit key, persisted in Upstash Redis with atomic SET NX EX replay guards.',
+      'Every user and shared team vault is encrypted at rest with a unique HKDF-derived 256-bit key, persisted in Upstash Redis with strict membership enforcement and atomic replay guards.',
     specs: [
       { label: 'Cipher', value: 'AES-256-GCM (96-bit IV + 128-bit Auth Tag)' },
       { label: 'Storage', value: 'Upstash Redis REST (500k cmds/mo free)' },

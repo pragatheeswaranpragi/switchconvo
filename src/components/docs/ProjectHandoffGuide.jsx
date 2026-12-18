@@ -155,6 +155,48 @@ curl -H "Authorization: Bearer $SWITCHCONVO_TOKEN" \\
 # 3. Optional direct patch fetch for Developer B:
 curl -H "Authorization: Bearer $TEAMMATE_TOKEN" \\
   "${BASE_URL}/api/shares/sc_9f3a12bc4d5e_a1b2c3d4e5f6.../patch?format=raw" | git apply --check`
+  },
+  {
+    id: 'team-autosync',
+    label: 'Team Auto-Sync · On Save',
+    badge: 'Zero Manual Grab',
+    icon: Terminal,
+    headline: 'Sync uncommitted changes on every file save so teammates continue without grab or share.',
+    summary:
+      'Create an encrypted Shared Team Vault once, then run the zero-dependency file-save watcher (npm run sync). Every Ctrl+S debounces, redacts secrets/.env, deduplicates via SHA-256, and checkpoints your git diff directly into the team vault—so any teammate can resume immediately.',
+    steps: [
+      {
+        num: '01',
+        title: 'Create & Join a Shared Team Vault (Once)',
+        desc: 'Run create_team (e.g. slug "backend") to get an invite code (sct_...). Teammates run join_team once—strict 403 isolation blocks non-members.'
+      },
+      {
+        num: '02',
+        title: 'Start the File-Save Auto-Sync Watcher',
+        desc: 'Run npm run sync -- --url ... --token ... --team backend in your project folder (or --once for IDE Run-on-Save / Git hooks). Every file save syncs your branch, touched files, and diff automatically.'
+      },
+      {
+        num: '03',
+        title: 'Teammate Continues Anytime (No Grab Needed)',
+        desc: 'Any teammate runs "switchconvo list team:backend" or "switchconvo continue team:backend" in Claude, Gemini, Cursor, or Antigravity to pick up your exact latest saved state.'
+      }
+    ],
+    promptCommand: 'npm run sync -- --team backend --token $SWITCHCONVO_TOKEN',
+    resumeCommand: 'switchconvo continue team:backend',
+    snippetTitle: 'Zero-Grab File-Save Auto-Sync (Watcher + One-Shot Mode)',
+    snippetLang: 'bash',
+    snippet: `# 1. Start background file-save watcher in your git repo (zero npm deps):
+npm run sync -- \\
+  --url ${BASE_URL} \\
+  --token "$SWITCHCONVO_TOKEN" \\
+  --team backend
+
+# 2. Or run one-shot sync from an IDE "Run on Save" hook:
+node scripts/switchconvo-sync.js --once --url ${BASE_URL} --token "$SWITCHCONVO_TOKEN" --team backend
+
+# 3. Teammate resumes directly in any AI / IDE (no manual grab or share code):
+"switchconvo list team:backend"
+"switchconvo continue team:backend"`
   }
 ];
 

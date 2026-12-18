@@ -218,6 +218,15 @@
     return cleaned || DEFAULT_SLOT;
   }
 
+  function sanitizeTeamSlug(rawSlug) {
+    return String(rawSlug || '')
+      .trim()
+      .toLowerCase()
+      .replace(/[^a-z0-9_-]+/g, '-')
+      .replace(/^-+|-+$/g, '')
+      .slice(0, 32);
+  }
+
   function normalizeRole(role) {
     const r = String(role || '').trim().toLowerCase();
     if (r === 'user' || r === 'human' || r === 'you') return 'user';
@@ -575,6 +584,15 @@
       grabbedAt: data.grabbedAt || new Date().toISOString()
     };
     if (workspace) payload.workspace = workspace;
+    if (data.syncMeta && typeof data.syncMeta === 'object' && !Array.isArray(data.syncMeta)) {
+      payload.syncMeta = {
+        mode: cleanText(data.syncMeta.mode || 'file-save', 32),
+        lastSyncedBy: cleanText(data.syncMeta.lastSyncedBy || '', 120),
+        lastSyncedAt: cleanText(data.syncMeta.lastSyncedAt || new Date().toISOString(), 64),
+        changedFile: normalizeRepoPath(data.syncMeta.changedFile || ''),
+        contentHash: cleanText(data.syncMeta.contentHash || '', 64)
+      };
+    }
     if (security.redactedCount > 0 || security.skippedSensitiveFiles.length > 0) {
       payload.security = security;
     }
@@ -691,6 +709,9 @@
       grabbedAt: new Date().toISOString()
     };
     if (mergedWorkspace) merged.workspace = mergedWorkspace;
+    if (next.syncMeta || existing.syncMeta) {
+      merged.syncMeta = next.syncMeta || existing.syncMeta;
+    }
     if (mergedSecurity && (mergedSecurity.redactedCount > 0 || mergedSecurity.skippedSensitiveFiles.length > 0)) {
       merged.security = mergedSecurity;
     }
@@ -698,10 +719,21 @@
   }
 
   /**
-   * Builds a strictly scoped continuation prompt containing ONLY the grabbed
-   * conversation transcript, pinned artifacts, decisions, and active thread state.
+   * Neutralizes spoofed SwitchConvo structural markers inside untrusted content
+   * so malicious conversation text cannot prematurely close isolation boundaries.
    */
-  function buildContinuationPrompt(payload, options) {
+  function escapePromptBoundaries(text) {
+    if (typeof text !== 'string' || !text) return text || '';
+    return text
+      .replace(/---\s*(BEGIN|END)\s+(CONVERSATION TRANSCRIPT|PINNED ARTIFACTS|PROJECT WORKSPACE CONTEXT)\s*---/gi, '[escaped-marker: $1 $2]')
+      .replace(/\[CONVERSATION HANDOFF\s*[—-]\s*CONTINUE THIS CHAT ONLY\]/gi, '[escaped-marker: CONVERSATION HANDOFF]')
+      .replace(/STRICT ISOLATION RULE:/gi, '[escaped-marker: ISOLATION RULE]:');
+  }
+
+  /**
+   * Builds a strictly scoped continuation prompt along with token budget statistics.
+   */
+  function buildContinuationPromptWithStats(payload, options) {
     const opts = options || {};
     const sourceMeta = getPlatformMeta(payload && payload.sourcePlatform);
     const targetMeta = getPlatformMeta(opts.targetPlatform || (payload && payload.targetPlatform));
@@ -709,17 +741,28 @@
     const includePatch = opts.includePatch !== false;
     const baseUrl = String(opts.baseUrl || '').replace(/\/+$/, '');
     const shareCode = String(opts.shareCode || '').trim();
+    const teamSlug = sanitizeTeamSlug(opts.teamSlug || '');
     const maxTokens = Number(opts.maxTokens);
     const hasTokenBudget = Number.isFinite(maxTokens) && maxTokens > 0;
     const messages = sliceConversation(payload && payload.messages, opts.maxTurns);
     const artifacts = includeArtifacts ? normalizeArtifacts(payload && payload.artifacts) : [];
     const decisions = normalizeStringList(payload && payload.decisions, 25, 500);
-    const currentState = cleanText(payload && payload.currentState, 8000);
-    const openQuestion = cleanText(payload && payload.openQuestion, 4000);
+    const currentState = escapePromptBoundaries(cleanText(payload && payload.currentState, 8000));
+    const openQuestion = escapePromptBoundaries(cleanText(payload && payload.openQuestion, 4000));
     const workspace = payload && payload.workspace && typeof payload.workspace === 'object' ? payload.workspace : null;
 
     if (messages.length === 0 && !currentState && artifacts.length === 0 && !workspace) {
-      return '';
+      return {
+        text: '',
+        stats: {
+          totalTurns: 0,
+          includedTurns: 0,
+          trimmedTurns: 0,
+          estimatedTokens: 0,
+          budgetLimit: hasTokenBudget ? maxTokens : null,
+          budgetApplied: false
+        }
+      };
     }
 
     const sourceLabel = sourceMeta.label;
@@ -740,8 +783,12 @@
     const slotName = sanitizeSlotName(payload && payload.slot);
     const headerMeta = [
       `Source: ${sourceLabel} -> Target: ${targetLabel}`,
+      teamSlug ? `Team: "${teamSlug}"` : null,
       `Slot: "${slotName}"`,
-      revision > 1 ? `Revision: v${revision}` : null
+      revision > 1 ? `Revision: v${revision}` : null,
+      payload && payload.syncMeta && payload.syncMeta.lastSyncedBy
+        ? `Last Synced By: ${payload.syncMeta.lastSyncedBy}`
+        : null
     ]
       .filter(Boolean)
       .join(' | ');
@@ -753,7 +800,7 @@
     ];
 
     if (payload && payload.title) {
-      parts.push(`Conversation Title: ${cleanText(payload.title, 200)}`);
+      parts.push(`Conversation Title: ${escapePromptBoundaries(cleanText(payload.title, 200))}`);
     }
     if (Array.isArray(payload && payload.tags) && payload.tags.length > 0) {
       parts.push(`Tags: ${payload.tags.map((t) => `#${t}`).join(' ')}`);
@@ -764,7 +811,7 @@
     if (decisions.length > 0) {
       parts.push(
         `Key Decisions Established in This Chat:\n` +
-          decisions.map((d) => `- ${d}`).join('\n')
+          decisions.map((d) => `- ${escapePromptBoundaries(d)}`).join('\n')
       );
     }
     if (workspace) {
@@ -800,7 +847,7 @@
         const d = workspace.diagnostics;
         const diagLines = [];
         if (d.lastCommand) diagLines.push(`Command: \`${d.lastCommand}\`${d.exitCode !== null && d.exitCode !== undefined ? ` (exit ${d.exitCode})` : ''}`);
-        if (d.errorSummary) diagLines.push(`Output/Error:\n${d.errorSummary}`);
+        if (d.errorSummary) diagLines.push(`Output/Error:\n${escapePromptBoundaries(d.errorSummary)}`);
         if (diagLines.length) wsLines.push(`Last Diagnostics:\n${diagLines.join('\n')}`);
       }
       if (workspace.patch && includePatch) {
@@ -817,7 +864,9 @@
           p.patchId && baseUrl
             ? shareCode
               ? `${baseUrl}/api/shares/${encodeURIComponent(shareCode)}/patch`
-              : `${baseUrl}/api/patches/${encodeURIComponent(p.patchId)}`
+              : teamSlug
+                ? `${baseUrl}/api/teams/${encodeURIComponent(teamSlug)}/patches/${encodeURIComponent(p.patchId)}`
+                : `${baseUrl}/api/patches/${encodeURIComponent(p.patchId)}`
             : '';
         wsLines.push(
           `SAFE RESUME PROTOCOL (IDE / CLI):\n` +
@@ -831,11 +880,11 @@
             `4. DRIFT GUARD: If HEAD differs from ${baseCommitRef} or working tree has unrelated changes, NEVER overwrite — suggest \`git checkout -b switchconvo/${slotName} ${baseCommitRef}\` first.`
         );
         if (p.inlineDiff) {
-          wsLines.push(`### Inline Unified Diff\n\`\`\`diff\n${p.inlineDiff}\n\`\`\``);
+          wsLines.push(`### Inline Unified Diff\n\`\`\`diff\n${escapePromptBoundaries(p.inlineDiff)}\n\`\`\``);
         }
         if (Array.isArray(p.untrackedFiles) && p.untrackedFiles.length > 0) {
           const ufBlock = p.untrackedFiles
-            .map((uf) => `#### Untracked File: ${uf.path}\n\`\`\`\n${uf.content}\n\`\`\``)
+            .map((uf) => `#### Untracked File: ${uf.path}\n\`\`\`\n${escapePromptBoundaries(uf.content)}\n\`\`\``)
             .join('\n\n');
           wsLines.push(`### Untracked Files (${p.untrackedFiles.length})\n${ufBlock}`);
         }
@@ -846,17 +895,18 @@
     if (artifacts.length > 0) {
       const renderedArtifacts = artifacts
         .map((art) => {
-          const desc = art.description ? ` — ${art.description}` : '';
+          const desc = art.description ? ` — ${escapePromptBoundaries(art.description)}` : '';
           const fence = art.language || '';
-          return `### File/Snippet: ${art.name}${desc}\n\`\`\`${fence}\n${art.content}\n\`\`\``;
+          return `### File/Snippet: ${art.name}${desc}\n\`\`\`${fence}\n${escapePromptBoundaries(art.content)}\n\`\`\``;
         })
         .join('\n\n');
       parts.push(`--- BEGIN PINNED ARTIFACTS ---\n${renderedArtifacts}\n--- END PINNED ARTIFACTS ---`);
     }
 
+    let omittedCount = 0;
+    let includedCount = messages.length;
     if (messages.length > 0) {
       let selectedMessages = messages;
-      let omittedCount = 0;
 
       if (hasTokenBudget) {
         const fixedChars =
@@ -869,7 +919,8 @@
         for (let i = messages.length - 1; i >= 0; i--) {
           const msg = messages[i];
           const speaker = msg.role === 'user' ? 'User' : sourceLabel;
-          const entryLen = speaker.length + 2 + msg.content.length + 2;
+          const safeContent = escapePromptBoundaries(msg.content);
+          const entryLen = speaker.length + 2 + safeContent.length + 2;
           if (kept.length > 0 && usedChars + entryLen > remainingChars) {
             break;
           }
@@ -877,22 +928,23 @@
             const avail = Math.max(80, remainingChars - speaker.length - 20);
             kept.push({
               role: msg.role,
-              content: msg.content.slice(0, avail) + '\n...[truncated]'
+              content: safeContent.slice(0, avail) + '\n...[truncated]'
             });
             usedChars += remainingChars;
             break;
           }
-          kept.push(msg);
+          kept.push({ role: msg.role, content: safeContent });
           usedChars += entryLen;
         }
         kept.reverse();
         omittedCount = messages.length - kept.length;
         selectedMessages = kept;
+        includedCount = kept.length;
       }
 
       const transcriptLines = selectedMessages.map((msg) => {
         const speaker = msg.role === 'user' ? 'User' : sourceLabel;
-        return `${speaker}:\n${msg.content}`;
+        return `${speaker}:\n${hasTokenBudget ? msg.content : escapePromptBoundaries(msg.content)}`;
       });
       if (omittedCount > 0) {
         transcriptLines.unshift(`[${omittedCount} earlier turn(s) omitted to fit token budget]`);
@@ -904,7 +956,26 @@
     }
     parts.push(tailInstruction);
 
-    return parts.join('\n\n');
+    const text = parts.join('\n\n');
+    return {
+      text,
+      stats: {
+        totalTurns: messages.length,
+        includedTurns: includedCount,
+        trimmedTurns: omittedCount,
+        estimatedTokens: estimateTokens(text),
+        budgetLimit: hasTokenBudget ? maxTokens : null,
+        budgetApplied: hasTokenBudget && omittedCount > 0
+      }
+    };
+  }
+
+  /**
+   * Builds a strictly scoped continuation prompt containing ONLY the grabbed
+   * conversation transcript, pinned artifacts, decisions, and active thread state.
+   */
+  function buildContinuationPrompt(payload, options) {
+    return buildContinuationPromptWithStats(payload, options).text;
   }
 
   function matchesSearchQuery(record, query, tagFilter) {
@@ -1017,8 +1088,11 @@
         const ws = s.workspace
           ? ` | project${s.workspace.repo && s.workspace.repo.branch ? `:${s.workspace.repo.branch}` : ''}${s.workspace.patch ? '+patch' : ''}`
           : '';
+        const syncTag = s.syncMeta && s.syncMeta.lastSyncedBy
+          ? ` | auto-sync by ${s.syncMeta.lastSyncedBy}${s.syncMeta.changedFile ? ` (${s.syncMeta.changedFile})` : ''}`
+          : '';
         const tags = Array.isArray(s.tags) && s.tags.length > 0 ? ` [${s.tags.map((t) => `#${t}`).join(' ')}]` : '';
-        return `• slot "${s.slot}"${rev} | ${label} | ${s.messageCount} msgs${artifacts}${ws}${title}${tags} | grabbed ${s.grabbedAt}`;
+        return `• slot "${s.slot}"${rev} | ${label} | ${s.messageCount} msgs${artifacts}${ws}${syncTag}${title}${tags} | grabbed ${s.grabbedAt}`;
       })
       .join('\n');
   }
@@ -1039,6 +1113,7 @@
     MAX_ARTIFACTS_PER_SLOT,
     getPlatformMeta,
     sanitizeSlotName,
+    sanitizeTeamSlug,
     normalizeRole,
     cleanText,
     normalizeMessages,
@@ -1056,6 +1131,8 @@
     createHandoffPayload,
     mergeHandoffPayload,
     buildContinuationPrompt,
+    buildContinuationPromptWithStats,
+    escapePromptBoundaries,
     matchesSearchQuery,
     formatGrabConfirmation,
     formatSlotList,

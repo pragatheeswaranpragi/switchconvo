@@ -70,6 +70,10 @@ const TOOLS = [
           type: 'string',
           description: 'Slot name (default "latest").'
         },
+        team: {
+          type: 'string',
+          description: 'Optional shared team slug or ID to save into a shared team vault instead of your personal vault.'
+        },
         mode: {
           type: 'string',
           enum: ['overwrite', 'append'],
@@ -82,6 +86,14 @@ const TOOLS = [
         redact_secrets: {
           type: 'boolean',
           description: 'Automatically redact detected API keys, JWTs, Bearer tokens, and private keys (default true).'
+        },
+        expected_revision: {
+          type: 'number',
+          description: 'Optional optimistic concurrency guard: fail if the target slot current revision does not match this number (use 0 to require a brand-new slot).'
+        },
+        idempotency_key: {
+          type: 'string',
+          description: 'Optional client-generated idempotency key so retries of the same grab do not duplicate revisions.'
         },
         workspace: {
           type: 'object',
@@ -158,7 +170,7 @@ const TOOLS = [
     name: 'continue_conversation',
     title: 'SwitchConvo Continue',
     description:
-      'Command: "switchconvo continue" (or "switchconvo continue <slot>", "switchconvo continue share:<code>", alias "convo continue"). Loads a grabbed chat or shared project handoff to resume ONLY that thread here without external memory. Do not trigger on plain "continue".',
+      'Command: "switchconvo continue" (or "switchconvo continue <slot>", "switchconvo continue team:<slug>/<slot>", "switchconvo continue share:<code>", alias "convo continue"). Loads a grabbed chat, auto-synced team workspace, or shared handoff to resume ONLY that thread here without external memory. Do not trigger on plain "continue".',
     annotations: {
       readOnlyHint: true,
       destructiveHint: false,
@@ -173,7 +185,11 @@ const TOOLS = [
         },
         slot: {
           type: 'string',
-          description: 'Slot name to resume (default "latest"), or "share:<code>" for a teammate share.'
+          description: 'Slot name to resume (default "latest"), "team:<slug>/<slot>" for a shared team slot, or "share:<code>" for a teammate share.'
+        },
+        team: {
+          type: 'string',
+          description: 'Optional shared team slug or ID to resume a teammate slot from (without needing a share code).'
         },
         share_code: {
           type: 'string',
@@ -235,6 +251,10 @@ const TOOLS = [
         include_patch: {
           type: 'boolean',
           description: 'Bundle any attached encrypted workspace patch into the share (default true).'
+        },
+        idempotency_key: {
+          type: 'string',
+          description: 'Optional client-generated idempotency key so retries return the same share code instead of creating duplicates.'
         }
       }
     }
@@ -279,6 +299,10 @@ const TOOLS = [
           type: 'string',
           description: 'Optional tag filter.'
         },
+        team: {
+          type: 'string',
+          description: 'Optional shared team slug or ID to search inside a team vault.'
+        },
         limit: {
           type: 'number',
           description: 'Max results (default 10, max 50).'
@@ -289,7 +313,7 @@ const TOOLS = [
   {
     name: 'list_grabbed_conversations',
     title: 'SwitchConvo List',
-    description: 'Command: "switchconvo list". List all saved handoff slots ready to continue.',
+    description: 'Command: "switchconvo list" (or "switchconvo list team:<slug>"). List all saved or auto-synced handoff slots ready to continue.',
     annotations: {
       readOnlyHint: true,
       destructiveHint: false,
@@ -297,7 +321,12 @@ const TOOLS = [
     },
     inputSchema: {
       type: 'object',
-      properties: {}
+      properties: {
+        team: {
+          type: 'string',
+          description: 'Optional shared team slug or ID to list slots from a shared team vault.'
+        }
+      }
     }
   },
   {
@@ -315,8 +344,69 @@ const TOOLS = [
         slot: {
           type: 'string',
           description: 'Slot name or "all" (default "latest").'
+        },
+        team: {
+          type: 'string',
+          description: 'Optional shared team slug or ID.'
         }
       }
+    }
+  },
+  {
+    name: 'create_team',
+    title: 'SwitchConvo Create Team',
+    description: 'Create a shared team vault so teammates can auto-sync on file save and continue each other\'s work without manual grab/share.',
+    annotations: {
+      readOnlyHint: false,
+      destructiveHint: false,
+      idempotentHint: false
+    },
+    inputSchema: {
+      type: 'object',
+      properties: {
+        name: {
+          type: 'string',
+          description: 'Human-readable team name (e.g. "Backend Team").'
+        },
+        slug: {
+          type: 'string',
+          description: 'Short URL-safe team slug (e.g. "backend").'
+        }
+      }
+    }
+  },
+  {
+    name: 'join_team',
+    title: 'SwitchConvo Join Team',
+    description: 'Join a shared team vault using an invite code (sct_...) so you can list and continue teammates\' auto-synced work.',
+    annotations: {
+      readOnlyHint: false,
+      destructiveHint: false,
+      idempotentHint: true
+    },
+    inputSchema: {
+      type: 'object',
+      properties: {
+        invite_code: {
+          type: 'string',
+          description: 'Team invite code (e.g. "sct_...").'
+        }
+      },
+      required: ['invite_code']
+    }
+  },
+  {
+    name: 'list_teams',
+    title: 'SwitchConvo List Teams',
+    description: 'List all shared team vaults you belong to.',
+    annotations: {
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true
+    },
+    inputSchema: {
+      type: 'object',
+      properties: {}
     }
   }
 ];
@@ -416,6 +506,54 @@ function hasAnyHandoffContent(input) {
   return false;
 }
 
+function parseTeamSlotRef(rawSlot, rawTeam) {
+  const explicitTeam = String(rawTeam || '').trim();
+  const slotStr = String(rawSlot || '').trim();
+  if (explicitTeam) {
+    return { teamRef: explicitTeam, slot: slotStr || undefined };
+  }
+  const m = slotStr.match(/^team:([^/\s]+)(?:\/(.+))?$/i);
+  if (m) {
+    return { teamRef: m[1], slot: m[2] ? m[2].trim() : undefined };
+  }
+  return { teamRef: '', slot: slotStr || undefined };
+}
+
+async function resolveVaultTarget(store, userId, rawSlot, rawTeam) {
+  const { teamRef, slot } = parseTeamSlotRef(rawSlot, rawTeam);
+  if (!teamRef) {
+    return { ok: true, vaultId: userId, team: null, slot };
+  }
+  if (typeof store.resolveTeamVault !== 'function') {
+    return {
+      ok: false,
+      error: {
+        isError: true,
+        content: [{ type: 'text', text: 'Shared team vaults are not supported by the current storage backend.' }]
+      }
+    };
+  }
+  const resolved = await store.resolveTeamVault(userId, teamRef);
+  if (!resolved.ok) {
+    return {
+      ok: false,
+      error: {
+        isError: true,
+        content: [
+          {
+            type: 'text',
+            text:
+              resolved.reason === 'forbidden'
+                ? `Access denied: you are not a member of team "${teamRef}". Ask a teammate for the invite code and run join_team.`
+                : `Team "${teamRef}" not found.`
+          }
+        ]
+      }
+    };
+  }
+  return { ok: true, vaultId: resolved.vaultId, team: resolved.team, slot };
+}
+
 async function executeTool(store, userId, name, rawArgs = {}, context = {}) {
   const args = rawArgs && typeof rawArgs === 'object' && !Array.isArray(rawArgs) ? rawArgs : {};
   const baseUrl = String((context && context.baseUrl) || '').replace(/\/+$/, '');
@@ -456,11 +594,27 @@ async function executeTool(store, userId, name, rawArgs = {}, context = {}) {
         }
       }
 
+      const rawExpectedRev = args.expected_revision !== undefined ? args.expected_revision : args.expectedRevision;
+      let expectedRevision;
+      if (rawExpectedRev !== undefined && rawExpectedRev !== null && rawExpectedRev !== '') {
+        const revNum = Number(rawExpectedRev);
+        if (!Number.isInteger(revNum) || revNum < 0) {
+          return {
+            isError: true,
+            content: [{ type: 'text', text: 'Invalid "expected_revision" parameter: expected a non-negative integer.' }]
+          };
+        }
+        expectedRevision = revNum;
+      }
+
+      const targetVault = await resolveVaultTarget(store, userId, args.slot, args.team);
+      if (!targetVault.ok) return targetVault.error;
+
       let workspaceInput = args.workspace;
       if (workspaceInput && workspaceInput.patch && typeof workspaceInput.patch === 'object') {
         const rawPatchId = workspaceInput.patch.patch_id || workspaceInput.patch.patchId;
         if (rawPatchId && typeof store.getPatch === 'function') {
-          const storedPatch = await store.getPatch(userId, rawPatchId);
+          const storedPatch = await store.getPatch(targetVault.vaultId, rawPatchId) || await store.getPatch(userId, rawPatchId);
           if (!storedPatch) {
             return {
               isError: true,
@@ -494,7 +648,7 @@ async function executeTool(store, userId, name, rawArgs = {}, context = {}) {
         tags: args.tags,
         currentState: args.current_state || args.currentState,
         openQuestion: args.open_question || args.openQuestion,
-        slot: args.slot,
+        slot: targetVault.slot,
         workspace: workspaceInput,
         redactSecrets: args.redact_secrets !== undefined ? args.redact_secrets : args.redactSecrets
       };
@@ -511,53 +665,133 @@ async function executeTool(store, userId, name, rawArgs = {}, context = {}) {
         };
       }
 
+      const maxGrabTokens = Number(context.maxGrabTokens || process.env.SWITCHCONVO_MAX_GRAB_TOKENS || 0);
+      if (Number.isFinite(maxGrabTokens) && maxGrabTokens > 0) {
+        const incomingEstTokens = Core.estimateTokens(
+          String(normalizedInput.currentState || '') +
+            String(normalizedInput.openQuestion || '') +
+            (Array.isArray(normalizedInput.messages) ? normalizedInput.messages.map((m) => (m && m.content) || '').join('') : '') +
+            (Array.isArray(normalizedInput.artifacts) ? normalizedInput.artifacts.map((a) => (a && a.content) || '').join('') : '')
+        );
+        if (incomingEstTokens > maxGrabTokens) {
+          return {
+            isError: true,
+            content: [
+              {
+                type: 'text',
+                text: `Grab payload (~${incomingEstTokens} tokens) exceeds configured token budget limit of ${maxGrabTokens} tokens. Trim older turns or upload large diffs via POST /api/patches.`
+              }
+            ]
+          };
+        }
+      }
+
       const mode = args.mode === 'append' ? 'append' : 'overwrite';
-      const saved = await store.saveSlot(userId, normalizedInput, {
-        mode,
-        ttlHours: rawTtl
-      });
+      const idemKey = args.idempotency_key || args.idempotencyKey || '';
 
-      const estimatedTokens = Core.estimateTokens(
-        (saved.currentState || '') +
-          (saved.openQuestion || '') +
-          (saved.messages || []).map((m) => m.content).join('') +
-          (saved.artifacts || []).map((a) => a.content).join('')
-      );
-
-      const structured = {
-        slot: saved.slot,
-        sourcePlatform: saved.sourcePlatform,
-        messageCount: saved.messageCount,
-        artifactCount: saved.artifactCount || 0,
-        estimatedTokens,
-        revision: saved.revision || 1,
-        handoffChain: saved.handoffChain || [saved.sourcePlatform],
-        tags: saved.tags || [],
-        title: saved.title,
-        grabbedAt: saved.grabbedAt
-      };
-      if (saved.workspace) {
-        structured.workspace = {
-          repo: saved.workspace.repo,
-          touchedFileCount: (saved.workspace.touchedFiles || []).length,
-          hasPatch: Boolean(saved.workspace.patch),
-          patchId: saved.workspace.patch ? saved.workspace.patch.patchId || undefined : undefined
-        };
-      }
-      if (saved.security) {
-        structured.security = saved.security;
-      }
-
-      return {
-        isError: false,
-        content: [
-          {
-            type: 'text',
-            text: Core.formatGrabConfirmation(saved)
+      const runGrab = async () => {
+        let saved;
+        try {
+          saved = await store.saveSlot(targetVault.vaultId, normalizedInput, {
+            mode,
+            ttlHours: rawTtl,
+            expectedRevision
+          });
+        } catch (err) {
+          if (err && err.name === 'StorageError' && err.code === 'STORAGE_REVISION_CONFLICT') {
+            return {
+              isError: true,
+              content: [{ type: 'text', text: err.message }]
+            };
           }
-        ],
-        structuredContent: structured
+          throw err;
+        }
+
+        const estimatedTokens = Core.estimateTokens(
+          (saved.currentState || '') +
+            (saved.openQuestion || '') +
+            (saved.messages || []).map((m) => m.content).join('') +
+            (saved.artifacts || []).map((a) => a.content).join('')
+        );
+
+        if (context && context.metrics) {
+          context.metrics.recordTokens(userId, { ingested: estimatedTokens });
+          if (saved.security && saved.security.redactedCount > 0) {
+            context.metrics.increment('secretsRedacted', saved.security.redactedCount);
+          }
+        }
+        if (context && context.logger && saved.security && saved.security.redactedCount > 0) {
+          context.logger.audit('secret_redaction', {
+            requestId: context.requestId,
+            slot: saved.slot,
+            redactedCount: saved.security.redactedCount,
+            categories: saved.security.redactedCategories
+          });
+        }
+
+        const structured = {
+          slot: saved.slot,
+          team: targetVault.team ? targetVault.team.slug : undefined,
+          sourcePlatform: saved.sourcePlatform,
+          messageCount: saved.messageCount,
+          artifactCount: saved.artifactCount || 0,
+          estimatedTokens,
+          revision: saved.revision || 1,
+          handoffChain: saved.handoffChain || [saved.sourcePlatform],
+          tags: saved.tags || [],
+          title: saved.title,
+          grabbedAt: saved.grabbedAt
+        };
+        if (saved.workspace) {
+          structured.workspace = {
+            repo: saved.workspace.repo,
+            touchedFileCount: (saved.workspace.touchedFiles || []).length,
+            hasPatch: Boolean(saved.workspace.patch),
+            patchId: saved.workspace.patch ? saved.workspace.patch.patchId || undefined : undefined
+          };
+        }
+        if (saved.security) {
+          structured.security = saved.security;
+        }
+
+        return {
+          isError: false,
+          content: [
+            {
+              type: 'text',
+              text: Core.formatGrabConfirmation(saved)
+            }
+          ],
+          structuredContent: structured
+        };
       };
+
+      if (idemKey && context && context.idempotency) {
+        const exec = await context.idempotency.execute(userId, `tool:grab:${idemKey}`, args, runGrab);
+        if (exec.conflict) {
+          if (context.metrics) context.metrics.increment('idempotencyConflicts');
+          return {
+            isError: true,
+            content: [
+              {
+                type: 'text',
+                text: `Idempotency conflict: key "${idemKey}" was already used with different grab_conversation arguments.`
+              }
+            ]
+          };
+        }
+        if (exec.replayed && context.metrics) {
+          context.metrics.increment('idempotencyReplayed');
+        }
+        return exec.replayed && exec.result && exec.result.structuredContent
+          ? {
+              ...exec.result,
+              structuredContent: { ...exec.result.structuredContent, idempotencyReplayed: true }
+            }
+          : exec.result;
+      }
+
+      return runGrab();
     }
 
     case 'continue_conversation': {
@@ -588,6 +822,8 @@ async function executeTool(store, userId, name, rawArgs = {}, context = {}) {
 
       let record = null;
       let shareMeta = null;
+      let teamMeta = null;
+      let targetVaultId = userId;
       if (detectedShareCode) {
         if (typeof store.consumeShare !== 'function') {
           return {
@@ -616,10 +852,14 @@ async function executeTool(store, userId, name, rawArgs = {}, context = {}) {
           remainingReads: shared.remainingReads
         };
       } else {
+        const targetVault = await resolveVaultTarget(store, userId, args.slot, args.team);
+        if (!targetVault.ok) return targetVault.error;
+        targetVaultId = targetVault.vaultId;
+        teamMeta = targetVault.team;
         record =
           consume && typeof store.getAndConsumeSlot === 'function'
-            ? await store.getAndConsumeSlot(userId, args.slot)
-            : await store.getSlot(userId, args.slot);
+            ? await store.getAndConsumeSlot(targetVaultId, targetVault.slot)
+            : await store.getSlot(targetVaultId, targetVault.slot);
       }
 
       if (!record) {
@@ -628,22 +868,25 @@ async function executeTool(store, userId, name, rawArgs = {}, context = {}) {
           content: [
             {
               type: 'text',
-              text:
-                'No grabbed conversation found. On any AI (Claude, Gemini, ChatGPT, or IDE), first say "switchconvo grab", then come back and say "switchconvo continue".'
+              text: teamMeta
+                ? `No synced or grabbed conversation found in team "${teamMeta.slug}". Have a teammate run file-save sync or "switchconvo grab" into team "${teamMeta.slug}".`
+                : 'No grabbed conversation found. On any AI (Claude, Gemini, ChatGPT, or IDE), first say "switchconvo grab", then come back and say "switchconvo continue".'
             }
           ]
         };
       }
 
-      const promptText = Core.buildContinuationPrompt(record, {
+      const built = Core.buildContinuationPromptWithStats(record, {
         targetPlatform: args.target_ai || args.targetPlatform,
         maxTurns: rawMaxTurns,
         maxTokens: rawMaxTokens,
         includeArtifacts,
         includePatch,
         baseUrl,
-        shareCode: shareMeta ? shareMeta.shareCode : ''
+        shareCode: shareMeta ? shareMeta.shareCode : '',
+        teamSlug: teamMeta ? teamMeta.slug : ''
       });
+      const promptText = built.text;
 
       if (!promptText) {
         return {
@@ -661,16 +904,32 @@ async function executeTool(store, userId, name, rawArgs = {}, context = {}) {
       }
 
       if (!shareMeta && consume && typeof store.getAndConsumeSlot !== 'function') {
-        await store.dropSlot(userId, record.slot);
+        await store.dropSlot(targetVaultId, record.slot);
+      }
+
+      if (context && context.metrics) {
+        context.metrics.recordTokens(userId, {
+          served: built.stats.estimatedTokens,
+          trimmed: built.stats.trimmedTurns > 0 ? Math.max(0, Core.estimateTokens((record.messages || []).map((m) => m.content).join('')) - built.stats.estimatedTokens) : 0
+        });
+      }
+      if (shareMeta && context && context.logger) {
+        context.logger.audit('share_consumed', {
+          requestId: context.requestId,
+          shareId: shareMeta.shareId,
+          remainingReads: shareMeta.remainingReads
+        });
       }
 
       const structured = {
         slot: record.slot,
+        team: teamMeta ? teamMeta.slug : undefined,
         sourcePlatform: record.sourcePlatform,
         targetPlatform: Core.getPlatformMeta(args.target_ai || args.targetPlatform).id,
         messageCount: record.messageCount,
         artifactCount: record.artifactCount || 0,
-        estimatedTokens: Core.estimateTokens(promptText),
+        estimatedTokens: built.stats.estimatedTokens,
+        tokenBudget: built.stats,
         revision: record.revision || 1,
         handoffChain: record.handoffChain || [record.sourcePlatform],
         tags: record.tags || [],
@@ -748,37 +1007,72 @@ async function executeTool(store, userId, name, rawArgs = {}, context = {}) {
         patchRecord = await store.getPatch(userId, attachedPatchId);
       }
 
-      const created = await store.createShare(userId, record, patchRecord, {
-        ttlMinutes,
-        burnAfterRead,
-        maxReads
-      });
+      const shareIdemKey = args.idempotency_key || args.idempotencyKey || '';
+      const runShare = async () => {
+        const created = await store.createShare(userId, record, patchRecord, {
+          ttlMinutes,
+          burnAfterRead,
+          maxReads
+        });
 
-      const expiryIso = new Date(created.expiresAtMs).toISOString();
-      const policy = created.burnAfterRead
-        ? 'burn-after-read (1 use)'
-        : `up to ${created.maxReads} reads`;
-      const patchNote = created.hasPatch ? ' (includes encrypted Mode B workspace patch)' : '';
-      const text =
-        `Created encrypted share code for slot "${created.slot}"${patchNote}.\n` +
-        `Share Code: ${created.shareCode}\n` +
-        `Policy: ${policy} | Expires: ${expiryIso}\n\n` +
-        `Send this command to your teammate or target CLI/IDE:\n` +
-        `"switchconvo continue share:${created.shareCode}"`;
-
-      return {
-        isError: false,
-        content: [{ type: 'text', text }],
-        structuredContent: {
-          shareCode: created.shareCode,
-          shareId: created.shareId,
-          slot: created.slot,
-          hasPatch: created.hasPatch,
-          burnAfterRead: created.burnAfterRead,
-          maxReads: created.maxReads,
-          expiresAt: expiryIso
+        if (context && context.logger) {
+          context.logger.audit('share_created', {
+            requestId: context.requestId,
+            shareId: created.shareId,
+            slot: created.slot,
+            burnAfterRead: created.burnAfterRead,
+            hasPatch: created.hasPatch
+          });
         }
+
+        const expiryIso = new Date(created.expiresAtMs).toISOString();
+        const policy = created.burnAfterRead
+          ? 'burn-after-read (1 use)'
+          : `up to ${created.maxReads} reads`;
+        const patchNote = created.hasPatch ? ' (includes encrypted Mode B workspace patch)' : '';
+        const text =
+          `Created encrypted share code for slot "${created.slot}"${patchNote}.\n` +
+          `Share Code: ${created.shareCode}\n` +
+          `Policy: ${policy} | Expires: ${expiryIso}\n\n` +
+          `Send this command to your teammate or target CLI/IDE:\n` +
+          `"switchconvo continue share:${created.shareCode}"`;
+
+        return {
+          isError: false,
+          content: [{ type: 'text', text }],
+          structuredContent: {
+            shareCode: created.shareCode,
+            shareId: created.shareId,
+            slot: created.slot,
+            hasPatch: created.hasPatch,
+            burnAfterRead: created.burnAfterRead,
+            maxReads: created.maxReads,
+            expiresAt: expiryIso
+          }
+        };
       };
+
+      if (shareIdemKey && context && context.idempotency) {
+        const exec = await context.idempotency.execute(userId, `tool:share:${shareIdemKey}`, args, runShare);
+        if (exec.conflict) {
+          if (context.metrics) context.metrics.increment('idempotencyConflicts');
+          return {
+            isError: true,
+            content: [
+              {
+                type: 'text',
+                text: `Idempotency conflict: key "${shareIdemKey}" was already used with different share_conversation arguments.`
+              }
+            ]
+          };
+        }
+        if (exec.replayed && context.metrics) {
+          context.metrics.increment('idempotencyReplayed');
+        }
+        return exec.result;
+      }
+
+      return runShare();
     }
 
     case 'revoke_share': {
@@ -811,7 +1105,9 @@ async function executeTool(store, userId, name, rawArgs = {}, context = {}) {
     }
 
     case 'search_conversations': {
-      const matches = await store.searchSlots(userId, {
+      const targetVault = await resolveVaultTarget(store, userId, undefined, args.team);
+      if (!targetVault.ok) return targetVault.error;
+      const matches = await store.searchSlots(targetVault.vaultId, {
         query: args.query || '',
         tag: args.tag || '',
         limit: args.limit || 10
@@ -830,6 +1126,7 @@ async function executeTool(store, userId, name, rawArgs = {}, context = {}) {
           }
         ],
         structuredContent: {
+          team: targetVault.team ? targetVault.team.slug : undefined,
           count: matches.length,
           results: matches.map((s) => ({
             slot: s.slot,
@@ -841,6 +1138,7 @@ async function executeTool(store, userId, name, rawArgs = {}, context = {}) {
             artifactCount: s.artifactCount || 0,
             revision: s.revision || 1,
             tags: s.tags || [],
+            syncMeta: s.syncMeta || undefined,
             grabbedAt: s.grabbedAt
           }))
         }
@@ -848,7 +1146,9 @@ async function executeTool(store, userId, name, rawArgs = {}, context = {}) {
     }
 
     case 'list_grabbed_conversations': {
-      const slots = await store.listSlots(userId);
+      const targetVault = await resolveVaultTarget(store, userId, undefined, args.team);
+      if (!targetVault.ok) return targetVault.error;
+      const slots = await store.listSlots(targetVault.vaultId);
       return {
         isError: false,
         content: [
@@ -858,6 +1158,7 @@ async function executeTool(store, userId, name, rawArgs = {}, context = {}) {
           }
         ],
         structuredContent: {
+          team: targetVault.team ? targetVault.team.slug : undefined,
           slots: slots.map((s) => ({
             slot: s.slot,
             sourcePlatform: s.sourcePlatform,
@@ -866,6 +1167,7 @@ async function executeTool(store, userId, name, rawArgs = {}, context = {}) {
             artifactCount: s.artifactCount || 0,
             revision: s.revision || 1,
             tags: s.tags || [],
+            syncMeta: s.syncMeta || undefined,
             grabbedAt: s.grabbedAt
           }))
         }
@@ -873,7 +1175,9 @@ async function executeTool(store, userId, name, rawArgs = {}, context = {}) {
     }
 
     case 'drop_conversation': {
-      const res = await store.dropSlot(userId, args.slot);
+      const targetVault = await resolveVaultTarget(store, userId, args.slot, args.team);
+      if (!targetVault.ok) return targetVault.error;
+      const res = await store.dropSlot(targetVault.vaultId, targetVault.slot);
       return {
         isError: false,
         content: [
@@ -886,6 +1190,121 @@ async function executeTool(store, userId, name, rawArgs = {}, context = {}) {
           }
         ],
         structuredContent: res
+      };
+    }
+
+    case 'create_team': {
+      if (typeof store.createTeam !== 'function') {
+        return {
+          isError: true,
+          content: [{ type: 'text', text: 'Shared team vaults are not supported by the current storage backend.' }]
+        };
+      }
+      try {
+        const team = await store.createTeam(userId, {
+          name: args.name || '',
+          slug: args.slug || ''
+        });
+        const text =
+          `Created shared team vault "${team.name}" (slug: "${team.slug}").\n` +
+          `Invite Code: ${team.inviteCode}\n\n` +
+          `1. Share this invite code with teammates so they can join with join_team.\n` +
+          `2. Start auto-sync on file save: node scripts/switchconvo-sync.js --team ${team.slug}\n` +
+          `3. Any teammate can continue synced work anytime: "switchconvo continue team:${team.slug}"`;
+        return {
+          isError: false,
+          content: [{ type: 'text', text }],
+          structuredContent: {
+            teamId: team.teamId,
+            slug: team.slug,
+            name: team.name,
+            role: team.role,
+            inviteCode: team.inviteCode,
+            memberCount: team.memberCount
+          }
+        };
+      } catch (err) {
+        if (err && err.name === 'StorageError' && err.code === 'STORAGE_TEAM_EXISTS') {
+          return {
+            isError: true,
+            content: [{ type: 'text', text: err.message }]
+          };
+        }
+        throw err;
+      }
+    }
+
+    case 'join_team': {
+      if (typeof store.joinTeam !== 'function') {
+        return {
+          isError: true,
+          content: [{ type: 'text', text: 'Shared team vaults are not supported by the current storage backend.' }]
+        };
+      }
+      const inviteCode = String(args.invite_code || args.inviteCode || '').trim();
+      if (!inviteCode) {
+        return {
+          isError: true,
+          content: [{ type: 'text', text: 'Missing required "invite_code" parameter.' }]
+        };
+      }
+      const joined = await store.joinTeam(userId, inviteCode);
+      if (!joined) {
+        return {
+          isError: true,
+          content: [{ type: 'text', text: 'Invalid team invite code.' }]
+        };
+      }
+      return {
+        isError: false,
+        content: [
+          {
+            type: 'text',
+            text:
+              `Joined team "${joined.name}" (slug: "${joined.slug}", ${joined.memberCount} member(s)).\n` +
+              `You can now list teammates' auto-synced work with "switchconvo list team:${joined.slug}" or resume with "switchconvo continue team:${joined.slug}".`
+          }
+        ],
+        structuredContent: {
+          teamId: joined.teamId,
+          slug: joined.slug,
+          name: joined.name,
+          role: joined.role,
+          memberCount: joined.memberCount
+        }
+      };
+    }
+
+    case 'list_teams': {
+      if (typeof store.listUserTeams !== 'function') {
+        return {
+          isError: true,
+          content: [{ type: 'text', text: 'Shared team vaults are not supported by the current storage backend.' }]
+        };
+      }
+      const teams = await store.listUserTeams(userId);
+      const text =
+        teams.length === 0
+          ? 'You are not a member of any shared team vaults yet. Call create_team or join_team.'
+          : teams
+              .map(
+                (t) =>
+                  `• team "${t.slug}" ("${t.name}") | role: ${t.role} | ${t.memberCount} member(s)${t.inviteCode ? ` | invite: ${t.inviteCode}` : ''}`
+              )
+              .join('\n');
+      return {
+        isError: false,
+        content: [{ type: 'text', text }],
+        structuredContent: {
+          teams: teams.map((t) => ({
+            teamId: t.teamId,
+            slug: t.slug,
+            name: t.name,
+            role: t.role,
+            memberCount: t.memberCount,
+            inviteCode: t.inviteCode
+          }))
+        }
       };
     }
 
